@@ -25,47 +25,53 @@ strong { color:#fff4da; font-weight:650 }
 [data-method="manual"] [data-for]:not([data-for~="manual"]),
 [data-method="zones"] [data-for]:not([data-for~="zones"]) { display:none !important }
 .top {
-    width:min(94%,1550px); margin:auto; min-height:76px; display:flex; align-items:center;
-    justify-content:space-between; gap:1rem; z-index:9;
+    width:min(95%,1560px); margin:auto; min-height:76px; display:flex; align-items:center;
+    justify-content:space-between; gap:1.2rem; z-index:9; position:relative;
 }
-.brand { display:flex; align-items:center; gap:.7rem; font: bold 1.34rem Georgia,serif; text-transform:uppercase; letter-spacing:.12em }
-.brand img { border-radius:7px; box-shadow:0 0 16px #ecad4e30 }
+.brand { display:flex; align-items:center; gap:.72rem; font: bold 1.28rem/1.1 Georgia,serif; text-transform:uppercase; letter-spacing:.125em }
+.brand img { border-radius:6px; box-shadow:0 0 16px #ecad4e30 }
+.brand b { display:inline-block; vertical-align:middle; font:700 .55em/1 var(--body); letter-spacing:.045em; border-radius:4px; padding:.23em .42em; border:1px solid #997233; color:var(--gold); background:#312819 }
+.brand small { font:700 .49em/1.4 var(--body); display:block; letter-spacing:.065em; color:#ffc449; margin-top:.25rem }
 .top nav,.tools,.actions,.command,.hardware,.pager { display:flex; align-items:center }
-.top nav,.tools { gap:clamp(1rem,2.1vw,2.5rem); color:#c3bfb6; font-size:.93rem; font-weight:550 }
+.top nav,.tools { gap:clamp(.8rem,1.7vw,2rem); color:#d7d2c9; font-size:.92rem; font-weight:570 }
 .top nav a { padding:.8rem 0; position:relative }
 .top nav a[aria-current] { color:var(--gold) }
 .top nav a[aria-current]::after {
     content:""; position:absolute; bottom:2px; width:100%; left:0; height:2px;
     background:linear-gradient(90deg,transparent,#f3bd69,transparent);
 }
-.top-get { border:1px solid #aa7d43; border-radius:6px; color:var(--gold); padding:.55em .95em }
-.top-get:hover { background:#dcac5421 }
+.tools { gap:.7rem }
+.top-get,.tools summary,.community { display:inline-flex; align-items:center; justify-content:center; gap:.52rem; min-height:40px }
+.top-get,.tools summary { padding:.55em .9em; border-radius:6px; white-space:nowrap }
+.top-get { font-weight:700; color:#231b0d; background:linear-gradient(#ffda78,#f7b635); box-shadow:inset 0 1px #ffffff66,0 2px 14px #e7a43926 }
+.top-get:hover { color:#000; filter:brightness(1.1) }
+.community { min-width:34px }
+.community img { object-fit:contain }
+.community:hover { filter:brightness(1.35) }
+.site-menu { position:relative; border:0 }
+.tools summary { color:white; background:#20232b; border:1px solid #515059; cursor:pointer }
+.tools summary::-webkit-details-marker { display:none }
+.menu-panel {
+    position:absolute; right:-2rem; top:calc(100% + .6rem); padding:1.2rem;
+    background:#14171dfd; border:1px solid #655336; border-radius:.6rem;
+    box-shadow:0 12px 50px #000b; display:grid; grid-template-columns:1fr 1fr; gap:1rem;
+    width:min(30rem,93vw); max-height:74svh; overscroll-behavior:contain; overflow:auto;
+}
+.menu-panel strong { color:var(--gold); display:block; text-transform:uppercase; letter-spacing:.12em; font-size:.78rem; margin-bottom:.5rem }
+.menu-panel a { display:block; padding:.4rem 0 }
+.menu-links { grid-column:1/-1; display:flex; gap:.65rem; flex-wrap:wrap; justify-content:space-between; padding-top:.75rem; border-top:1px solid #ffffff25 }
+@media(max-width:1200px) {
+    .tools { gap:.35rem }
+    .top nav { gap:.9rem }
+    .top nav,.tools { font-size:.86rem }
+    .top .brand { font-size:1.14rem }
+}
 .room {
-    position:fixed; inset:0; pointer-events:none; z-index:-1;
-    background:linear-gradient(#08090ce0,transparent 32%,#0b0a09a1 75%),
-        radial-gradient(ellipse 55% 54% at 35% 52%,#a45928 0,#583219 60%,transparent 90%),
-        radial-gradient(ellipse 44% 64% at 76% 53%,#455354,#202426 64%,transparent),
-        #101012;
-}
-.room::before {
-    content:""; position:absolute; inset:0;
-    background:repeating-linear-gradient(90deg, #05040215 0 1px, transparent 1px 4px),
-        linear-gradient(90deg,#0006, transparent 13%,transparent 88%,#0006);
-}
-.surface {
-    position:absolute; inset:calc(var(--base) + var(--u)*.46) 0 0;
-    border-top:1px solid #b3875377;
-    background:
-        linear-gradient(0deg,#08090af7 0%,#100d0b45 70%,#29160800),
-        radial-gradient(ellipse 58% 82% at 31% 0%,#e396502e,transparent),
-        linear-gradient(90deg,#21160e,#553420 29%,#483224 63%,#33261e 81%,#140f0d);
-    box-shadow:0 -7px 18px #0a060550;
-}
-.surface::before {
-    position:absolute; inset:0; content:""; opacity:.38;
-    background:repeating-linear-gradient(179deg,transparent 0 4px,#ffe5ab18 5px,transparent 6px 10px),
-        repeating-linear-gradient(181deg, transparent 0 2px,#150d0661 3px,transparent 4px 7px),
-        repeating-linear-gradient(0deg,transparent 0 3.8rem,#160b0633 3.82rem,#0a0504cc 3.88rem,transparent 4rem);
+    position:fixed; inset:0; pointer-events:none; z-index:-1; background-color:#100f0e;
+    background-image:linear-gradient(#07080699,transparent 16%,transparent 76%,#060708ce),
+        radial-gradient(ellipse 44% 45% at 36% 48%,#f38f3424,transparent),
+        url(study.jpg);
+    background-size:100% 100%; background-position:center;
 }
 .pair { display:flex; gap:calc(var(--u)*.18); justify-content:center; align-items:flex-end }
 .monitor {
@@ -138,7 +144,6 @@ select { width:100%; border-radius:5px; background:#131b22; color:white; padding
 .diagram i+i { border-color:var(--ice) }
 .choose i:first-child,.split i:first-child { background:url(../assets/setup-tour.png) 100% 0/200% 200% }
 .choose i+i,.split i+i { background:url(../assets/setup-tour.png) 0 100%/200% 200% }
-.window i { width:65%; position:relative; background:url(../assets/setup-tour.png) 100% 0/200% 200%; border-top-width:8px }
 .span::after {
     position:absolute; content:""; inset:7% 2%; background:url(../assets/setup-tour.png) 0 0/200% 200%;
     transform-origin:left;
@@ -183,24 +188,28 @@ html:not(.immersive) .stand { display:none }
 .reversed .diagram { flex-direction:row-reverse }
 .reversed .span::after { transform-origin:right }
 .full .active .mainhand .glass::after,.full .active .copy { visibility:hidden }
-.before .active .panels::before { display:none }
-.transfer { display:none; position:fixed; left:0; top:0; pointer-events:none; z-index:5; transform-origin:0 0;
-    background:url(../assets/offhand-screenshot.jpg) left top/280% 242% no-repeat; box-shadow:0 7px 24px #0009 }
-.transferring .transfer { display:block }
-.transferring.before .active .mainhand .glass::before { display:none }
-.transferring .active .panels::before { clip-path:inset(41% 0 0 0) }
-html:not(.ready) :is(label[for="method"], #method) { display:none }
-.before .active .panels::after { content:"Unused display"; margin:auto; font-size:.92em; color:#a9acb0 }
-.before .active .mainhand .glass::before {
-    background:url(../assets/offhand-screenshot.jpg) left top / 280% auto no-repeat;
-    inset:10% 18%; background-size:280% 242%; z-index:1; box-shadow:0 3px 12px #000;
+/* The atlas is the original 1024 × 655 game capture. Its left 369 pixels
+   contain three panels. Keep each panel's proportions when reflowing it. */
+.game-map,.work-map,.transfer {
+    background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto no-repeat;
 }
-.before .active .mainhand .world { background:url(../assets/offhand-screenshot.jpg) right bottom/156% auto no-repeat }
+.game-map {
+    position:absolute; height:78%; aspect-ratio:369/280; top:11%; left:50%; transform:translateX(-50%);
+    box-shadow:0 3px 12px #000; visibility:hidden; z-index:1;
+}
+.work-map { position:absolute; inset:0 0 auto; height:42.7%; visibility:hidden }
+.before:not(.transferring) .active .game-map { visibility:visible }
+.before .chapter.active .offhand .panels > *, .transferring .chapter.active .offhand .panels .work-map { visibility:hidden }
+.before .active .panels::before { display:none }
+.transfer { display:none; position:fixed; left:0; top:0; pointer-events:none; z-index:5; transform-origin:0 0; box-shadow:0 7px 24px #0009 }
+.transferring .transfer { display:block }
+.transferring .active .panels::before { clip-path:inset(42.7% 0 0 0) }
+html:not(.ready) :is(label[for="method"], #method) { display:none }
+.before .active .panels::after { content:"Unused display"; position:absolute; inset:0; display:grid; place-items:center; font-size:.92em; color:#a9acb0 }
 .before .active .mainhand .glass::after,.before .active .copy { visibility:hidden }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
     .immersive .active .copy,.immersive .active .secondary > * { animation:arrive .39s ease-out }
     .immersive .active .span::after { animation:span .55s ease-out }
-    .immersive .active .window i { animation:window .45s ease-out }
     .immersive .active .split i:last-child { animation:map .55s ease-in-out }
     .reversed .active .split i:last-child { --start:108% }
     .immersive .active .panels::before { animation:reveal .38s ease-out }
@@ -209,7 +218,6 @@ html:not(.ready) :is(label[for="method"], #method) { display:none }
 @keyframes reveal { from { opacity:.5 } }
 @keyframes span { from { transform:scaleX(.46) } }
 @keyframes map { from { transform:translateX(var(--start,-108%)) } }
-@keyframes window { from { transform:scale(1.22) } }
 @media (max-height:780px), (max-width:1150px) {
     .immersive .copy .eyebrow { margin-bottom:.72em }
     .immersive .copy p { margin-top:.62em }
@@ -228,25 +236,29 @@ html:not(.immersive) .glass { min-height:23rem; font-size:1rem; padding:1.5rem 0
 html:not(.immersive) .secondary { padding:1.3rem }
 html:not(.immersive) .mainhand .glass::before { background-size:auto 180%; background-position:right bottom }
 html:not(.immersive) .panels::before { background-size:280% auto; background-color:black }
-html:not(.immersive) .surface { display:none }
-html:not(.immersive) .room { opacity:.45 }
+html:not(.immersive) .room { opacity:.72; background-size:cover }
 html:not(.immersive) .shelf { margin:1.4rem 0 .1rem; flex-wrap:wrap; gap:1rem }
 html:not(.immersive) .diagram { max-width:11rem; margin:1.1rem auto }
 noscript p { padding:2rem; text-align:center }
 noscript a { text-decoration:underline }
-@media (max-width:970px) {
+@media (max-width:1023px) {
     .top { flex-wrap:wrap; gap:.25rem 1rem; padding-top:.6rem }
     .top nav { order:3; width:100%; justify-content:space-between; font-size:.88rem }
-    .brand { font-size:1.03rem; gap:.48rem }
-    .brand img { width:30px; height:30px }
+    .brand img { width:33px; height:33px }
     .tools { font-size:.85rem }
 }
 @media (max-width:700px) {
     .top nav { gap:.28rem; font-size:clamp(.74rem,3.4vw,.9rem); flex-wrap:wrap }
-    .top-get { padding:.46em .62em }
+    .top-get,.tools summary { padding:.48em .62em }
     .top { width:94%; gap:.28rem }
-    .brand { font-size:.91rem }
-    .tools { gap:.72rem; font-size:.78rem }
+    .top .brand { font-size:1rem; gap:.4rem }
+    .top .brand small { font-size:.52rem }
+    .tools { gap:.22rem; font-size:.8rem }
+    .community { min-width:32px }
+    .tools .help { display:none }
+    .top-get { min-width:38px }
+    .menu-panel { right:-2.5rem; padding:.82rem; gap:.45rem; font-size:.87rem }
+    .menu-links { gap:.52rem }
     html:not(.immersive) .chapter { padding:1.35rem 3%; scroll-margin-top:0 }
     html:not(.immersive) #demo { padding-top:.6rem }
     html:not(.immersive) .pair { display:flex; flex-direction:column; gap:.4rem }
@@ -269,6 +281,32 @@ noscript a { text-decoration:underline }
     .more { font-size:.8rem }
 }
 
+@media(max-width:520px) {
+    .top-get span { display:none }
+    .top .brand { font-size:.92rem }
+    .tools summary { min-height:38px }
+    .site-menu { position:static }
+    .menu-panel { right:0; top:3.35rem }
+}
+@media(max-width:390px) {
+    .top .brand { font-size:.84rem; gap:.3rem }
+    .top .brand img { width:27px; height:27px }
+    .top .brand small { font-size:.46rem }
+    .tools { gap:.08rem; font-size:.76rem }
+}
+@media(max-width:350px) {
+    .brand img { display:none }
+    .tools { gap:.12rem }
+    .tools .community { min-width:28px }
+    .tools summary { padding-inline:.44em }
+    .top-get { min-width:34px }
+}
+@media(min-height:530px) {
+    html:not(.immersive) .top {
+        position:sticky; top:0; background:#0b0c0ef7; width:100%; padding-inline:2.5%; border-bottom:1px solid #332a20;
+    }
+    html:not(.immersive) .chapter { scroll-margin-top:6.5rem }
+}
 /* One optional reference at a time. Closing it always returns to the desk. */
 html:has(dialog[open]) { overflow:hidden }
 dialog {
@@ -313,3 +351,198 @@ iframe { width:100%; height:72svh; display:block; border:0; background:#101214 }
     .top nav a[aria-current] { text-decoration:underline }
     .room,.stand { display:none }
 }
+
+/* The same panel images are links to full-resolution captures. */
+.install-mark { width:31%; height:auto; margin-bottom:.65em; display:block }
+.short-film { color:#fff0cf; font-weight:600; font-size:.85em; text-decoration:underline; text-underline-offset:.3em; text-shadow:0 1px 5px #000 }
+.proof,.third a { display:block; text-align:center; font-size:.84em; position:relative; z-index:1; color:#f2d08b }
+.proof img,.third img { display:block; width:100%; height:auto; max-height:calc(var(--u)*2.95); object-fit:contain;
+    margin:0 auto .7em; border-radius:.3rem; filter:drop-shadow(0 3px 9px #0008) }
+.proof:hover span,.third a:hover span { text-decoration:underline }
+.proof.mode { margin:.7em auto; width:76%; font-size:.85em }
+.proof.mode img { max-height:calc(var(--u)*1.35) }
+.immersive .mainhand .glass:has(.proof) .copy { flex:1; min-width:0; padding-right:4% }
+.immersive .mainhand .proof { width:26%; margin-right:4% }
+.immersive .mainhand .proof img { max-height:calc(var(--u)*2.67) }
+#mobile-layout,.third { display:none }
+.immersive .hardware { gap:1.15rem; font-size:clamp(.8rem,1.6svh,1rem); top:calc(var(--base) + var(--u)*.94); padding:.25em 1.24em; z-index:3; background:#101216f7; border-color:#d4ac6566 }
+.desk-picker { display:flex; align-items:center; gap:.58em }
+.desk-picker label { color:#eadfcf; font-size:.95em; margin:0 }
+.desk-picker select { color:#ffd079; font-weight:600; background:#282420; width:auto; max-width:100%; min-height:2.6em; font-size:1em; border:1px solid #795c35; padding:.28em .42em; cursor:pointer }
+.immersive #swap { color:#fff2dc }
+.immersive .shelf { bottom:2.3svh }
+.immersive .pager { bottom:3.1svh }
+@media(max-height:800px),(max-width:1150px) {
+    .immersive .hardware { top:calc(var(--base) + var(--u)*.87) }
+    .immersive .secondary .proof.mode img { max-height:calc(var(--u)*1.16) }
+    .immersive .mainhand .glass:has(.proof) .copy { font-size:.94em }
+    .immersive .mainhand .glass:has(.proof) .copy h2 { font-size:1.94em }
+    .immersive .copy .actions { gap:.75em }
+    .immersive .copy p { line-height:1.38 }
+    .immersive .shelf { bottom:1.2svh }
+    .immersive .pager { bottom:2.3svh }
+}
+
+/* The two landscape workspaces show the actual map, character and bag
+   regions from the same original screenshot. */
+.immersive:is([data-layout="pair"],[data-layout="wide"]) {
+    --u:min(4.58vw,8.85svh,103px)
+}
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .offhand {
+    width:10em; height:5.91em
+}
+.immersive:is([data-layout="pair"],[data-layout="stack"],[data-layout="wide"]) .panels {
+    justify-content:center; gap:1%; background:radial-gradient(ellipse at center,#2a322e,#070d11)
+}
+.immersive:is([data-layout="pair"],[data-layout="stack"],[data-layout="wide"]) .panels::before { display:none }
+.immersive:is([data-layout="pair"],[data-layout="stack"],[data-layout="wide"]) .work-map {
+    position:static; width:56%; height:auto; aspect-ratio:369/280; visibility:inherit
+}
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .work-bags {
+    width:40%; aspect-ratio:369/375; background:url(../assets/offhand-screenshot.jpg) left bottom / 277.5% auto no-repeat;
+}
+.immersive[data-layout="stack"] .panels .work-map { width:24.6% }
+.immersive[data-layout="stack"] .work-bags {
+    width:36.2%; aspect-ratio:369/184; background:url(../assets/offhand-screenshot.jpg) left 59.45% / 277.5% auto no-repeat;
+}
+.immersive[data-layout="stack"] .work-chat {
+    width:35.2%; aspect-ratio:369/191; background:url(../assets/offhand-screenshot.jpg) left bottom / 277.5% auto no-repeat;
+}
+.immersive[data-layout="stack"] .mainhand .world::before { background-position:right 79% }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary { padding-inline:10%; font-size:clamp(.9rem,calc(var(--u)*.23),1.26rem) }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .diagram { max-width:14em; margin:.95em auto }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary select { max-width:20rem; margin:0 auto }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .line { margin-top:.7em }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary label { margin-top:.6em }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .proof.mode img { max-height:calc(var(--u)*2.08) }
+.immersive[data-layout="wide"] .pair { gap:0; width:max-content; margin:auto; isolation:isolate }
+.immersive[data-layout="wide"] .stand { display:none }
+.immersive[data-layout="wide"] .pair::after {
+    content:""; position:absolute; top:100%; left:40%; width:20%; height:calc(var(--u)*.95);
+    background:linear-gradient(90deg,transparent 30%,#141617 30%,#262729 50%,#151619 70%,transparent 70%);
+    border-bottom:calc(var(--u)*.16) solid #101113;
+}
+.immersive[data-layout="wide"] .monitor { height:5.95em; box-shadow:none; border-radius:0; padding-inline:0 }
+.immersive[data-layout="wide"] .glass { border-radius:0; box-shadow:none }
+.immersive[data-layout="wide"]:not(.reversed) .mainhand,
+.immersive[data-layout="wide"].reversed .offhand { padding-left:var(--rim); border-radius:.14em 0 0 .14em }
+.immersive[data-layout="wide"]:not(.reversed) .offhand,
+.immersive[data-layout="wide"].reversed .mainhand { padding-right:var(--rim); border-radius:0 .14em .14em 0 }
+.immersive[data-layout="wide"] .offhand::after { content:"OFFHAND · 32:9 SPLIT" }
+.immersive[data-layout="triple"] { --u:min(5.44vw,8.85svh,103px) }
+.immersive[data-layout="triple"] .third { display:block; width:3.52em; height:6.28em }
+.third::after { content:"DESKTOP" }
+.third .glass { background:linear-gradient(#04080b1a,#100e0ec7),url(study.jpg) 70% center / cover }
+.third a { margin:auto 6%; color:#fff6e5 }
+.third .stand::after { width:2.2em }
+.immersive[data-layout="stack"] .pair { align-items:center; flex-direction:column-reverse; gap:.9svh }
+.immersive[data-layout="stack"].reversed .pair { flex-direction:column }
+.immersive[data-layout="stack"] .monitor { width:min(89vw,100svh); height:36svh; --rim:6px; --chin:19px }
+.immersive[data-layout="stack"] .offhand { width:min(79vw,72svh); height:19.6svh }
+.immersive[data-layout="stack"]:not(.reversed) .offhand .stand,
+.immersive[data-layout="stack"].reversed .mainhand .stand { display:none }
+.immersive[data-layout="stack"] .copy { font-size:clamp(.9rem,1.88svh,1.32rem); padding-inline:5% }
+.immersive[data-layout="stack"] .copy h1,.immersive[data-layout="stack"] .copy h2 { font-size:2.18em }
+.immersive[data-layout="stack"] .copy :is(p,.actions,.command,.quiet) { margin-top:.65em }
+.immersive[data-layout="stack"] .copy .actions .quiet { margin-top:0 }
+.immersive[data-layout="stack"] .copy .eyebrow { margin-bottom:.55em }
+.immersive[data-layout="stack"] .copy p { line-height:1.33; max-width:100% }
+.immersive[data-layout="stack"] .install-mark { width:20% }
+.immersive[data-layout="stack"] .mainhand .proof img { max-height:18svh }
+.immersive[data-layout="stack"] .secondary {
+    display:grid; grid-template-columns:1fr 1.26fr; gap:.35em 1.1em; align-content:center; padding:0 4%;
+    font-size:clamp(.84rem,1.7svh,1.18rem); line-height:1.22;
+}
+.immersive[data-layout="stack"] .secondary :is(h3,label,.eyebrow) { display:none }
+.immersive[data-layout="stack"] .secondary :is(.diagram,.mode) { grid-row:1 / span 2; max-width:94%; margin:auto }
+.immersive[data-layout="stack"] .secondary p { line-height:1.28 }
+.immersive[data-layout="stack"] .secondary :is(p,.line,.quiet) { margin-top:0 }
+.immersive[data-layout="stack"] .secondary .mode img { max-height:9svh; margin-bottom:.18em }
+.immersive[data-layout="stack"] #install-addon .diagram { display:none }
+.immersive[data-layout="stack"] #install-addon .secondary [data-for] { grid-column:2; grid-row:1/span 2 }
+.immersive[data-layout="stack"] #install-addon .line { padding:.25em .6em; margin-top:.4em }
+.immersive[data-layout="stack"] #start-in-wow .secondary .mode { grid-row:1/span 4 }
+.immersive[data-layout="stack"] #start-in-wow .secondary h3 { display:block; font-size:1.08em }
+@media(max-width:1300px),(max-height:760px) {
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .glass { font-size:clamp(.86rem,calc(var(--u)*.242),1rem) }
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .secondary { font-size:.86rem }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .diagram { max-width:10.8em; margin:.6em auto }
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .copy { padding-inline:4.5% }
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .actions { margin-top:.9em; gap:.65em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .copy :is(h1,h2) { font-size:2em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .copy p { margin-top:.6em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .copy :is(.gold,.ghost) { padding:.67em .88em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .install-mark { width:24% }
+}
+
+/* A small live desk keeps all arrangements available when instructions
+   need the full width, including browser zoom and short windows. */
+html.ready:not(.immersive) #demo .offhand { display:none }
+html.ready:not(.immersive) #demo .pair { display:block }
+html.ready:not(.immersive) #mobile-layout { display:block; margin-top:.8rem; border-radius:8px; padding:1rem .5rem .5rem; background:#131210d9; border:1px solid #766044 }
+html:not(.immersive) .hardware { display:flex; flex-wrap:wrap; margin:.8rem auto 0; gap:.5rem 1rem; font-size:.88rem }
+html:not(.immersive) :is(#compare,#uncover) { display:none }
+html:not(.immersive) .hardware button { min-height:40px }
+html:not(.immersive) .proof { margin:auto; width:75%; max-width:12rem }
+html:not(.immersive) .proof img { max-height:8rem }
+html:not(.immersive) .mainhand .glass:has(.proof) { flex-direction:column; gap:1.25rem; justify-content:center }
+html:not(.immersive) .proof.mode { margin:.75rem auto }
+html:not(.immersive) .install-mark { max-width:9rem }
+html:not(.immersive) .actions { gap:1em; flex-wrap:wrap }
+.mini { display:flex; justify-content:center; align-items:center; gap:1%; max-width:23rem; margin:auto }
+.mini i { display:block; width:47%; aspect-ratio:16/9; background:url(../assets/offhand-screenshot.jpg) right bottom/156% auto; border:2px solid var(--gold); border-radius:3px }
+.mini i:nth-child(2) { background-position:left top; background-size:280% 242%; border-color:var(--ice) }
+.mini i:nth-child(3) { display:none; border-color:#bba58a; background:url(study.jpg) center/cover }
+.reversed .mini { flex-direction:row-reverse }
+[data-layout="portrait"] .mini i:first-child { width:71% }
+[data-layout="portrait"] .mini i:nth-child(2) { width:25%; aspect-ratio:9/16; background-size:280% 100% }
+[data-layout="triple"] .mini i { display:block; width:31% }
+[data-layout="triple"] .mini i:nth-child(3) { order:-1 }
+[data-layout="stack"] .mini { flex-direction:column-reverse; gap:4px }
+[data-layout="stack"].reversed .mini { flex-direction:column }
+[data-layout="stack"] .mini i { width:48%; aspect-ratio:2.35 }
+[data-layout="wide"] .mini { gap:0 }
+[data-layout="wide"] .mini i { border-inline-width:0; border-radius:0 }
+
+@media(max-width:1230px) {
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .proof.mode img { max-height:calc(var(--u)*1.35) }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary :is(.line,.quiet) { margin-top:.5em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .diagram { margin:.45em auto; max-width:9.5em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary { padding-inline:6% }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .eyebrow { display:none }
+    .immersive[data-layout="triple"] .secondary { padding-inline:5.5% }
+    .immersive[data-layout="triple"] .secondary .diagram { max-width:8.5em; margin:.6em auto }
+}
+@media(max-height:730px) {
+    .immersive[data-layout="stack"] .copy .eyebrow { margin-bottom:.28em }
+    .immersive[data-layout="stack"] .copy :is(p,.actions,.command) { margin-top:.45em }
+    .immersive[data-layout="stack"] .copy .gold { padding-block:.6em }
+}
+
+/* Keep the small placement example aligned with the chosen desk. */
+[data-layout="portrait"] .diagram i:first-child { width:56%; aspect-ratio:16/9 }
+[data-layout="portrait"] .diagram i+i { width:18%; aspect-ratio:9/16; background-size:200% auto; background-position:0 57% }
+[data-layout="portrait"] .span::after { inset-inline:13% }
+[data-layout="stack"] .diagram { flex-direction:column-reverse; gap:3px; --mini:min(44%,8.5svh) }
+[data-layout="stack"].reversed .diagram { flex-direction:column }
+[data-layout="stack"] .diagram i { width:var(--mini) }
+[data-layout="stack"] .span::after {
+    left:calc(50% - var(--mini) / 2 + 2px); right:calc(50% - var(--mini) / 2 + 2px);
+    transform-origin:bottom; background-size:200% auto;
+}
+[data-layout="stack"].reversed .span::after { transform-origin:top }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+    [data-layout="stack"].immersive .active .span::after { animation-name:span-vertical }
+}
+@keyframes span-vertical { from { transform:scaleY(.46) } }
+[data-layout="wide"] .diagram { gap:0 }
+[data-layout="wide"] .diagram i { border-radius:0; border-inline-width:1px }
+[data-layout="wide"] .span::after { inset-inline:4% }
+[data-layout="triple"] .diagram { gap:2% }
+[data-layout="triple"] .diagram::before {
+    content:""; width:31%; aspect-ratio:16/10; background:url(study.jpg) center/cover;
+    border:2px solid #c6b7a5; border-radius:4px;
+}
+[data-layout="triple"] .diagram i { width:31% }
+[data-layout="triple"] .span::after { left:35% }
+[data-layout="triple"].reversed .span::after { left:2%; right:35% }

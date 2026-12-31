@@ -105,3 +105,10 @@ body.presentation { overflow: hidden; }
         animation: none;
     }
 }
+
+/* In the optional desk viewer the tour is the only requested content. */
+.desk-tour :is(.demo-intro,.gameplay-example,.demo-continue,.layout-tour-intro,.demo-next,.footnote) { display:none }
+.desk-tour .demonstration-deck { max-width:none; margin:0; padding:0; border:0 }
+.desk-tour:not(.presentation) .stage { display:grid; place-items:center }
+.desk-tour:not(.presentation) #scene { max-height:74svh; width:100% }
+.desk-tour .playback { flex-wrap:wrap }

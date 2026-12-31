@@ -12,6 +12,61 @@
     const uncover = $('#uncover');
     const swap = $('#swap');
     const method = $('#method');
+    const menu = $('.site-menu');
+    const layout = $('#layout');
+    const controls = $('.hardware');
+    const pitch = $('#pitch');
+    const placement = $('#placement');
+    const layouts = {
+        portrait: [pitch.textContent, placement.textContent],
+        pair: ['Keep the game centered on one display. Move the map, bags and chat to the monitor beside it.', placement.textContent],
+        stack: ['Keep the game on one display and your workspace above or below it.',
+            'Match the display order in Windows. Select both screens in Companion and choose Mainhand.'],
+        triple: ['Keep WoW in the center and your map on one side. Leave a third screen for desktop apps.',
+            'Select your game and workspace displays in Companion. For a second workspace, choose Advanced → Workspace layout → Multiple workspaces.'],
+        wide: ['Play on one side of a single ultrawide. Keep your map and other panels open on the other side.',
+            'Select one 32:9 or 32:10 screen. Enable Single-display 32:9 split and choose Game side.']
+    };
+    for (const chapter of chapters) {
+        const monitor = document.createElement('div');
+        monitor.className = 'monitor third';
+        monitor.innerHTML = `<div class="glass"><a data-proof href="../assets/offhand-companion-multiple-workspaces-20261108.png">
+            <img src="../assets/offhand-companion-multiple-workspaces-20261108.png" alt="" loading="lazy">
+            <span>Multiple workspaces ↗</span></a></div>`;
+        chapter.querySelector('.pair').prepend(monitor);
+    }
+    for (const glass of all('.world')) {
+        glass.insertAdjacentHTML('beforeend', '<span class="game-map" aria-hidden="true"></span>');
+    }
+    for (const screen of all('.panels')) {
+        screen.innerHTML = '<span class="work-map"></span><span class="work-bags"></span><span class="work-chat"></span>';
+    }
+    function setLayout() {
+        resetPreview();
+        root.dataset.layout = layout.value;
+        [pitch.textContent, placement.textContent] = layouts[layout.value];
+        const stacked = layout.value === 'stack';
+        swap.lastChild.textContent = stacked ? ' Swap top/bottom' :
+            layout.value === 'wide' ? ' Swap sides' : ' Swap screens';
+        fit();
+    }
+    layout.addEventListener('change', setLayout);
+    document.addEventListener('click', event => {
+        if (!menu.open || event.target.closest('summary') === menu.querySelector('summary')) return;
+        const item = event.target.closest('a,button');
+        if (menu.contains(event.target) && !item) return;
+        if (menu.contains(item)) menu.querySelector('summary').focus({preventScroll:true});
+        menu.open = false;
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && menu.open) {
+            menu.open = false;
+            menu.querySelector('summary').focus();
+        }
+    });
+    menu.addEventListener('focusout', event => {
+        if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+    });
     const screens = all('.monitor');
     let current = -1;
     let pinned = false;
@@ -31,15 +86,15 @@
     // the same path in reverse. Both endpoints also work as still states.
     function transfer(toGame) {
         if (!motion.matches || !pinned) return;
-        const game = $('.active .world').getBoundingClientRect();
-        const work = $('.active .panels').getBoundingClientRect();
-        function position(x, y, width, height) {
-            return {transform: `translate(${x}px, ${y}px) scale(${width / work.width}, ${height / (work.height * .41)})`};
+        const game = $('.active .game-map').getBoundingClientRect();
+        const work = $('.active .work-map').getBoundingClientRect();
+        function position(rect) {
+            return {transform: `translate(${rect.x}px, ${rect.y}px) scale(${rect.width / work.width}, ${rect.height / work.height})`};
         }
-        const one = position(game.x + game.width * .18, game.y + game.height * .1, game.width * .64, game.height * .8);
-        const two = position(work.x, work.y, work.width, work.height * .41);
+        const one = position(game);
+        const two = position(work);
         map.style.width = work.width + 'px';
-        map.style.height = work.height * .41 + 'px';
+        map.style.height = work.height + 'px';
         root.classList.add('transferring');
         const movement = map.animate(toGame ? [two, one] : [one, two], {
             duration: 520, easing: 'ease-in-out'
@@ -112,11 +167,9 @@
             root.classList.remove('immersive');
             pinned = false;
         }
-        if (!pinned) {
-            root.classList.remove('reversed');
-            swap.setAttribute('aria-pressed', 'false');
-            resetPreview();
-        }
+        const container = pinned ? document.body : $('#mobile-layout');
+        if (controls.parentNode !== container) container.append(controls);
+        if (!pinned) resetPreview();
         if (current >= 0 && (wasPinned || pinned)) go(current);
     }
     screens.forEach(screen => {
@@ -125,7 +178,7 @@
         screen.append(foot);
     });
     root.classList.add('ready');
-    fit();
+    setLayout();
     if (targetIndex() >= 0 && pinned) go(targetIndex());
     else sync();
     window.addEventListener('resize', fit);
@@ -219,7 +272,10 @@
             const frame = document.createElement('iframe');
             frame.title = $('#drawer-title').textContent = trigger.textContent.trim();
             frame.name = 'offhand-desk-reference';
-            frame.src = trigger.href;
+            if (trigger.hasAttribute('data-tour')) {
+                frame.title = $('#drawer-title').textContent = 'Offhand layout tour';
+                frame.src = '../demonstration.html?desk-tour=1';
+            } else frame.src = trigger.href;
             pane.append(frame);
         } else if (name === 'photo') {
             photo = photos.indexOf(trigger);
@@ -239,7 +295,8 @@
         $('.drawer-body').scrollTop = 0;
     }
     document.addEventListener('click', event => {
-        const link = event.target.closest('[data-open], [data-credit], [data-ref], [data-proof], button[data-method]');
+        const link = event.target.closest('[data-gallery]') ? photos[0] :
+            event.target.closest('[data-open], [data-credit], [data-ref], [data-proof], button[data-method]');
         if (!link || event.ctrlKey || event.shiftKey || event.metaKey || event.altKey || event.button) return;
         event.preventDefault();
         if (link.dataset.method) {

@@ -25,7 +25,8 @@ def check_links():
             assert f'id="{url.fragment}"' in path.read_text(encoding='utf-8'), value
     for name in re.findall(' data-open="([^"]+)"', html):
         assert name in ids
-    assert 'Start setup' in html and 'Finish in WoW' not in html
+    assert 'Start setup' in html and 'href="#start-in-wow">Finish in WoW' in html
+    assert 'href="../in-game-setup.html">Finish in WoW' not in html
     print('PASS: page, asset, fragment and dialog targets')
 
 
@@ -50,6 +51,126 @@ def at(p, key):
     assert p.url.split('#')[0] == INDEX.as_uri()
 
 
+LAYOUTS = ('portrait', 'pair', 'wide', 'stack', 'triple')
+
+
+def header_and_tour():
+    for width, height in [(320, 675), (375, 812), (1024, 680), (1440, 900)]:
+        p = open_page(width, height, motion='no-preference')
+        assert not p.locator('iframe').count()
+        for selector in ('.brand b', '.brand small', '.tools .curseforge-mark', '.community img',
+                         '.tools summary', '#demo [data-tour]'):
+            for item in p.locator(selector).all():
+                box = item.bounding_box()
+                assert box and box['x'] >= 0 and box['x'] + box['width'] <= width + 1, (width, selector)
+        assert p.locator('.community').count() == 2
+        assert p.locator('.top').bounding_box()['height'] < 110, width
+        assert p.locator('.brand small').text_content() == 'Dual-Wield Your Monitors'
+        menu = p.locator('.site-menu')
+        summary = menu.locator('summary')
+        summary.press('Enter')
+        panel = menu.locator('.menu-panel')
+        assert panel.is_visible()
+        rect = panel.bounding_box()
+        assert rect['x'] >= 0 and rect['x']+rect['width'] <= width + 1
+        assert panel.evaluate('e=>e.scrollWidth <= e.clientWidth + 1')
+        p.keyboard.press('Escape')
+        assert not panel.is_visible()
+        summary.click()
+        menu.get_by_text('Player setups').click()
+        assert p.locator('#photo').is_visible()
+        p.locator('.close').click()
+        summary.click()
+        menu.get_by_text('Finish in WoW').click()
+        assert not panel.is_visible()
+        assert p.url.endswith('#start-in-wow')
+        p.locator('.brand').click()
+        p.locator('#demo [data-tour]').click()
+        tour = p.frame_locator('#reference iframe')
+        tour.locator('body.desk-tour').wait_for(state='attached')
+        assert tour.locator('.gameplay-example').is_hidden()
+        assert tour.locator('#play').get_attribute('aria-label') == 'Pause layout tour'
+        assert tour.locator('#layouts button').count() == 11
+        tour.locator('#play').click()
+        assert tour.locator('#play').get_attribute('aria-label') == 'Play layout tour'
+        tour.locator('#layout-explorer summary').click()
+        tour.locator('#layouts button').nth(6).click()
+        assert tour.locator('#layouts button').nth(6).get_attribute('aria-pressed') == 'true'
+        p.locator('.close').click()
+        p.wait_for_selector('iframe', state='detached')
+        assert p.url.endswith('#demo')
+        p.emulate_media(reduced_motion='reduce')
+        summary.click()
+        menu.locator('[data-tour]').click()
+        tour.locator('body.desk-tour').wait_for(state='attached')
+        assert tour.locator('#play').get_attribute('aria-label') == 'Play layout tour'
+        assert tour.locator('#layouts button').nth(2).get_attribute('aria-pressed') == 'true'
+        p.locator('.close').click()
+        p.close()
+    print('PASS: header, dropdown, original tour playback, scene control, cleanup and still alternative')
+
+
+def arrangements():
+    for width, height in [(1024, 680), (1280, 720), (1440, 900)]:
+        p = open_page(width, height)
+        for name in LAYOUTS:
+            p.locator('#layout').select_option(name)
+            assert p.locator('html.immersive').count(), (width, name)
+            for _ in range(2):
+                before = p.locator('.active .mainhand').bounding_box()
+                after = p.locator('.active .offhand').bounding_box()
+                flipped = p.locator('#swap').get_attribute('aria-pressed') == 'true'
+                if name == 'stack':
+                    assert (before['y'] < after['y']) == flipped
+                else:
+                    assert (before['x'] > after['x']) == flipped
+                assert p.locator('.active .third').is_visible() == (name == 'triple')
+                if name == 'wide':
+                    assert abs(abs(before['x'] - after['x']) - before['width']) < 1
+                slot = p.locator('.active .work-map').bounding_box()
+                if name not in ('portrait', 'triple'):
+                    assert abs(slot['width']/slot['height'] - 369/280) < .035
+                p.locator('#swap').click()
+            for method in ('companion', 'manual', 'zones'):
+                p.locator('#install-addon').evaluate('e => e.scrollIntoView()')
+                at(p, 'install-addon')
+                p.locator('#method').select_option(method)
+                assert p.locator('html.immersive').count(), (width, name, method)
+                assert p.locator('.glass').evaluate_all("""nodes=>nodes.every(e=>
+                    e.scrollHeight <= e.clientHeight + 2 && e.scrollWidth <= e.clientWidth + 2)"""), (width, name, method)
+            p.locator('#method').select_option('companion')
+            for key in CHAPTERS[2:]:
+                p.locator('#'+key).evaluate('e=>e.scrollIntoView()')
+                at(p, key)
+                assert p.locator('#layout').input_value() == name
+                if key == 'span-preview':
+                    screens = p.locator('.active .diagram i')
+                    first, second = [node.bounding_box() for node in screens.all()]
+                    if name == 'stack':
+                        assert first['y'] > second['y']
+                    else:
+                        assert first['x'] < second['x']
+                    if name == 'portrait':
+                        assert second['height'] > second['width']
+                    if name == 'wide':
+                        assert abs(first['x'] + first['width'] - second['x']) < 1
+                    if name == 'triple':
+                        assert p.locator('.active .diagram').evaluate(
+                            "e => getComputedStyle(e, '::before').content !== 'none'")
+                for img in p.locator('.active .proof img:visible').all():
+                    img.evaluate('e=>e.decode()')
+            p.locator('.brand').click()
+            at(p, 'demo')
+        p.close()
+    p = open_page(390, 844)
+    for name in LAYOUTS:
+        p.locator('#layout').select_option(name)
+        assert p.locator('.mini i:visible').count() == (3 if name == 'triple' else 2)
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    p.close()
+    print('PASS: five desk arrangements, swapping, three methods, image decoding and phone previews')
+
+
 def desk_sizes():
     for w, h in [(1024, 680), (1280, 720), (1366, 768), (1440, 900), (1920, 1080)]:
         p = open_page(w, h)
@@ -59,7 +180,7 @@ def desk_sizes():
         for key in CHAPTERS:
             p.locator('#'+key).evaluate('e => e.scrollIntoView()')
             at(p, key)
-            assert p.locator('.active .glass').evaluate_all("""nodes => nodes.every(e => {
+            assert p.locator('.active .glass:visible').evaluate_all("""nodes => nodes.every(e => {
                 const r = e.getBoundingClientRect();
                 return r.y > 40 && r.bottom < innerHeight && r.x > 0 && r.right <= innerWidth &&
                     e.scrollHeight <= e.clientHeight+2 && e.scrollWidth <= e.clientWidth+2;
@@ -83,7 +204,7 @@ def transfers():
                 const d = document.querySelector('.active ' + selector).getBoundingClientRect();
                 move.play();
                 return [Math.abs(r.x + r.width / 2 - d.x - d.width / 2),
-                        Math.abs(r.y + r.height / 2 - d.y - d.height * (selector === '.world' ? .5 : .205))];
+                        Math.abs(r.y + r.height / 2 - d.y - d.height * (selector === '.world' ? .5 : .2135))];
             }""", destination)
             assert max(geometry) < 2, (destination, geometry)
             p.wait_for_selector('.transfer', state='hidden')
@@ -155,13 +276,13 @@ def extras():
         p.keyboard.press('ArrowRight')
     p.keyboard.press('Escape')
     assert p.locator('.photos a').first.evaluate('e => e === document.activeElement')
-    p.locator('[data-open=movie]').click()
+    p.locator('#demo [data-open=movie]').click()
     p.wait_for_function('document.querySelector("video").currentTime > 0')
     p.locator('.close').click()
     p.wait_for_function('!document.querySelector("video").hasAttribute("src")')
     p.locator('nav [href="#start-in-wow"]').click()
     at(p, 'start-in-wow')
-    p.locator('[data-proof]').first.click()
+    p.locator('#start-in-wow .mainhand [data-proof]').click()
     p.locator('#photo img').evaluate('e=>e.decode()')
     p.locator('.close').click()
     p.locator('#start-in-wow [data-ref]').click()
@@ -226,6 +347,8 @@ if __name__ == '__main__':
     errors = []
     with sync_playwright() as engine:
         browser = getattr(engine, parser.parse_args().browser).launch()
+        header_and_tour()
+        arrangements()
         desk_sizes()
         transfers()
         paths()

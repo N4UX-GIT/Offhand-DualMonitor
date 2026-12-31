@@ -651,5 +651,12 @@
     $('layout-kicker').textContent = 'ILLUSTRATED LAYOUT TOUR';
     $('layout-title').textContent = 'Explore the Mainhand and Offhand layout';
     $('layout-description').textContent = 'See the single-screen comparison, window separation, and supported monitor arrangements. Play the tour or open Explore layouts to jump to a scene.';
-    if (new URLSearchParams(location.search).get('present') === '1') presentation(true);
+    const params = new URLSearchParams(location.search);
+    if (window.name === 'offhand-desk-reference' && params.get('desk-tour') === '1') {
+        document.body.classList.add('desk-tour');
+        if (reducedMotion.matches) {
+            select(2);
+            $('layout-explorer').open = true;
+        } else replayIntro();
+    } else if (params.get('present') === '1') presentation(true);
 })();

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-method="companion">
+<html lang="en" data-method="companion" data-layout="portrait">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -12,7 +12,10 @@
 <body>
 <a class="skip" href="#install-addon">Skip to installation</a>
 <header class="top">
-    <a class="brand" href="#demo" aria-label="Offhand home"><img src="../assets/offhand-icon.png" width="38" height="38" alt="">Offhand</a>
+    <a class="brand" href="#demo" aria-label="Offhand home">
+        <img src="../assets/offhand-icon.png" width="40" height="40" alt="">
+        <span>Offhand <b>Beta</b><small>Dual-Wield Your Monitors</small></span>
+    </a>
     <nav aria-label="Setup progress">
         <a href="#demo" aria-current="step">Overview</a>
         <a href="#install-addon">Install</a>
@@ -23,10 +26,43 @@
     </nav>
     <div class="tools">
         <button data-open="help" class="help js-only">Help</button>
-        <a class="top-get" href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">Get the addon ↗</a>
+        <a class="community" href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer" title="Join the Offhand Discord"><img src="../assets/discord-symbol.svg" width="21" height="21" alt="Discord"></a>
+        <a class="community" href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" title="Support Offhand on Ko-fi"><img src="../assets/ko-fi-symbol.png" width="24" height="24" alt="Ko-fi"></a>
+        <details class="site-menu">
+            <summary>Menu <span aria-hidden="true">▾</span></summary>
+            <div class="menu-panel">
+                <div>
+                    <strong>Get started</strong>
+                    <a href="#demo">Home</a>
+                    <a href="#install-addon">Start setup</a>
+                    <a href="#start-in-wow">Finish in WoW</a>
+                    <a href="#play">Use your workspace</a>
+                    <a href="../demonstration.html#layout-tour" data-tour data-ref>Animated tour</a>
+                    <a href="../assets/offhand-in-game-demo.mp4" data-open="movie">In-game video</a>
+                    <a href="../assets/offhand-irl.jpg" data-gallery>Player setups</a>
+                </div>
+                <div>
+                    <strong>Guides &amp; tools</strong>
+                    <a href="../companion.html#first-setup" data-ref>Windows Companion</a>
+                    <a href="../manual-spanning.html" data-ref>Manual and FancyZones</a>
+                    <a href="../custom-workspaces.html" data-ref>Custom workspaces</a>
+                    <a href="../background-studio.html" target="_blank" rel="noopener">Background Studio ↗</a>
+                    <a href="../index.html#features" data-open="explore">Features</a>
+                    <a href="../index.html#faq" data-ref>FAQ</a>
+                    <a href="../support.html" data-open="help">Help center</a>
+                </div>
+                <div class="menu-links">
+                    <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub ↗</a>
+                    <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Discord ↗</a>
+                    <a href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer">Ko-fi ↗</a>
+                    <a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge ↗</a>
+                </div>
+            </div>
+        </details>
+        <a class="top-get" href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener" aria-label="Get the addon on CurseForge" title="Get the addon on CurseForge"><svg class="curseforge-mark" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.326 9.2145S23.2261 8.4418 24 6.1882h-7.5066V4.4H0l2.0318 2.3576V9.173s5.1267-.2665 7.1098 1.2372c2.7146 2.516-3.053 5.917-3.053 5.917L5.0995 19.6c1.5465-1.4726 4.494-3.3775 9.8983-3.2857-2.0565.65-4.1245 1.6651-5.7344 3.2857h10.9248l-1.0288-3.2726s-7.918-4.6688-.8336-7.1127z"/></svg><span>CurseForge</span></a>
     </div>
 </header>
-<div class="room" aria-hidden="true"><div class="surface"></div></div>
+<div class="room" aria-hidden="true"></div>
 <main>
     <section id="demo" class="chapter">
         <div class="pair">
@@ -34,10 +70,11 @@
                 <div class="glass world">
                     <div class="copy">
                         <h1 tabindex="-1">Equip your Offhand. <span>Dual wield your monitors.</span></h1>
-                        <p>Keep World of Warcraft centered on one screen. Leave your map, bags and chat open on the other.</p>
+                        <p><span id="pitch">Keep World of Warcraft centered on one screen. Leave your map, bags and chat open on the other.</span></p>
                         <div class="actions">
                             <a class="gold" href="#install-addon">Start setup <span aria-hidden="true">↓</span></a>
-                            <a class="ghost" href="../assets/offhand-in-game-demo.mp4" data-open="movie"><span class="triangle" aria-hidden="true">▶</span> Watch 30s</a>
+                            <a class="ghost" href="../demonstration.html#layout-tour" data-ref data-tour><span class="triangle" aria-hidden="true">▶</span> Play tour</a>
+                            <a class="short-film" href="../assets/offhand-in-game-demo.mp4" data-open="movie">In-game video · 30s</a>
                         </div>
                         <a class="quiet" href="#start-in-wow">Already installed? Start in WoW →</a>
                     </div>
@@ -47,6 +84,7 @@
                 <div class="glass panels" role="img" aria-label="Offhand display with a map above the character sheet, inventory and chat."></div>
             </div>
         </div>
+        <div id="mobile-layout" class="js-only"><div class="mini" aria-hidden="true"><i></i><i></i><i></i></div></div>
         <div class="shelf" id="player-setups">
             <div class="shelf-title"><span>Player setups</span><small>See their desks</small></div>
             <div class="photos">
@@ -65,6 +103,7 @@
             <div class="monitor mainhand">
                 <div class="glass">
                     <div class="copy">
+                        <img class="install-mark" src="../assets/offhand-banner.png" alt="Offhand" width="1024" height="384">
                         <div class="eyebrow">01 &nbsp; / &nbsp; CurseForge or WowUp</div>
                         <h2 tabindex="-1">Install the addon.</h2>
                         <p>Select the WoW client you play and install <strong>Offhand</strong>. This is the only required download.</p>
@@ -111,15 +150,15 @@
                         <p class="note">Check the backup notice. Save your other UI profiles separately.</p>
                         <div class="actions">
                             <a class="gold" href="#span-preview">Guide open ↓</a>
-                            <a class="quiet" href="../assets/offhand-guide-welcome-forever.png" data-proof>See the guide</a>
                         </div>
                     </div>
+                    <a class="proof" data-proof href="../assets/offhand-guide-welcome-forever.png"><img src="../assets/offhand-guide-welcome-forever.png" alt="" loading="lazy"><span>See the guide</span></a>
                 </div>
             </div>
             <div class="monitor offhand">
                 <div class="glass secondary">
                     <span class="eyebrow">In the guide</span>
-                    <div class="diagram window" aria-hidden="true"><i></i></div>
+                    <a class="proof mode" data-proof href="../assets/offhand-guide-windowed-forever.png"><img src="../assets/offhand-guide-windowed-forever.png" alt="" loading="lazy"><span>Windowed mode</span></a>
                     <h3 data-for="companion">Use Companion</h3>
                     <h3 data-for="manual">Configure Manually</h3>
                     <h3 data-for="zones">Use FancyZones</h3>
@@ -138,17 +177,19 @@
                     <div class="copy">
                         <div class="eyebrow">03 &nbsp; / &nbsp; <span data-for="companion">In Companion</span><span data-for="manual">On your desktop</span><span data-for="zones">In FancyZones</span></div>
                         <h2 tabindex="-1">Place the window.</h2>
-                        <p data-for="companion">Keep your character in the world. In Companion choose your displays, set the game screen as <strong>Mainhand</strong> and click <strong>Span WoW Now</strong>.</p>
-                        <p data-for="manual">Drag Windowed WoW to the outer edge of your first display. Resize it across both screens, keeping the title bar within reach.</p>
-                        <p data-for="zones">Create a Canvas zone across both screens. Hold Shift and drag Windowed WoW into the zone.</p>
+                        <p data-for="companion">Keep your character in the world. <span id="placement">In Companion choose your displays and set the game screen as <strong>Mainhand</strong>.</span> Click <strong>Span WoW Now</strong>.</p>
+                        <p data-for="manual">Drag Windowed WoW by the title bar. Resize it to cover your game and workspace areas, keeping the title bar within reach.</p>
+                        <p data-for="zones">Create a Canvas zone that covers your game and workspace. Hold Shift and drag Windowed WoW into the zone.</p>
                         <p class="note">The game may look stretched until you reload.</p>
                         <div class="actions">
                             <a class="gold" href="#first-map">Window in place ↓</a>
-                            <a class="quiet" data-for="companion" href="../assets/offhand-companion-dashboard-20261109.jpg" data-proof>See Companion</a>
                             <a class="quiet" data-for="manual" href="../manual-spanning.html#manual" data-ref>Placement details</a>
                             <a class="quiet" data-for="zones" href="../manual-spanning.html#fancyzones" data-ref>Canvas details</a>
                         </div>
                     </div>
+                    <a class="proof" data-proof data-for="companion" href="../assets/offhand-companion-dashboard-20261109.jpg"><img src="../assets/offhand-companion-dashboard-20261109.jpg" alt="" loading="lazy"><span>See Companion</span></a>
+                    <a class="proof" data-proof data-for="manual" href="../assets/offhand-guide-manual-placement-20261109.png"><img src="../assets/offhand-guide-manual-placement-20261109.png" alt="" loading="lazy"><span>Manual example</span></a>
+                    <a class="proof" data-proof data-for="zones" href="../assets/offhand-guide-fancyzones-placement-20261109.png"><img src="../assets/offhand-guide-fancyzones-placement-20261109.png" alt="" loading="lazy"><span>FancyZones example</span></a>
                 </div>
             </div>
             <div class="monitor offhand">
@@ -179,6 +220,8 @@
                             <a class="quiet" href="../in-game-setup.html#finish-calibration" data-open="hud">HUD setup help</a>
                         </div>
                     </div>
+                    <a class="proof" data-proof data-for="companion" href="../assets/offhand-guide-placement-confirm-forever.png"><img src="../assets/offhand-guide-placement-confirm-forever.png" alt="" loading="lazy"><span>Check Mainhand</span></a>
+                    <a class="proof" data-proof data-for="manual zones" href="../assets/offhand-guide-calibration-forever.png"><img src="../assets/offhand-guide-calibration-forever.png" alt="" loading="lazy"><span>See calibration</span></a>
                 </div>
             </div>
             <div class="monitor offhand">
@@ -217,7 +260,17 @@
         </div>
     </section>
 </main>
-<div class="hardware js-only" aria-label="Desk preview controls">
+<div class="hardware js-only" role="group" aria-label="Desk preview controls">
+    <div class="desk-picker">
+        <label for="layout">Layout</label>
+        <select id="layout">
+            <option value="portrait">Portrait</option>
+            <option value="pair">Side by side</option>
+            <option value="stack">Stacked</option>
+            <option value="triple">Three screens</option>
+            <option value="wide">Ultrawide split</option>
+        </select>
+    </div>
     <button id="swap" aria-pressed="false"><span aria-hidden="true">⇄</span> Swap screens</button>
     <button id="compare" aria-pressed="false">Show before</button>
     <button id="uncover" aria-pressed="false">See full game</button>
