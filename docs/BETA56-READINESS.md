@@ -2,14 +2,16 @@
 
 31 December 2026 · **Hold public release. Ready for attended QA.**
 
-**First Map R4 is the current private test build.** Use
-`dist/paired-first-map-qa10i-r4` on `codex/first-map-qa10i`.
-The [R4 live checks and remaining work](audits/first-map-qa10i-r4.md)
-cover the fixes since [R2](audits/first-map-qa10i-r2.md). Both live
-release scopes passed for this exact R4 ZIP and EXE. The historical
-checks below apply to their named builds.
+**First Map R6 is the current private test build.** Use
+`dist/paired-first-map-qa10i-r6` on `codex/first-map-qa10i`.
+The [R6 report and measurements](audits/first-map-qa10i-r6.md) cover
+both fixes, HUD creation, rollback, two chat providers and repeat release
+checks. Both live scopes passed with this ZIP and EXE. The
+[R5 report](audits/first-map-qa10i-r5.md) records the original workspace
+leak and [R4](audits/first-map-qa10i-r4.md) covers three displays.
+Older checks apply to the builds named below.
 
-The previous package is `dist/paired-forever-qa10i`. QA10i is installed locally
+The local baseline is `dist/paired-forever-qa10i`. QA10i is installed locally
 on Forever. It includes the Beta 56 onboarding work, the native map settings
 refresh and two missing-window recovery fixes. Earlier builds remain
 evidence archives. Nothing was published, uploaded or tagged.
@@ -30,6 +32,25 @@ Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
 
+- [x] **First Map R6 HUD and rollback.** Selected left Mainhand and used
+  the header switch before reload. Created a separate HUD, exported
+  EllesmereUI 10.2.7 and imported Unit Frames into a copy. Opened the
+  stock map on Offhand. Without the optional minimap, the tracker stayed
+  77.6 pixels inside Mainhand. Restored the source and Modern. Both
+  Blizzard layout files matched the originals before restoring backups.
+- [x] **First Map R6 release checks.** Repeated the bag handoff, B keep-open,
+  X close, reload and reopen. Recovered all six windows after an interrupted
+  reload and full restart with two Prat panes. Verified intentional closures.
+- [x] **First Map R6 workspace isolation.** Fixed a copied Character position
+  returning in the original workspace on reload. Verified switching back,
+  deleting the copy and reloading on the affected large account, both with
+  Prat 3.9.117 and separately with two Chattynator 251 panes. C opened
+  Character on Mainhand in the original and on Offhand in the copy.
+- [x] **First Map R5 automatic span and Chattynator restart.** The
+  reminder paused automatic span. With it dismissed, Companion spanned
+  the next launch to 5120 × 1440 and verified it stable. Separately, two
+  Chattynator windows survived a full restart. Restored the original
+  provider profile and verified its geometry after Restore Window and re-span.
 - [x] **First Map R4 setup.** Verified fresh EllesmereUI 10.2.7 guidance,
   scanner, HUD preview and deferral. Spanned three physical displays with
   two side workspaces and a portrait screen. Checked the map and quests on
@@ -105,15 +126,12 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ### Attend these checks before sign-off
 
-- [ ] **EllesmereUI import and rollback.** With a separate test HUD,
-  export the profile, create and select a layout, reload, import into a
-  copy and verify the original profile and HUD survive rollback.
-- [ ] **Physical setup and HUD.** On a two-display system, follow the site
-  through the corrected Companion route. Try a non-default Mainhand before
-  reload. Check the header switch and confirm both dialogs stay on the same
-  side. Verify the physical Identify labels and Swap screens. Keep a backup, create a HUD copy in Edit Mode, check
-  action bars and unit frames on Mainhand, then restore the original HUD
-  and single-display window. The current desktop has three displays.
+- [ ] **Physical setup and HUD.** R6 used two of three connected displays.
+  On a machine with exactly two connected displays, follow the site through
+  the Companion route. Verify the physical Identify labels and Swap screens.
+  Check the guide and dialogs stay on the intended side before and after
+  reload, then check action bars and unit frames. Restore the original HUD
+  and single-display window.
 - [ ] **Motion and accessibility.** Check the pacing of repeat previews,
   the Windowed Mode title bar and the static alternatives. Check feedback for
   placement, missing windows, zones, profiles, display and settings with
@@ -145,8 +163,9 @@ the separate manual setup, upgrade and legacy scale tests below.
 - [ ] **Display changes and restart.** R4 covered three displays including
   portrait at 100% scaling. Check mixed DPI and four displays, assess frame
   rate and mixed HDR appearance, then disconnect and reconnect a monitor.
-  Restart quickly with automatic spanning on and off. Verify saved display
-  identity and that no unrelated game window moves.
+  R5 exercised normal restarts with auto-span off and on. Check rapid
+  relaunch during shutdown, saved display identity and that no unrelated
+  game window moves.
 
 ### Check each distribution path you intend to ship
 

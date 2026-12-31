@@ -1572,7 +1572,16 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
-The [First Map R4 pass](audits/first-map-qa10i-r4.md) covers the current
+The [First Map R6 pass](audits/first-map-qa10i-r6.md) covers the current
+private package. The [panel](audits/first-map-qa10i-r6/panels.csv) and
+[Prat chat](audits/first-map-qa10i-r6/chat.csv) measurements cover the three
+backpack cases, interrupted restoration, full restart and explicit closures.
+Separate [Chattynator](audits/first-map-qa10i-r6/chatty.csv) and
+[EllesmereUI](audits/first-map-qa10i-r6/hud.csv) runs cover provider
+profiles, HUD creation and rollback. The R6 archive and test installation
+passed the fresh-live check on Forever 1.60.1.71619 with OpenMap v0.8.19.2.
+
+The [First Map R4 pass](audits/first-map-qa10i-r4.md) covers an earlier
 private package. Its [panel](audits/first-map-qa10i-r4/panels.csv) and
 [chat](audits/first-map-qa10i-r4/chat.csv) measurements cover the three
 backpack cases, one detached Prat pane, two native panes, interrupted

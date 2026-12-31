@@ -2,7 +2,7 @@
 
 31 December 2026 · Forever 1.60.1.71619 · **Superseded test build, hold publication**
 
-Use `dist/paired-first-map-qa10i-r5` on `codex/first-map-qa10i`. The add-on is Beta 56 at `7d241bcd`. The private Companion 2.1.9-beta.10 executable is identical to [R4](first-map-qa10i-r4.md). R4 remains the reference for the three-display setup run. Session numbers below restart for each test series.
+The [R6 follow-up](first-map-qa10i-r6.md) fixes the profile leak found here and repeats the live checks. For the historical R5 run, use `dist/paired-first-map-qa10i-r5` on `codex/first-map-qa10i`. The add-on is Beta 56 at `7d241bcd`. The private Companion 2.1.9-beta.10 executable is identical to [R4](first-map-qa10i-r4.md). R4 remains the reference for the three-display setup run. Session numbers below restart for each test series.
 
 ## HUD and EllesmereUI
 

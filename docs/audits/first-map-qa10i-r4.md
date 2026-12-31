@@ -53,7 +53,11 @@ All measurements are physical pixels from the window’s lower left, rounded to 
 
 The original QA10i installation, game settings, character and account files and Companion configuration matched all 715 protected file hashes after cleanup. Removed the temporary observer and nine captures. Reopened the original Store Companion and released the shared desktop.
 
-### Still open before sign-off
+### Still open at the end of R4
+
+The [R6 follow-up](first-map-qa10i-r6.md) supersedes this snapshot for HUD
+creation, EllesmereUI import, rollback, chat profiles and release checks.
+Use the [current checklist](../BETA56-READINESS.md) for outstanding work.
 
 - [ ] Use a disposable HUD for actual Edit Mode layout creation, export, selection, reload and rollback. Import a copy through the EllesmereUI preview and verify both the copy and original profile. The tests here intentionally deferred permanent layouts and imports.
 - [ ] Verify physical identification and swap, mixed DPI, display disconnect/reconnect, fast restart with automatic span, four displays, performance and perceived HDR/SDR colors. A portrait workspace at 100% scaling was covered.
