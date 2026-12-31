@@ -2,7 +2,14 @@
 
 31 December 2026 · **Hold public release. Ready for attended QA.**
 
-Use `dist/paired-forever-qa10i` for private QA. QA10i is installed locally
+**Private follow-up.** Use `dist/paired-first-map-qa10i-r2` on the
+`codex/first-map-qa10i` branch to test the map shortcut and monitor
+guidance. The [R2 results and checklist](audits/first-map-qa10i-r2.md)
+identify the tested revision and outstanding checks. Both live release
+scopes must be repeated for R2. The historical checks below refer to their
+named builds.
+
+The previous package is `dist/paired-forever-qa10i`. QA10i is installed locally
 on Forever. It includes the Beta 56 onboarding work, the native map settings
 refresh and two missing-window recovery fixes. Earlier builds remain
 evidence archives. Nothing was published, uploaded or tagged.
