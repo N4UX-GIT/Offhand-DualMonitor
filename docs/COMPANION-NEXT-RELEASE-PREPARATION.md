@@ -11,7 +11,8 @@ Public downloads and Store distribution remain unchanged.
 Prepared an unsigned x64 Store package at 2.1.911.0. The installed Store identity already
 uses 2.1.910.0. R6 retains its own private Beta 10 executable. Check the
 new number against Partner Center including flights before submission.
-See the [local submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md).
+See the [portable notes](COMPANION-BETA11-NOTES.md) and
+[local submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md).
 No submission or change to the public Beta 9 portable pairing is authorized.
 
 ### Proposed Store description

@@ -351,10 +351,11 @@ The [preceding upgrade](audits/forever-reload-1227/visual-qa10e-upgrade.md)
 and [earlier recovery and drag checks](audits/forever-reload-1227/visual-qa10e-recovery.md)
 remain separate evidence.
 
-### Local package identities
+### Historical QA10i package identities
 
-The corrected private build uses the same Windows EXE. Use these exact
-archives for continued QA. A byte change requires a new package check.
+These archives reproduce the earlier QA10i run. Use the [Beta 56 and Beta 11
+files](audits/beta56-release.md) for current checks. A byte change requires
+a new package check.
 
 | File in `dist/paired-forever-qa10i` | SHA-256 |
 | --- | --- |
