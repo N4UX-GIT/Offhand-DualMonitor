@@ -487,10 +487,72 @@ def reading():
     print('PASS: touch, natural reading order, deep links, resize and script-free fallback')
 
 
+def fresh_setup_links(url):
+    # A previous route must not warm the image cache for this check. Use a
+    # separate browsing context for each recipient, including a real HTTP load.
+    for width, height in [(390, 844), (1440, 900)]:
+        for platform, step, asset in [
+            ('mac', 'span-preview', 'offhand-guide-b56-manual-wide.png'),
+            ('mac', 'first-map', 'offhand-guide-b56-manual-calibration.png'),
+            ('linux', 'first-map', 'offhand-guide-b56-placement-confirm.png'),
+            ('linux', 'span-preview', 'offhand-guide-b56-first-span.png'),
+        ]:
+            p = browser.new_page(viewport=dict(width=width, height=height), has_touch=width < 500,
+                                 reduced_motion='reduce')
+            p.set_default_timeout(6500)
+            p.route('https://**/*', lambda route: route.abort())
+            p.on('pageerror', lambda error: errors.append(str(error)))
+            p.goto(f'{url}#desk/{step}/{platform}/wide/swapped')
+            p.locator(f'#{step}.active').wait_for()
+            assert p.locator(f'html.reversed[data-route={platform}][data-layout=wide]').count()
+            image = p.locator(f'#{step} .mainhand .proof:visible img')
+            assert image.count() == 1
+            assert image.evaluate("async e=>{await e.decode();return e.currentSrc}").endswith('/' + asset)
+            p.close()
+    print('PASS: cold HTTP arrivals show the matching Mac and Linux screenshots on phone and desktop')
+
+
+def adjacent_step_handoff():
+    p = open_page(390, 844, anchor='#install-addon')
+    p.locator('#method').select_option('companion')
+    trial = p.locator('.trial-link')
+    trial.evaluate("e=>e.scrollIntoView({block:'end'})")
+    at(p, 'start-in-wow')
+    trial.tap()
+    p.locator('#trial [data-open=restore]').tap()
+    p.keyboard.press('Escape')
+    p.locator('#drawer').wait_for(state='hidden')
+    settle(p)
+    at(p, 'span-preview')
+    assert p.url.endswith('#span-preview')
+    p.locator('.site-menu summary').tap()
+    p.locator('.site-menu [data-open=handoff]').tap()
+    assert p.locator('#setup-link').input_value() == 'desk/span-preview/companion/portrait/normal'
+    p.close()
+    print('PASS: tapping help in the next visible chapter preserves that step for handoff')
+
+
+def inline_handoff():
+    for width, height, enlarged in [(844, 390, False), (320, 568, True), (1440, 900, True)]:
+        p = open_page(width, height, anchor='#desk/span-preview/linux/triple/swapped')
+        if enlarged:
+            p.add_style_tag(content='html {font-size:200% !important}')
+            p.wait_for_selector('html.text-flow')
+        assert p.locator('.top').evaluate("e=>getComputedStyle(e).position !== 'sticky'")
+        for step in CHAPTERS[1:]:
+            button = p.locator('#' + step + ' .continue-pc')
+            button.click()
+            assert p.locator('#setup-link').input_value() == 'desk/' + step + '/linux/triple/swapped'
+            assert p.locator('.drawer-body').evaluate("e=>e.scrollWidth <= e.clientWidth+1")
+            p.locator('#drawer .close').click()
+        p.close()
+    print('PASS: inline handoff keeps each chapter in landscape and with 200% text')
+
+
 def handoff():
     p = open_page(390, 844, anchor='#install-addon')
     p.locator('#method').select_option('mac')
-    p.locator('.continue-pc').tap()
+    p.locator('#install-addon .continue-pc').tap()
     assert p.locator('#setup-link').input_value() == 'desk/install-addon/mac/portrait/normal'
     p.locator('.close').tap()
     p.locator('nav [href="#span-preview"]').tap()
@@ -538,7 +600,10 @@ def handoff():
         return page
     url = 'https://preview.invalid/desk/index.html'
     source = hosted_page()
-    source.add_init_script("""Object.defineProperty(navigator, 'share', {value:async d=>window.shared=d});
+    source.add_init_script("""Object.defineProperty(navigator, 'share', {value:async d=>{
+          if (window.shareError) throw new DOMException('Simulated', window.shareError);
+          window.shared=d;
+       }});
        Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}});""")
     source.goto(url+'?ignore=private#'+code)
     source.locator('.tools summary').click()
@@ -548,6 +613,14 @@ def handoff():
     source.locator('#copy-setup').click()
     source.locator('#share-setup').click()
     assert source.evaluate("window.shared.url === window.copied && window.copied") == link
+    source.evaluate("window.shareError='AbortError'")
+    source.locator('#share-setup').click()
+    assert not source.locator('#handoff-status').inner_text()
+    source.evaluate("window.shareError='NotAllowedError'")
+    source.locator('#share-setup').click()
+    assert 'Use Copy' in source.locator('#handoff-status').inner_text()
+    source.locator('#copy-setup').click()
+    assert source.locator('#handoff-status').inner_text() == 'Link copied.'
     source.close()
     pc = hosted_page()
     pc.goto(url)
@@ -961,7 +1034,9 @@ def access_and_loading():
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(LocalSite, directory=str(SITE))) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            media_loading(f'http://127.0.0.1:{server.server_port}/desk/')
+            url = f'http://127.0.0.1:{server.server_port}/desk/'
+            fresh_setup_links(url)
+            media_loading(url)
         finally:
             server.shutdown()
     print('PASS: keyboard order, continuous reading, 200% text, script-free alternatives and deferred media')
@@ -1009,7 +1084,8 @@ def offline_studio():
 
 def media_loading(url):
     for width, height in [(1440, 900), (390, 844)]:
-        p = browser.new_page(viewport=dict(width=width, height=height))
+        p = browser.new_page(viewport=dict(width=width, height=height),
+                             device_scale_factor=3 if width < 500 else 1)
         requested = set()
         p.on('request', lambda r: requested.add(Path(urlsplit(r.url).path).name))
         p.route('https://**/*', lambda route: route.abort())
@@ -1017,7 +1093,7 @@ def media_loading(url):
         settle(p)
         assert {'offhand-screenshot.jpg', 'offhand-irl.jpg', 'offhand-setup-spada.webp'} <= requested
         assert not any('offhand-guide-' in name or 'offhand-in-game-demo' in name or
-                       'offhand-icon.png' == name or 'offhand-companion-' in name for name in requested), requested
+                       name in ('offhand-icon.png', 'offhand-banner.png') or 'offhand-companion-' in name for name in requested), requested
         p.locator('#demo [data-open=movie]').click()
         assert p.locator('video').get_attribute('poster')
         p.keyboard.press('Escape')
@@ -1065,6 +1141,8 @@ if __name__ == '__main__':
         install_choices()
         tailored_routes()
         handoff()
+        inline_handoff()
+        adjacent_step_handoff()
         mainhand_only()
         navigation()
         arrivals()

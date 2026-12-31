@@ -368,6 +368,7 @@ html.text-flow .pair { display:flex; flex-direction:column }
 }
 .text-flow .menu-links { justify-content:flex-start }
 html:not(.ready) .top { position:relative }
+html:not(.ready) #play .equipped img[data-src],
 html:not(.ready) .proof img,html:not(.ready) .top nav a::before { display:none }
 html:not(.immersive) .proof img { aspect-ratio:4/3; object-fit:contain }
 html:not(.immersive) :is(a,button,summary,select):focus-visible { scroll-margin-block:7rem 1rem }
@@ -908,10 +909,14 @@ html.ready .phone-check .proof img { width:clamp(3.7rem,18vw,5.5rem); height:aut
     .text-flow .phone-check .proof { flex-wrap:wrap }
 }
 
-.continue-pc { display:none }
+.continue-pc { display:none; text-align:center; margin:.35em auto 0; color:var(--gold); font-weight:600; min-height:44px }
 @media(max-width:700px) {
-    html.ready #install-addon .continue-pc { display:block; text-align:center; margin:.35em auto 0; color:var(--gold); font-weight:600; min-height:44px }
+    #install-addon .continue-pc { display:block }
 }
+@media(max-height:529px) {
+    .continue-pc { display:block }
+}
+.text-flow .continue-pc { display:block }
 #handoff input { box-sizing:border-box; width:100%; padding:.8em; background:#091114; color:#fff; font:inherit; border-radius:.35em; border:1px solid #61837e }
 #handoff .actions { margin-top:1em }
 #handoff #handoff-summary { color:var(--gold); overflow-wrap:anywhere }

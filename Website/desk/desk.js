@@ -117,6 +117,12 @@
     }
     const playPanel = $('#play .panels');
     const playLinks = $('#play .play-links');
+    // At large text sizes and in short windows the menu scrolls out of
+    // view. Going back up to reach it would share Overview instead.
+    const handoffButton = $('#install-addon .continue-pc');
+    for (const chapter of chapters.slice(2)) {
+        (chapter.id === 'play' ? playLinks : chapter).append(handoffButton.cloneNode(true));
+    }
     const phone = matchMedia('(max-width:700px)');
     let phoneLayout = phone.matches;
     const activities = all('[data-activity]');
@@ -275,6 +281,9 @@
             if (chapters[i].offsetTop <= line) index = i;
         }
         if (root.scrollHeight - innerHeight - scrollY <= 1) index = chapters.length - 1;
+        trackChapter(index);
+    }
+    function trackChapter(index) {
         if (index === current) return;
         activate(index);
         if (destination(location.hash.slice(1)) !== index) {
@@ -531,7 +540,7 @@
         back.hidden = path.length < 2;
         drawer.dataset.pane = name;
         $('#drawer-title').textContent = pane.dataset.title;
-        if (name === 'handoff') prepareHandoff();
+        if (name === 'handoff') prepareHandoff(trigger);
         if (name === 'studio') {
             // Keep the user's local image and adjustments when the drawer closes.
             if (!pane.firstElementChild) {
@@ -584,6 +593,16 @@
             else focusMethod();
             return;
         }
+        // A control at the bottom of the viewport can belong to the next
+        // step before the scroll tracker reaches it. Keep that explicit
+        // choice for the drawer, return focus and a subsequent handoff.
+        const source = event.target.closest('.chapter');
+        if (!pinned && source && source !== chapters[current]) {
+            if (source.getBoundingClientRect().top > 0) {
+                source.scrollIntoView({block:'start', behavior:'instant'});
+            }
+            trackChapter(chapters.indexOf(source));
+        }
         const name = link.dataset.open || (link.hasAttribute('data-ref') ? 'reference' : 'photo');
         const earlier = path.findIndex(entry => entry.name === name);
         if (earlier !== -1) path.length = earlier;
@@ -617,7 +636,9 @@
             if (image.closest('[hidden]')) continue;
             if (image.closest('.third') && (!pinned || layout.value !== 'triple')) continue;
             const routes = image.closest('[data-for]')?.dataset.for.split(' ');
-            if (routes && !routes.includes(method.value)) continue;
+            // macOS uses the manual guide and Linux shares Companion's
+            // confirmation. Use the same content group as the CSS.
+            if (routes && !routes.includes(root.dataset.method)) continue;
             image.loading = 'eager';
             image.src = image.dataset.src;
             image.removeAttribute('data-src');
@@ -669,11 +690,14 @@
     const setupLink = $('#setup-link');
     const status = $('#handoff-status');
     const hosted = ['https:', 'http:'].includes(location.protocol);
-    function prepareHandoff() {
+    function prepareHandoff(trigger) {
+        // A phone can show parts of two chapters at once. An inline button
+        // belongs to its own step even when the next one has scrolled in.
+        const chapter = trigger.closest('.chapter') || chapters[current];
         const side = root.classList.contains('reversed') ? 'swapped' : 'normal';
-        const code = ['desk', chapters[current].id, method.value, layout.value, side].join('/');
+        const code = ['desk', chapter.id, method.value, layout.value, side].join('/');
         setupLink.value = hosted ? location.origin + location.pathname + '#' + code : code;
-        $('#handoff-summary').textContent = [links[current].textContent, routeNames[method.value],
+        $('#handoff-summary').textContent = [links[chapters.indexOf(chapter)].textContent, routeNames[method.value],
             layout.selectedOptions[0].textContent, $('#screen-role').textContent].join(' · ');
         $('#handoff-hint').textContent = hosted ?
             'Open this link on your computer to resume here with the same instructions.' :

@@ -13,7 +13,7 @@
 <a class="skip" href="#install-addon">Skip to installation</a>
 <header class="top">
     <a class="brand" href="#demo">
-        <img src="../assets/offhand-icon.png" srcset="icon-80.png 1x, icon-80.png 2x, ../assets/offhand-icon.png 3x" width="44" height="44" alt="">
+        <img src="icon-80.png" width="44" height="44" alt="">
         <span>Offhand <b>Beta</b><small>Dual-Wield Your Monitors</small></span>
     </a>
     <nav aria-label="Setup progress">
@@ -268,7 +268,11 @@
             <div class="monitor mainhand">
                 <div class="glass world">
                     <div class="copy">
-                        <div class="equipped"><img src="../assets/offhand-banner.png" width="1024" height="384" alt="" loading="lazy"><span class="eyebrow">05 &nbsp; / &nbsp; Play</span></div>
+                        <div class="equipped">
+                            <img data-src="../assets/offhand-banner.png" width="1024" height="384" alt="">
+                            <noscript><img src="../assets/offhand-banner.png" width="1024" height="384" alt="" loading="lazy"></noscript>
+                            <span class="eyebrow">05 &nbsp; / &nbsp; Play</span>
+                        </div>
                         <h2 tabindex="-1">Offhand equipped.</h2>
                         <div class="activities js-only" role="group" aria-label="Preview a way to play">
                             <button data-activity="map" aria-pressed="true">Map</button>
