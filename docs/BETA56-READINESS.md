@@ -5,7 +5,8 @@
 **[Beta 56 and Windows Companion Beta 11](audits/beta56-release.md).**
 The release ZIP and portable executable passed both live Forever checks.
 Retail matched Blizzard on the currency preview and raid slider tests.
-The attended actions and signed Store checks remain open. The earlier
+The owner skipped attended WoW and further website testing for this review.
+Signed Store checks remain open. The earlier
 [chat reload](audits/review7-chat-draw.md) and [guide and map](audits/website-desk-release-readiness.md#follow-up-on-the-guide-and-map)
 tests identify the private packages used for those checks.
 
@@ -190,7 +191,14 @@ the separate manual setup, upgrade and legacy scale tests below.
   against the exact ZIP and installed files. Restored the original files and
   Store Companion and released the QA reservation.
 
-### Attend these checks before sign-off
+<a id="attend-these-checks-before-sign-off"></a>
+
+### Attended WoW checks skipped for Beta 56
+
+The owner chose to skip the remaining attended checks in this section.
+Unchecked items document coverage gaps for follow-up. The Retail action
+reports remain unresolved. The earlier UI previews only cover the controls
+that were exercised.
 
 - [ ] **Retail reports.** Compare an attended transfer, Battle.net whisper
   and the reported item action against a native control with the first
@@ -250,13 +258,14 @@ the separate manual setup, upgrade and legacy scale tests below.
   result clears the highlight. Check the static alternative with animations off.
 - [x] **Desktop website follow-up.** [Clipboard, keyboard and browser zoom](audits/website-desk-release-readiness.md#desktop-handoff-and-zoom)
   passed in the local review. The corrected website passed 99 browser checks.
-- [ ] **Website and listing.** The [interactive desk](../Website/desk/index.html),
+- **Further website testing skipped.** The [interactive desk](../Website/desk/index.html),
   [fallback instructions](../Website/index.html#setup) and
   [CurseForge copy](CURSEFORGE_DESCRIPTION.md) have automated coverage.
-  Follow the [remaining website checks](audits/website-desk-release-readiness.md#remaining-manual-checks)
-  on a real phone and with desktop and mobile screen readers.
-  Check the pending release destinations and the actual CurseForge editor
-  preview. Hold both surfaces until the linked downloads match the instructions.
+  [Phone and screen reader checks](audits/website-desk-release-readiness.md#remaining-manual-checks)
+  remain unverified.
+- [ ] **Publication and listing.** Check the pending release destinations
+  and review the actual CurseForge editor preview separately. Hold both
+  surfaces until the linked downloads match the instructions.
 - [ ] **Alternate paths.** Complete FancyZones and physical manual placement without
   Companion. For advertised coverage outside the tested Forever configuration,
   check each target client and display combination, including ultrawide and
@@ -285,6 +294,9 @@ the separate manual setup, upgrade and legacy scale tests below.
   Compare the map, quest pane, Character, backpack and two detached chats before
   further input. Run the fresh-live checker with both the actual installation
   and package. Save new observations for both scopes and restore the test setup.
+- [ ] **In-game What's New.** The staged Beta 56 ZIP uses the generic release
+  link. Review the proposed text before changing the package. Any changed
+  ZIP needs new release evidence.
 - [ ] **Owner decision.** Review the manual results, release notes and any
   documented exceptions. Publication remains a separate decision.
 

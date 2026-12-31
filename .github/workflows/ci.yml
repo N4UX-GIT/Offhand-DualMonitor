@@ -2,6 +2,11 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      skip_website:
+        description: Skip website and Background Studio checks for this manual run
+        type: boolean
+        default: false
   push:
     branches: [ main, addon/develop, companion/develop, linux/develop ]
   pull_request:
@@ -122,6 +127,7 @@ jobs:
           }
 
       - name: Verify website links, setup steps and Background Studio
+        if: github.event_name != 'workflow_dispatch' || !inputs.skip_website
         shell: pwsh
         run: |
           node tests/website-integrity.mjs

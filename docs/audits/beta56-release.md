@@ -163,8 +163,8 @@ Store certification or SmartScreen reputation.
 
 The two GitHub Markdown files sit beside the asset folders. Both include
 the Beta 11 marker used for Companion updates. Local preflight passed
-for both tags. The draft checks used file-backed test data. No remote
-drafts, tags, pushes or uploads were created.
+for both tags. The draft checks used file-backed test data. That local
+staging run created no remote drafts, tags, pushes or uploads.
 
 The [review helper](../../scripts/prepare_beta56.py) reads the pinned
 release inputs. Run these commands from the release checkout with the

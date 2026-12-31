@@ -168,11 +168,17 @@ For the automated checks, run `python tests/website-desk.py --browser chromium` 
 
 ## Remaining manual checks
 
-### Before approving the website
+### Skipped for the Beta 56 review
+
+The owner skipped further website testing. The three checks below remain
+unverified. Earlier results refer only to the builds tested at the time.
 
 - [ ] **Physical phones and PC.** Use a private HTTPS host accessible to both devices. In iOS Safari and Android Chrome, choose macOS, open the layout picker from In WoW and select a swapped ultrawide. Continue to Position. Share to your own PC and verify the game appears on the right with the correct image after refresh. Rotate the phone and repeat on Linux at Reload. Cancel sharing once, then copy instead. Check the receiving app preserves the entire fragment.
 - [ ] **Phone keyboard.** Paste a setup code on a phone and check that the on-screen keyboard leaves the submit button reachable.
 - [ ] **Screen readers and touch.** Use NVDA or Narrator on Windows and VoiceOver or TalkBack on a phone. Listen for the placement choice, Next, playback state, copy feedback and errors. Check focus after closing Help, the tour, Studio and a photo. Repeat with large device text.
+
+### Distribution follow-up
+
 - [ ] **Other platforms.** Verify macOS manual placement and Linux Companion on those systems. Compare the signed Windows Store app with portable Beta 11 on a clean machine and on upgrade.
 - [ ] **Version alignment.** When the pending downloads are available, confirm the installed Store version and check the CurseForge main file, description, portable destination and published checksums against the walkthrough. Keep the public-build notice while they differ.
 
