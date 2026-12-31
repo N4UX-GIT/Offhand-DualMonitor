@@ -477,6 +477,32 @@ def extras():
     print('PASS: six photos, video cleanup, on-demand references, settings, focus and motion preference')
 
 
+def placement_labels():
+    # At 200% browser zoom a 2560px screen can fall back to the reading layout.
+    p = open_page(1280, 652, anchor='#desk/span-preview/mac/wide/swapped')
+    labels = """nodes => nodes.map(node => getComputedStyle(node, '::after').content)"""
+    frames = p.locator('#span-preview .pair .monitor:visible')
+    for width, height, immersive in [(1280, 652, False), (1440, 900, True), (390, 844, False)]:
+        p.set_viewport_size(dict(width=width, height=height))
+        p.wait_for_function("mode => document.documentElement.classList.contains('immersive') === mode",
+                            arg=immersive)
+        settle(p)
+        if width <= 700:
+            p.locator('#span-preview .pocket summary').click()
+        assert p.locator('#screen-role').inner_text() == 'Game on the right half'
+        game = p.locator('#span-preview .diagram i').first.bounding_box()
+        workspace = p.locator('#span-preview .diagram i').last.bounding_box()
+        assert game['x'] > workspace['x'], (width, game, workspace)
+        captions = frames.evaluate_all(labels)
+        if immersive:
+            assert captions == ['"MAINHAND"', '"OFFHAND"'], captions
+            assert frames.first.bounding_box()['x'] > frames.last.bounding_box()['x']
+        else:
+            assert captions == ['none', 'none'], (width, captions)
+    p.close()
+    print('PASS: swapped placement keeps screen labels on the actual preview when reading or zoomed')
+
+
 def reading():
     for w, h in [(320, 650), (390, 844), (768, 1024), (1180, 570)]:
         p = open_page(w, h)
@@ -1195,6 +1221,7 @@ if __name__ == '__main__':
         transfers()
         paths()
         extras()
+        placement_labels()
         reading()
         install_choices()
         tailored_routes()

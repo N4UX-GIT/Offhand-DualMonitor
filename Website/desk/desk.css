@@ -246,7 +246,9 @@ html:not(.ready) :is(label[for="method"], #method) { display:none }
 }
 html:not(.immersive) .chapter { margin:auto; max-width:1050px; padding:1.5rem 1rem; border-bottom:1px solid #84745860 }
 html:not(.immersive) .pair { display:grid; grid-template-columns:1.7fr 1fr; gap:.6rem; align-items:stretch }
-html:not(.immersive) .monitor { font-size:4.7rem; height:auto; width:100%; min-width:0 }
+/* In reading order these are instruction cards. Only the diagram follows the selected screens. */
+html:not(.immersive) .monitor { font-size:4.7rem; height:auto; width:100%; min-width:0; padding-bottom:var(--rim) }
+html:not(.immersive) .monitor::after { content:none }
 html:not(.immersive) .glass { min-height:23rem; font-size:1rem; padding:1.5rem 0 }
 html:not(.immersive) .secondary { padding:1.3rem }
 html:not(.immersive) .mainhand .glass::before { background-size:auto 180%; background-position:right bottom }
