@@ -85,10 +85,10 @@
                 </div>
             </div>
             <div class="monitor offhand">
-                <div class="glass panels" role="img" aria-label="Offhand display with a map above the character sheet, inventory and chat."></div>
+                <div class="glass panels" role="img" aria-label="Offhand display with a map, character sheet, bags and chat."></div>
             </div>
         </div>
-        <div id="mobile-layout" class="js-only"><div class="mini" aria-hidden="true"><i><span class="mini-game-map"></span></i><i><span class="mini-work-map"></span></i><i></i></div></div>
+        <div id="mobile-layout" class="js-only"><div class="mini" aria-hidden="true"><i><span class="mini-game-map"></span></i><i></i><i></i></div></div>
         <div class="shelf" id="player-setups">
             <div class="shelf-title"><span>Player setups</span><small>Try a layout</small></div>
             <div class="photos">
@@ -202,7 +202,7 @@
                         <p data-for="manual" id="manual-placement">Drag Windowed WoW across your displays. Keep the title bar in reach.</p>
                         <p data-for="zones" id="zones-placement">Create a Canvas zone across both areas in FancyZones. Hold Shift and drag Windowed WoW into it.</p>
                         <p data-for="manual zones">Check both areas, then select <strong>Window is positioned</strong> in WoW.</p>
-                        <p class="note">WoW may stretch until reload.</p>
+                        <p class="note">WoW may stretch until you confirm the layout.</p>
                         <div class="actions">
                             <button class="quiet js-only" data-open="switcher"><span class="route-name"></span> · Change</button>
                             <a data-for="manual" class="quiet" id="manual-details" href="../manual-spanning.html#manual" data-ref>Placement details</a>
@@ -236,7 +236,7 @@
                     <div class="copy">
                         <div class="eyebrow">04 &nbsp; / &nbsp; In WoW</div>
                         <h2 tabindex="-1">Confirm your layout.</h2>
-                        <p>In WoW, choose <strong>Reload UI</strong>. Check that <strong>Mainhand</strong> <span id="confirm-side">marks your game screen</span>.</p>
+                        <p>Choose <strong>Reload UI</strong> in WoW. In the preview, check that <strong>Mainhand</strong> <span id="confirm-side">marks your game screen</span>.</p>
                         <p data-for="companion">Choose <strong>Confirm &amp; open map</strong> to put the map on Offhand.</p>
                         <p class="note" data-for="companion">No map button? Choose <strong>Confirm and use this layout</strong> and finish the guide.</p>
                         <p data-for="manual zones">Choose <strong>Confirm placement</strong>, then <strong>Save WoW window</strong>.</p>
@@ -421,10 +421,16 @@
             <details open><summary>My character is on the wrong screen</summary>
                 <p data-for="companion">Check the WoW window. Use <strong>Identify Displays</strong>. <span id="fix-side">Select your game display as Mainhand.</span> Try <strong>Span WoW Now</strong> again.</p>
                 <p data-for="manual zones">Reposition Windowed WoW. In the guide, choose <strong>Window Setup</strong> if shown. Check both sides and select <strong>Window is positioned</strong>.</p>
-                <p>Choose <strong>Reload UI</strong> when prompted. Check that your character is centered on the game display before confirming.</p>
+                <p>Choose <strong>Reload UI</strong> when prompted. Check Mainhand in the preview, then confirm. Your character should now be centered on the game display.</p>
+            </details>
+            <details><summary>The guide is on the other screen</summary>
+                <p>Before the first reload, the guide can appear on either screen. Use <strong>&lt; &gt;</strong> in its title bar if shown, or drag it by the title bar. This only moves the guide.</p>
+                <p>After positioning WoW, choose <strong>Reload UI</strong> or type <code>/reload</code>. Check Mainhand in the preview before confirming.</p>
             </details>
             <details><summary>My map is on the wrong screen or out of reach</summary>
-                <p>Outside combat, switch the map to its smaller, windowed view. Drag its title bar onto Offhand. Check Map settings if it won’t move. For fully off-screen supported panels, try <strong>Recover Missing UI</strong> in Help &amp; recovery.</p>
+                <p>Outside combat, switch the map to its smaller, windowed view. Drag its title bar onto Offhand.</p>
+                <p><strong>Prefer to skip dragging?</strong> Close the map. In <strong>/offhand → Window placement</strong>, select <strong>World Map</strong> and <strong>Choose opening position</strong>. Pick <strong>Offhand workspace</strong>, select <strong>Apply position</strong>, then reopen the map.</p>
+                <p>For fully off-screen supported panels, try <strong>Recover Missing UI</strong> in Help &amp; recovery.</p>
                 <a href="../in-game-setup.html#missing-panels" data-ref>Find missing panels</a>
                 <a href="../in-game-setup.html#map-scale" data-ref>Map size and compatibility</a>
             </details>

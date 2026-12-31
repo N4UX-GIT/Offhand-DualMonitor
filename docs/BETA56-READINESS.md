@@ -17,7 +17,8 @@ links remain pinned to Beta 9. The installed Store app was 2.1.910.0.
 Check Partner Center version availability and complete signed distribution
 checks before approval. Keep the site and [CurseForge notes](CURSEFORGE-BETA56-NOTES.md)
 local until their instructions match the available downloads. See the
-[website and listing implementation and review checklist](audits/first-map-website.md).
+[interactive desk checklist](audits/website-desk-release-readiness.md) and
+the [original website and listing review](audits/first-map-website.md).
 
 ## Manual checklist
 
@@ -27,6 +28,11 @@ Record any new Lua error, blocked action, unexpected prompt or lost position.
 Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
+
+- [x] **Review 7, Windows Forever.** Fresh Beta 56 with portable Companion
+  Beta 11, timed rollback, a live Beta 55 to 56 upgrade, Studio artwork
+  and map placement without dragging passed. See the [live checklist](audits/website-desk-release-readiness.md#windows-live-checks-completed-on-31-december)
+  for display order, limitations and cleanup.
 
 - [x] **R6 with final Beta 11.** Verified the EXE, three private ZIPs,
   305 add-on files and unsigned Store package. Repeated the installed
@@ -144,8 +150,10 @@ the separate manual setup, upgrade and legacy scale tests below.
 - [ ] **Physical setup and HUD.** R6 used two of three connected displays.
   On a machine with exactly two connected displays, follow the site through
   the Companion route. Verify the physical Identify labels and Swap screens.
-  Check the guide and dialogs stay on the intended side before and after
-  reload, then check action bars and unit frames. Restore the original HUD
+  Check the guide and dialogs before and after reload. In Review 7 with
+  three displays attached, the guide appeared on the other screen until
+  the first reload. Check that the guide can be moved and that reload
+  centers it on Mainhand. Check action bars and unit frames. Restore the HUD
   and single-display window.
 - [ ] **Motion and accessibility.** Check the pacing of repeat previews,
   the Windowed Mode title bar and the static alternatives. Check feedback for
@@ -189,11 +197,12 @@ the separate manual setup, upgrade and legacy scale tests below.
   migration, tutorial replay, tray restore, update availability and dismissal.
   Watch one full three-second update highlight, minimize and restore. A current
   result clears the highlight. Check the static alternative with animations off.
-- [ ] **Website and listing.** The [local walkthrough](../Website/index.html#setup)
-  and [CurseForge copy](CURSEFORGE_DESCRIPTION.md) have automated coverage. Follow
-  the [attended review](audits/first-map-website.md#attended-review) on a real
-  phone and desktop with browser zoom and a screen reader. Check a first install,
-  an upgrade, recovery, release destinations and the actual CurseForge editor
+- [ ] **Website and listing.** The [interactive desk](../Website/desk/index.html),
+  [fallback instructions](../Website/index.html#setup) and
+  [CurseForge copy](CURSEFORGE_DESCRIPTION.md) have automated coverage.
+  Follow the [remaining website checks](audits/website-desk-release-readiness.md#remaining-manual-checks)
+  on a real phone and desktop with browser zoom and a screen reader.
+  Check the pending release destinations and the actual CurseForge editor
   preview. Hold both surfaces until the linked downloads match the instructions.
 - [ ] **Alternate paths.** Complete FancyZones and physical manual placement without
   Companion. For advertised coverage outside the tested Forever configuration,

@@ -112,8 +112,9 @@
     for (const glass of all('.world')) {
         glass.insertAdjacentHTML('beforeend', '<span class="game-map" aria-hidden="true"></span>');
     }
-    for (const screen of all('.panels')) {
-        screen.innerHTML = '<span class="work-map"></span><span class="work-bags"></span><span class="work-chat"></span>';
+    // Keep each crop in its own slot so the comparison animation can land on it.
+    for (const screen of all('.panels, .mini i:nth-child(2)')) {
+        screen.innerHTML = '<span class="workspace-grid"><span class="work-map"></span><span class="work-bags"></span><span class="work-chat"></span></span>';
     }
     const playPanel = $('#play .panels');
     const playLinks = $('#play .play-links');
@@ -132,7 +133,7 @@
         playPanel.dataset.preview = name;
         for (const item of activities) item.setAttribute('aria-pressed', String(item === button));
         for (const tip of all('[data-tip]')) tip.hidden = tip.dataset.tip !== name;
-        playPanel.setAttribute('aria-label', button.textContent + ' on Offhand');
+        playPanel.setAttribute('aria-label', 'Map, gear and bags, and chat on Offhand. Highlighted panel is ' + button.textContent + '.');
     }
     activities.forEach(button => button.addEventListener('click', () => playExample(button)));
     playExample(activities[0]);
@@ -206,10 +207,9 @@
     function transfer(toGame) {
         if (!motion.matches) return;
         const game = $(pinned ? '.active .game-map' : '.mini-game-map').getBoundingClientRect();
-        const tall = ['portrait', 'triple'].includes(layout.value);
-        const panel = tall && playPanel.closest('.active') ?
+        const panel = playPanel.closest('.active') ?
             {gear: '.work-bags', chat: '.work-chat'}[playPanel.dataset.preview] : null;
-        const work = $(pinned ? '.active ' + (panel || '.work-map') : '.mini-work-map').getBoundingClientRect();
+        const work = $(pinned ? '.active ' + (panel || '.work-map') : '.mini .work-map').getBoundingClientRect();
         if (!game.width || !work.width) return;
         function position(rect) {
             return {transform: `translate(${rect.x}px, ${rect.y}px) scale(${rect.width / work.width}, ${rect.height / work.height})`};

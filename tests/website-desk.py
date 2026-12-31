@@ -193,6 +193,33 @@ def tour_fit_and_exit():
     print('PASS: eleven scenes fit without scrolling, mouse and keyboard return to Install on the desk')
 
 
+def check_combined_workspace(panel, activity=None):
+    # Compare rendered crops against the three regions of offhand-screenshot.jpg.
+    result = panel.evaluate("""(glass, selected) => {
+        const area = glass.getBoundingClientRect();
+        const tiles = Array.from(glass.querySelectorAll('.workspace-grid > span'));
+        const boxes = tiles.map(n => n.getBoundingClientRect());
+        const labels = ['map','gear','chat'];
+        if (tiles.length !== 3) return 'missing panel';
+        for (const [i, tile] of tiles.entries()) {
+            const b = boxes[i], css = getComputedStyle(tile);
+            if (b.width < 1 || b.height < 1 || css.visibility !== 'visible' ||
+                !css.backgroundImage.includes('offhand-screenshot.jpg') || Number(css.opacity) < .4)
+                return labels[i] + ' hidden';
+            if (Math.abs(b.width / b.height - 369 / [280,184,191][i]) > .035)
+                return labels[i] + ' distorted';
+            if (b.top < area.top - 1 || b.bottom > area.bottom + 1 ||
+                b.left < area.left - 1 || b.right > area.right + 1) return labels[i] + ' clipped';
+            if (boxes.slice(0, i).some(r => r.right > b.left + 1 && r.left < b.right - 1 &&
+                r.top < b.bottom - 1 && r.bottom > b.top + 1)) return labels[i] + ' overlap';
+            if (selected && (css.opacity === '1' && css.outlineStyle === 'solid') !== (selected === labels[i]))
+                return labels[i] + ' highlight';
+        }
+        if (new Set(tiles.map(t => getComputedStyle(t).backgroundPosition)).size !== 3) return 'duplicate crop';
+    }""", activity)
+    assert not result, (activity, result)
+
+
 def arrangements():
     for width, height in [(1024, 680), (1280, 720), (1440, 900)]:
         p = open_page(width, height)
@@ -210,9 +237,7 @@ def arrangements():
                 assert p.locator('.active .third').is_visible() == (name == 'triple')
                 if name == 'wide':
                     assert abs(abs(before['x'] - after['x']) - before['width']) < 1
-                slot = p.locator('.active .work-map').bounding_box()
-                if name not in ('portrait', 'triple'):
-                    assert abs(slot['width']/slot['height'] - 369/280) < .035
+                check_combined_workspace(p.locator('#demo .panels'))
                 p.locator('#swap').click()
             for method in ('companion', 'manual', 'zones'):
                 p.locator('#install-addon').evaluate('e => e.scrollIntoView()')
@@ -249,6 +274,7 @@ def arrangements():
     for name in LAYOUTS:
         p.locator('#layout').select_option(name)
         assert p.locator('.mini i:visible').count() == (3 if name == 'triple' else 2)
+        check_combined_workspace(p.locator('.mini i:nth-child(2)'))
         assert p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     p.close()
     print('PASS: five desk arrangements, swapping, three methods, image decoding and phone previews')
@@ -332,14 +358,12 @@ def transfers():
             check_play_art(p)
             assert p.locator('#play .mainhand .glass').evaluate('e => e.scrollHeight <= e.clientHeight + 2')
             panels = p.locator('#play .panels')
-            tall = layout in ('portrait', 'triple')
-            selected = {'gear': '.work-bags', 'chat': '.work-chat'}.get(activity, '.work-map') if tall else '.work-map'
-            assert panels.locator(selected).evaluate("e => getComputedStyle(e).opacity === '1' && e.clientWidth > 0")
+            check_combined_workspace(panels, activity)
             p.locator('#compare').click()
             assert p.locator('#play .game-map').is_visible()
             assert not panels.locator('span:visible').count()
             p.locator('#compare').click()
-            assert panels.locator(selected).is_visible()
+            check_combined_workspace(panels, activity)
     p.close()
     print('PASS: one-shot map transfer geometry in both directions and live motion preference changes')
 
@@ -916,6 +940,7 @@ def phone_play():
             p.locator(f'[data-activity="{activity}"]').tap()
             check_play_art(p)
             p.locator('#play .panels').wait_for()
+            check_combined_workspace(p.locator('#play .panels'), activity)
             box = p.locator('#play .panels').bounding_box()
             assert box['y'] + box['height'] <= height + 1, (width, activity, box)
             assert p.locator('#play > .play-links').bounding_box()['y'] >= box['y'] + box['height']
@@ -956,7 +981,11 @@ def first_success():
             # The previous scene's help link must clear the sticky toolbar.
             assert p.locator('#play').bounding_box()['y'] <= 110
         p.locator('#play [data-open=fix]').click()
-        p.locator('#fix summary').nth(1).click()
+        p.locator('#fix summary').filter(has_text='The guide is on the other screen').click()
+        assert '/reload' in p.locator('#fix').inner_text()
+        p.locator('#fix summary').filter(has_text='My map is on the wrong screen').click()
+        assert 'Choose opening position' in p.locator('#fix').inner_text()
+        assert 'Apply position' in p.locator('#fix').inner_text()
         assert 'title bar' in p.locator('#fix').inner_text()
         assert 'Recover Missing UI' in p.locator('#fix').inner_text()
         p.locator('#fix [data-open=restore]').click()

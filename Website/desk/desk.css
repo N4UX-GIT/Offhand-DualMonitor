@@ -207,16 +207,14 @@ html:not(.immersive) .stand { display:none }
 .full .active .mainhand .glass::after,.full .active .copy { visibility:hidden }
 /* The atlas is the original 1024 × 655 game capture. Its left 369 pixels
    contain three panels. Keep each panel's proportions when reflowing it. */
-.game-map,.work-map,.transfer {
+.game-map,.transfer {
     background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto no-repeat;
 }
 .game-map {
     position:absolute; height:78%; aspect-ratio:369/280; top:11%; left:50%; transform:translateX(-50%);
     box-shadow:0 3px 12px #000; visibility:hidden; z-index:1;
 }
-.work-map { position:absolute; inset:0 0 auto; height:42.7%; visibility:hidden }
 .immersive.before:not(.transferring) .active .game-map { visibility:visible }
-.immersive.before .chapter.active .offhand .panels > *, .transferring .chapter.active .offhand .panels .work-map { visibility:hidden }
 .immersive.before .active .panels::before { display:none }
 .transfer { display:none; position:fixed; left:0; top:0; pointer-events:none; z-index:5; transform-origin:0 0; box-shadow:0 7px 24px #0009 }
 .transferring .transfer { display:block }
@@ -229,7 +227,7 @@ html:not(.ready) :is(label[for="method"], #method) { display:none }
     .immersive .active .span::after { animation:span .55s ease-out }
     .immersive .active .split i:last-child { animation:map .55s ease-in-out }
     .reversed .active .split i:last-child { --start:108% }
-    .immersive .active .panels::before { animation:reveal .38s ease-out }
+    .immersive .active .workspace-grid { animation:reveal .38s ease-out }
 }
 @keyframes arrive { from { opacity:.35; transform:translateY(6px) } }
 @keyframes reveal { from { opacity:.5 } }
@@ -483,23 +481,6 @@ iframe { display:block; border:0; background:#101214 }
 .immersive:is([data-layout="pair"],[data-layout="wide"]) .offhand {
     width:10em; height:5.91em
 }
-.immersive:is([data-layout="pair"],[data-layout="stack"],[data-layout="wide"]) .panels {
-    justify-content:center; gap:1%; background:radial-gradient(ellipse at center,#2a322e,#070d11)
-}
-.immersive:is([data-layout="pair"],[data-layout="stack"],[data-layout="wide"]) .panels::before { display:none }
-.immersive:is([data-layout="pair"],[data-layout="stack"],[data-layout="wide"]) .work-map {
-    position:static; width:56%; height:auto; aspect-ratio:369/280; visibility:inherit
-}
-.immersive:is([data-layout="pair"],[data-layout="wide"]) .work-bags {
-    width:40%; aspect-ratio:369/375; background:url(../assets/offhand-screenshot.jpg) left bottom / 277.5% auto no-repeat;
-}
-.immersive[data-layout="stack"] .panels .work-map { width:24.6% }
-.immersive[data-layout="stack"] .work-bags {
-    width:36.2%; aspect-ratio:369/184; background:url(../assets/offhand-screenshot.jpg) left 59.45% / 277.5% auto no-repeat;
-}
-.immersive[data-layout="stack"] .work-chat {
-    width:35.2%; aspect-ratio:369/191; background:url(../assets/offhand-screenshot.jpg) left bottom / 277.5% auto no-repeat;
-}
 .immersive[data-layout="stack"] .mainhand .world::before { background-position:right 79% }
 .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary { padding-inline:10%; font-size:clamp(.9rem,calc(var(--u)*.23),1.26rem) }
 .immersive:is([data-layout="pair"],[data-layout="wide"]) .diagram { max-width:14em; margin:.95em auto }
@@ -606,18 +587,9 @@ html.ready:not(.immersive) #demo .offhand { display:none }
 html.ready:not(.immersive) #demo .pair { grid-template-columns:1fr }
 html:not(.immersive) .mini { max-width:36rem }
 .mini i { position:relative }
-.mini-game-map,.mini-work-map { position:absolute; visibility:hidden; aspect-ratio:369/280; background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto; }
+.mini-game-map { position:absolute; visibility:hidden; aspect-ratio:369/280; background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto; }
 .mini-game-map { height:78%; top:11%; left:50%; transform:translateX(-50%); box-shadow:0 2px 6px black }
-.mini-work-map { top:0; left:0; width:100% }
 html.before:not(.transferring) .mini-game-map { visibility:visible }
-html.before .mini i:nth-child(2),html.transferring .mini i:nth-child(2) { background:#10171a }
-html:not(.immersive):is([data-layout=pair],[data-layout=wide],[data-layout=stack],[data-layout=triple]) .mini i:nth-child(2) {
-    background:#10171a; display:flex; justify-content:center; align-items:center;
-}
-html:not(.immersive):is([data-layout=pair],[data-layout=wide],[data-layout=stack],[data-layout=triple]) .mini-work-map {
-    position:static; height:96%; width:auto;
-}
-html:not(.immersive,.before,.transferring,[data-layout=portrait]) .mini-work-map { visibility:visible }
 html:not(.immersive) .mini i:first-child { background-repeat:no-repeat }
 @media(max-width:700px) {
     html:not(.immersive) .hardware { gap:.32em 1em }
@@ -745,39 +717,48 @@ html:not(.immersive) .actions { gap:1em; flex-wrap:wrap }
 .activities button:hover { border-color:var(--gold) }
 #play .copy p,#play .copy .actions { line-height:1.35; margin-top:.78em }
 #play .copy .quiet { margin-top:.75em }
-#play .panels[data-preview] { container-type:size; justify-content:center; background:#0b1114 }
-#play .panels[data-preview]::before,#play .panels[data-preview]::after,
-#play .panels[data-preview] :is(.work-chat,.work-bags) { display:none }
-#play .panels[data-preview] .work-map {
-    position:static; height:auto; aspect-ratio:369/280; visibility:inherit;
-    width:min(100cqw,131.78cqh); box-shadow:0 0 45px #cb914b30;
+/* The map, character and bags, and chat share a single Offhand display.
+   Size from the glass, so a short monitor can never crop a panel. */
+.panels:has(.workspace-grid), .mini i:nth-child(2):has(.workspace-grid) {
+    container-type:size; background:radial-gradient(ellipse at center,#2a322e,#070d11);
+    display:flex; align-items:center; justify-content:center; padding:0;
 }
-#play .panels[data-preview=gear] .work-map { width:min(100cqw,200.5cqh); aspect-ratio:369/184; background-position:left 59.45% }
-#play .panels[data-preview=chat] .work-map { width:min(100cqw,193.1cqh); aspect-ratio:369/191; background-position:left bottom }
-.immersive:is(.before,.transferring) #play.active .panels .work-map,
-.immersive.transferring #play.active .panels[data-preview=gear] .work-bags,
-.immersive.transferring #play.active .panels[data-preview=chat] .work-chat { visibility:hidden }
-.immersive.before #play.active .panels::after { display:grid }
+.panels:has(.workspace-grid)::before, html:not(.immersive) .panels:has(.workspace-grid)::after { display:none }
+.workspace-grid {
+    display:grid; width:min(100cqw,225cqh); grid-template-columns:56% 43%; column-gap:1%;
+    grid-template-areas:"map bags" "map chat"; align-items:center;
+}
+:where(.workspace-grid) > span {
+    display:block; width:100%; background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto no-repeat;
+}
+.work-map { grid-area:map; aspect-ratio:369/280 }
+.work-bags { grid-area:bags; background-position:left 59.45%; aspect-ratio:369/184 }
+.work-chat { grid-area:chat; background-position:left bottom; aspect-ratio:369/191 }
+@container (aspect-ratio < 5/4) {
+    .workspace-grid {
+        grid-template-areas:"map" "bags" "chat"; grid-template-columns:100%; width:min(100cqw,56.33cqh);
+    }
+}
+@container (aspect-ratio > 5/2) {
+    .workspace-grid {
+        grid-template-areas:"map bags chat"; grid-template-columns:24.6% 37.3% 36.1%; width:min(100cqw,534cqh);
+    }
+}
+#play .workspace-grid > span { opacity:.59 }
+#play [data-preview=map] .work-map,
+#play [data-preview=gear] .work-bags,
+#play [data-preview=chat] .work-chat {
+    opacity:1; outline:2px solid var(--gold); outline-offset:-2px;
+}
+.immersive.before .active .workspace-grid, .before .mini .workspace-grid,
+.transferring .mini .work-map, .transferring #demo.active .work-map,
+.transferring #play.active [data-preview=map] .work-map,
+.transferring #play.active [data-preview=gear] .work-bags,
+.transferring #play.active [data-preview=chat] .work-chat { visibility:hidden }
 .immersive:has(#play.active [data-preview=gear]) :is(#play .game-map,.transfer) { aspect-ratio:369/184; background-position:left 59.45% }
 .immersive:has(#play.active [data-preview=chat]) :is(#play .game-map,.transfer) { aspect-ratio:369/191; background-position:left bottom }
 .immersive #play .game-map { max-width:92%; height:auto; width:min(90%,calc(var(--u)*6.1)); top:50%; transform:translate(-50%,-50%) }
 .immersive[data-layout=stack] #play .game-map { width:35% }
-/* A tall display has space for all three windows. Highlight the one in use. */
-.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview] {
-    flex-direction:column; gap:0;
-}
-.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview] :is(.work-map,.work-bags,.work-chat) {
-    display:block; width:100%; background-image:url(../assets/offhand-screenshot.jpg);
-    background-size:277.5% auto; opacity:.48;
-}
-.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels .work-map { background-position:left top; aspect-ratio:369/280 }
-#play .work-bags { background-position:left 59.45%; aspect-ratio:369/184 }
-#play .work-chat { background-position:left bottom; aspect-ratio:369/191 }
-.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview=map] .work-map,
-.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview=gear] .work-bags,
-.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview=chat] .work-chat {
-    opacity:1; outline:2px solid var(--gold); outline-offset:-2px;
-}
 html:not(.immersive) #play .panels[data-preview] { height:clamp(10rem,53vw,21rem) }
 @media (min-width:1024px) {
     .immersive[data-layout=stack] #play .equipped span { display:none }
