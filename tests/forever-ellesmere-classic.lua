@@ -190,6 +190,37 @@ local function verify()
     expect(linked,rect.screenWidth/2-100)
 end
 tick(); verify(); assert(writes==0 and cascades==0)
+-- 71619: a newly created character layout has no stock Modern grid.
+-- QuestTracker can be installed without EUI's minimap. Its wizard capture
+-- came from a 2243.9-unit window and crosses a 2133.3-unit Mainhand.
+do
+    local metadata, manager, minimap = C_AddOns.GetAddOnMetadata, EditModeManagerFrame, elements.EBS_Minimap
+    EditModeManagerFrame = {IsActiveLayoutPreset=function() return false end}
+    C_AddOns.GetAddOnMetadata=function() return "10.2.7" end
+    elements.EBS_Minimap=nil
+    profile.shardTransferPos={centerX=-958,centerY=-161}
+    local saved=elements.EQT_Tracker.loadPosition()
+    window(true)
+    for _,left in ipairs({0, rect.left}) do
+        rect.left,rect.right=left,left+rect.width
+        tick();tick()
+        expect(tracker,rect.right-341.67)
+        assert(saved.x==1902.4 and saved.y==855.9)
+    end
+    links.other={fallback={target="EQT_Tracker"}}
+    tick();expect(tracker,1902.4)
+    links.other=nil
+    saved.x=1890;tick();expect(tracker,1902.4)
+    saved.x=1902.4
+    tracker.secure=true;tick();expect(tracker,1902.4)
+    tracker.secure=nil
+    profile.shardTransferPos=nil
+    tick();expect(tracker,1902.4)
+    elements.EBS_Minimap=minimap
+    C_AddOns.GetAddOnMetadata,EditModeManagerFrame=metadata,manager
+    window(false);tick();verify()
+    writes,cascades,chatUpdates=0,0,0
+end
 do
     local metadata, native = C_AddOns.GetAddOnMetadata, addon.API.IsNativeGamepadInterface
     local manager = EditModeManagerFrame

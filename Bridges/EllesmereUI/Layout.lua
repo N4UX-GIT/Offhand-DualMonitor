@@ -2406,6 +2406,17 @@ local function RefreshRecovery()
             local grid = enabled and plan and not editing and ModernColumns(eui,rect,scale)
             if nativeSides or ((projection or grid) and ReviewedSides()) then
                 plan = plan or {}
+                -- A generated HUD has no stock Modern grid. Without the optional
+                -- minimap, ClassicPlan cannot infer the setup window. Verify the
+                -- tracker's own wizard capture before reserving side-bar space.
+                if enabled and projection and not grid and not editing and not eui._applyingSavedPositions
+                    and ModuleVersion(actionBars) == "10.2.7" and not plan[_G.EUI_CustomQuestTracker]
+                    and not eui._unlockRegisteredElements.EBS_Minimap then
+                    local profile = eui.GetActiveProfileData and eui.GetActiveProfileData()
+                    if profile and not HasOverrides(profile) then
+                        PresetCorners(eui,rect,scale,plan,profile)
+                    end
+                end
                 side = AlignedSidePlan(eui, rect, scale, plan, grid)
                 local profile = grid and eui.GetActiveProfileData and eui.GetActiveProfileData()
                 if profile and not HasOverrides(profile) and not eui._applyingSavedPositions then
