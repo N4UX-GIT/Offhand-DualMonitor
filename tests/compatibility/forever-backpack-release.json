@@ -3,31 +3,31 @@
   "hash_mode": "utf8-lf",
   "id": "forever-backpack-release",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
-  "companion_sha256": "28e457c5ebdb0dfd7f9f156d6c438118c98948f6abfca4722e9bcd97bcf2a464",
+  "companion_sha256": "0603d9d58b0e31a698e47c1b85f450a025824c6c038fd087039ff793df5f28aa",
   "deferred": [
     "Combat, controller, merchant, bank and item interactions."
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
-  "candidate": "Offhand 2.1.5-beta.56 first-map-qa10i-r6",
-  "package_sha256": "6055956e0bc8657415112b9fcb8c116d99b46fd0eff8f2c1c34b62fa39007451",
+  "candidate": "Offhand 2.1.5-beta.56 first-map-qa10i-r6-b11",
+  "package_sha256": "c61fc74ad305684b6b8bcb1130761819da2d79a06346eb9a25e2d139339dbfc9",
   "cases": {
-    "native-to-baganator": "Session 1 had the native combined bag open at 03:54:01. Enabled Baganator and reloaded. The single-view bag appeared without bag input by 03:54:11.",
-    "bag-key-keep-open": "B retained the bag with keep-open enabled at 03:54:17, at (1963.71, 687.94), size 572.25 by 735.00.",
-    "closed-reload-and-reopen": "Closed the bag with X. At 03:54:25 and after reload at 03:54:34 it remained closed. B restored the same rectangle by 03:54:39. Reset keep-open."
+    "native-to-baganator": "In session 1 the guard declined while the native bag was closed. B opened the combined bag. It was open at 04:56:02 when enabling Baganator. Single view restored without another bag key by 04:56:12.",
+    "bag-key-keep-open": "With keep-open enabled, B retained the window at 04:56:19, x=1963.71 y=687.94 w=572.25 h=735.00.",
+    "closed-reload-and-reopen": "Used the bag close button. Closed at 04:56:21, still closed after reload at 04:56:38. B restored the same rectangle at 04:56:45. Reset keep-open."
   },
-  "previous_receipt": "docs/audits/first-map-qa10i-r6/forever-backpack-release-r5.json",
-  "evidence": "docs/audits/first-map-qa10i-r6.md",
+  "previous_receipt": "docs/audits/first-map-qa10i-r6-b11/forever-backpack-release-r6.json",
+  "evidence": "docs/audits/first-map-qa10i-r6-b11.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 first-map-qa10i-r6",
-    "Companion": "2.1.9-beta.10",
+    "Offhand": "Offhand 2.1.5-beta.56 first-map-qa10i-r6-b11",
+    "Companion": "2.1.9-beta.11",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap v0.8.19.2",
     "Chat": "Prat 3.9.117, two empty Blizzard test panes, Chattynator disabled during release scopes.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Two 2560 by 1440 displays, right Mainhand, Align Gamepad Aim off. Across 11 sessions on two game processes, 192 panel and 93 chat samples. No observed Lua errors, blocked or forbidden actions, reported resilience issues or sampled bridge errors. Controlled test tabs and placement callbacks, keyboard input and the live bag close button.",
+  "observations": "Two 2560 by 1440 displays of three connected, right Mainhand. Keyboard, Align Gamepad Aim off. 167 panel samples, 106 chat samples. No reported Lua, blocked action, resilience or sampled bridge errors. Two isolated Prat tabs placed with native stop callbacks. Continuous physical drag remains unverified.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

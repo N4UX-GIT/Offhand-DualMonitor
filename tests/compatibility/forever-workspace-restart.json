@@ -3,7 +3,7 @@
   "hash_mode": "utf8-lf",
   "id": "forever-workspace-restart",
   "scope": "Workspace panels across a full Forever client exit, relaunch and span",
-  "companion_sha256": "28e457c5ebdb0dfd7f9f156d6c438118c98948f6abfca4722e9bcd97bcf2a464",
+  "companion_sha256": "0603d9d58b0e31a698e47c1b85f450a025824c6c038fd087039ff793df5f28aa",
   "deferred": [
     "Combat, controller, merchant, bank and item interactions.",
     "Physical drag, real Guild chat, another character, MoveAny and other provider versions.",
@@ -11,26 +11,26 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
-  "candidate": "Offhand 2.1.5-beta.56 first-map-qa10i-r6",
-  "package_sha256": "6055956e0bc8657415112b9fcb8c116d99b46fd0eff8f2c1c34b62fa39007451",
+  "candidate": "Offhand 2.1.5-beta.56 first-map-qa10i-r6-b11",
+  "package_sha256": "c61fc74ad305684b6b8bcb1130761819da2d79a06346eb9a25e2d139339dbfc9",
   "cases": [
-    "Placed two empty Prat panes and opened Character above OpenMap with the quest pane and Baganator. Session 5 matched all six after reload.",
-    "In session 6 at 03:55:25 a guarded key requested another reload during pending restoration with map, bag and Character still closed. All six rectangles matched in session 7 at 03:55:35.",
-    "Exited at 03:55:49 and relaunched via Battle.net. Manually spanned at character selection. Prat, OpenMap with its quest pane, Character and the bag matched all six at 03:57:24 and 03:57:35 before input.",
-    "Switched between the original and copied workspace, reloaded and deleted only the inactive copy. The original remained free of the copied placement at 03:58:20 and 03:58:35. C opened Character on Mainhand. After explicit closure the eastern pane and Character stayed closed, with only the western chat pane present."
+    "Session 3 exit at 04:56:57 recorded the map, quest log, Character, backpack and two detached Prat test panes. All six matched after normal reload in session 4.",
+    "Session 9 at 04:59:26 recorded a guarded reload while restoration was pending with map, bag and Character closed. All six matched in session 10 at 04:59:36 and on exit at 04:59:45.",
+    "Exited and relaunched through Battle.net. Companion followed the replacement process, auto-spanned, restored the original window on request, then manually re-spanned before entry. All six matched before panel interaction in session 11 at 05:01:24 and 05:01:35.",
+    "After explicitly closing the eastern pane and Character, session 12 kept them closed. The western tab remained visible."
   ],
-  "previous_receipt": "docs/audits/first-map-qa10i-r6/forever-workspace-restart-r5.json",
-  "evidence": "docs/audits/first-map-qa10i-r6.md",
+  "previous_receipt": "docs/audits/first-map-qa10i-r6-b11/forever-workspace-restart-r6.json",
+  "evidence": "docs/audits/first-map-qa10i-r6-b11.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 first-map-qa10i-r6",
-    "Companion": "2.1.9-beta.10",
+    "Offhand": "Offhand 2.1.5-beta.56 first-map-qa10i-r6-b11",
+    "Companion": "2.1.9-beta.11",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap v0.8.19.2",
     "Chat": "Prat 3.9.117, two empty Blizzard test panes, Chattynator disabled during release scopes.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Two 2560 by 1440 displays, right Mainhand, Align Gamepad Aim off. Across 11 sessions on two game processes, 192 panel and 93 chat samples. No observed Lua errors, blocked or forbidden actions, reported resilience issues or sampled bridge errors. Controlled test tabs and placement callbacks, keyboard input and the live bag close button.",
+  "observations": "Two 2560 by 1440 displays of three connected, right Mainhand. Keyboard, Align Gamepad Aim off. 167 panel samples, 106 chat samples. No reported Lua, blocked action, resilience or sampled bridge errors. Two isolated Prat tabs placed with native stop callbacks. Continuous physical drag remains unverified.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",

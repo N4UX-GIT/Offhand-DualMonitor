@@ -1572,8 +1572,14 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
-The [First Map R6 pass](audits/first-map-qa10i-r6.md) covers the current
-private package. The [panel](audits/first-map-qa10i-r6/panels.csv) and
+The [First Map R6 and Beta 11 pass](audits/first-map-qa10i-r6-b11.md)
+covers the current private pair. The new installed run verifies the
+backpack and full restart scopes with the corrected executable, a real
+interrupted restore and six reference rectangles. The controlled grip
+and physical drag limitations are documented separately.
+
+The [original First Map R6 pass](audits/first-map-qa10i-r6.md) covers the
+earlier Beta 10 pair. The [panel](audits/first-map-qa10i-r6/panels.csv) and
 [Prat chat](audits/first-map-qa10i-r6/chat.csv) measurements cover the three
 backpack cases, interrupted restoration, full restart and explicit closures.
 Separate [Chattynator](audits/first-map-qa10i-r6/chatty.csv) and

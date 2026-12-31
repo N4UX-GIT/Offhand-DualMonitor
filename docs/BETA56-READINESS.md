@@ -2,26 +2,22 @@
 
 31 December 2026 · **Hold public release. Ready for attended QA.**
 
-**First Map R6 is the current private test build.** Use
-`dist/paired-first-map-qa10i-r6` on `codex/first-map-qa10i`.
-The [R6 report and measurements](audits/first-map-qa10i-r6.md) cover
-both fixes, HUD creation, rollback, two chat providers and repeat release
-checks. Both live scopes passed with this ZIP and EXE. The
-[R5 report](audits/first-map-qa10i-r5.md) records the original workspace
-leak and [R4](audits/first-map-qa10i-r4.md) covers three displays.
-Older checks apply to the builds named below.
+**First Map R6 with Companion Beta 11 is the current private distribution check.**
+Use `dist/paired-first-map-qa10i-r6-b11` on `codex/first-map-qa10i`.
+The [follow-up report](audits/first-map-qa10i-r6-b11.md) includes controlled
+drag checks and a full repeat of both live release scopes on the new ZIP
+and EXE. The [original R6 report](audits/first-map-qa10i-r6.md) covers HUD
+creation, provider import and rollback and workspace profile isolation.
+Earlier R6 archives and receipts remain intact. Those checks apply to the
+files named in each report.
 
-The local baseline is `dist/paired-forever-qa10i`. QA10i is installed locally
-on Forever. It includes the Beta 56 onboarding work, the native map settings
-refresh and two missing-window recovery fixes. Earlier builds remain
-evidence archives. Nothing was published, uploaded or tagged.
-
-The tested build pairs add-on **2.1.5-beta.56** with a private Windows
-**2.1.9-beta.10**. The public manifests and portable links still specify Beta 9.
-The private EXE reuses a version from an earlier candidate. The public packaging
-check rejects it. Assign fresh Windows portable and Store versions before
-promotion and repeat the release checks on those exact files. Keep the site
-changes local until visitors can download the versions its instructions describe.
+The [Store draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md) is
+a local unsigned x64 MSIX at 2.1.911.0. The public manifests and portable
+links remain pinned to Beta 9. The installed Store app was 2.1.910.0.
+Check Partner Center version availability and complete signed distribution
+checks before approval. Keep the site and [CurseForge notes](CURSEFORGE-BETA56-NOTES.md)
+local until their instructions match the available downloads. See the
+[website and listing proposal](WEBSITE-AND-CURSEFORGE-PLAN.md).
 
 ## Manual checklist
 
@@ -31,6 +27,25 @@ Record any new Lua error, blocked action, unexpected prompt or lost position.
 Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
+
+- [x] **R6 with final Beta 11.** Verified the EXE, three private ZIPs,
+  305 add-on files and unsigned Store package. Repeated the installed
+  Forever backpack handoff, keep-open key, closure and reopen, interrupted
+  restoration and full process restart. The six rectangles matched before
+  panel input. Reload retained explicit closes. Both live gates passed and
+  715 protected files were restored.
+- [x] **Pointer coverage.** R6 detected the native threshold difference.
+  With the first Beta 11 compilation, an isolated press grip took native
+  and Prat test panes across the seam and back. Both persisted on reload.
+  The grip bypassed normal drag initiation. Physical drag remains open.
+- [x] **Accessibility and distribution.** Keyboard and touch playback,
+  no-script instructions, reduced motion, forced colors and enlarged
+  website text passed. Windows fixtures covered 11 languages, scaling
+  through 200%, a full timed update cycle when motion is enabled, static
+  cue, hide, show and clear. Verified the final portable Help and news.
+  Preliminary Beta 11 also exercised duplicate launch, tutorial replay,
+  keyboard return to one window and 20-second trial timeout.
+
 
 - [x] **First Map R6 HUD and rollback.** Selected left Mainhand and used
   the header switch before reload. Created a separate HUD, exported
@@ -135,8 +150,8 @@ the separate manual setup, upgrade and legacy scale tests below.
 - [ ] **Motion and accessibility.** Check the pacing of repeat previews,
   the Windowed Mode title bar and the static alternatives. Check feedback for
   placement, missing windows, zones, profiles, display and settings with
-  Reduce Motion on and off. Check focus, large text, high contrast, a
-  non-English game client and Windows animations disabled.
+  Reduce Motion on and off. Check screen reader output, physical high contrast and large text, a
+  non-English game client, and Windows animations disabled on a real desktop.
 - [ ] **Mouse and detached chat.** Hand-drag a native tab across the seam and
   back, including the drag threshold. Try a real Guild tab, a normal window
   and the map title. Repeat with Prat and Chattynator separately. Check
@@ -169,7 +184,7 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ### Check each distribution path you intend to ship
 
-- [ ] **Windows.** On a clean machine and an upgrade, try the final portable
+- [ ] **Windows.** On a clean machine and an upgrade, try the approved portable
   and signed Store builds separately. Verify single-instance handling, settings
   migration, tutorial replay, tray restore, update availability and dismissal.
   Watch one full three-second update highlight, minimize and restore. A current
@@ -192,7 +207,8 @@ the separate manual setup, upgrade and legacy scale tests below.
 - [ ] **Freeze versions and scope.** Follow the [Companion preparation record](COMPANION-NEXT-RELEASE-PREPARATION.md).
   Synchronize approved versions in the app, six manifests, pairing checks,
   changelog, notes, website, download URLs and submission copy. Do not publish
-  the QA suffix, the reused Beta 10, the validation MSIX or a legacy bundle.
+  the QA suffix, reused Beta 10, validation MSIX or a legacy bundle.
+  Check the proposed Beta 11 Store number across packages and flights first.
 - [ ] **Verify exact files.** Rebuild from the approved commit, verify all
   archive contents, hashes and EXE parity, review signing and rescan. Run both
   CI platforms and the public pairing check. The add-on ZIP alone belongs on

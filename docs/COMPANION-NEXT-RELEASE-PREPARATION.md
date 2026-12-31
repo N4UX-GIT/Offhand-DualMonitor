@@ -6,7 +6,7 @@ Keep published versions and download links unchanged for now.
 
 ## Windows Companion 2.1.9-beta.11
 
-Proposed x64 Store package 2.1.911.0. The installed Store identity already
+Prepared an unsigned x64 Store package at 2.1.911.0. The installed Store identity already
 uses 2.1.910.0. R6 retains its own private Beta 10 executable. Check the
 new number against Partner Center including flights before submission.
 See the [local submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md).
@@ -40,17 +40,17 @@ WoW Forever 1.60.1.71619 with Auto-span on and off.
 
 The public portable download and the current addon pairing use Beta 9.
 
-## Pending for the next Windows submission
+## Update indicator checks for Beta 11
 
 The update button gently pulses gold when a newer Companion is available.
 Store builds use the existing Store check. Portable builds wait for a
 manual GitHub check. No check frequency or download behavior changes.
 With Windows animations off or high contrast on, the highlight stays still.
 
-Before submission, check the button on a visible dashboard through a full
-three-second cycle, minimize to the tray, restore and confirm the highlight
-clears on a current or unavailable result. The isolated Store update tests
-use simulated availability and the local Windows animation preference.
+A WinForms fixture checks a full three-second cycle with local motion
+enabled, static and cleared cues, hide and restore. The fixture simulates
+availability. Before submission, check the live update and tray path with
+a signed build and a real Windows accessibility configuration.
 
 ## Windows Companion 2.1.9-beta.9
 

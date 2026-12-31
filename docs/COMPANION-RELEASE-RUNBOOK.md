@@ -2,9 +2,9 @@
 
 For the Beta 56 onboarding build, start with the [release audit and manual
 checklist](BETA56-READINESS.md) and [current Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md).
-The local Beta 10 version is reserved for testing. Assign fresh Windows portable
-and Store versions before submission. Keep the public download links pinned
-until the new files are available.
+Beta 10 is reserved for historical QA. The [local Beta 11 Store draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md)
+uses 2.1.911.0. Verify Partner Center version availability before submission.
+Keep public download links pinned until the new files are available.
 
 ## Historical November 2026 packages
 
