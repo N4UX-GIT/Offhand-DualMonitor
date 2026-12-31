@@ -7,6 +7,11 @@ Release source `0d4d0f577278006654d0083181668d0a8c2e30af` on
 change the contents of the packages. The [release checklist](../BETA56-READINESS.md)
 tracks remaining decisions.
 
+The reviewed snapshot `a24ed5fa429c0a263621f045de59c34702f0b655`
+adds the live receipts, tests and portable notes. All 305 addon entries
+also matched this snapshot. The earlier package input revision remains
+the reference for the original build.
+
 | File | SHA-256 |
 | --- | --- |
 | Offhand-v2.1.5-beta.56.zip | `0bd382bc626c2d6ca95a73f17e73602cc4690d0d6aef3397fece0fba8c62b0c9` |
@@ -104,3 +109,38 @@ released the shared QA reservation.
   Linux tests and hosted CI remain open. Check Partner Center package and
   flight versions before signing or submission. A signed install and
   upgrade still need to be exercised. No release was created.
+
+## Staged files
+
+The local folder `dist/beta56-release` holds the verified copies.
+All five SHA-256 values above matched every staged copy. Windows Defender
+reported no threats in the folder. This scan does not confer signing,
+Store certification or SmartScreen reputation.
+
+| Destination | Local files | Status |
+| --- | --- | --- |
+| GitHub addon | `GitHub/v2.1.5-beta.56` | Addon and Complete ZIPs, checksums and JSON verification report passed the simulated draft check. |
+| GitHub portable | `GitHub/v2.1.9-beta.11` | ZIP and checksums passed the simulated draft check. Extract the executable to check its hash. |
+| CurseForge | `CurseForge` | Only the verified addon ZIP. Changelog outside the folder. Listing description untouched. |
+| Microsoft Store | `Store` | Unsigned x64 validation file. Check Partner Center and signed delivery before release. |
+| Internal checks | `Verification` | Local checksum set and comparison files, including the unsigned executable. Keep private. |
+
+The two GitHub Markdown files sit beside the asset folders. Both include
+the Beta 11 marker used for Companion updates. Local preflight passed
+for both tags. The draft checks used file-backed test data. No remote
+drafts, tags, pushes or uploads were created.
+
+The [review helper](../../scripts/prepare_beta56.py) reads the pinned
+release inputs. Run these commands from the release checkout with the
+tested packages still in `dist` and a new destination for staging.
+
+```powershell
+python scripts/prepare_beta56.py preflight v2.1.5-beta.56
+python scripts/prepare_beta56.py preflight v2.1.9-beta.11
+python scripts/prepare_beta56.py stage dist dist/beta56-review-copy
+```
+
+All 124 Python tests passed, including 12 Beta 56 review tests. The
+[read-only workflow](../../.github/workflows/beta56-review.yml) supports
+source review and optional verification of an existing prerelease draft.
+It has not run on GitHub.

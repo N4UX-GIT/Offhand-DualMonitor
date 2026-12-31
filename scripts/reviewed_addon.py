@@ -14,7 +14,27 @@ from prepare_beta50 import EXE, REPO, ROOT, VERIFIER, git
 CHECKSUMS = "checksums-sha256.txt"
 
 
-class ReviewedAddon:
+class ReviewedRelease:
+    def check_tag(self, require_tag):
+        if git("tag", "--list", self.tag).strip():
+            if git("rev-parse", f"refs/tags/{self.tag}^{{commit}}").decode().strip() != self.source:
+                raise ValueError("Wrong tag target")
+        elif require_tag:
+            raise ValueError("Missing reviewed tag")
+
+    def verify_draft(self, draft, download):
+        expected = self.metadata()
+        if (draft["draft"] is not True or draft["prerelease"] is not True or draft["tag_name"] != self.tag
+                or (draft.get("body") or "").replace("\r\n", "\n").strip() != self.notes().strip()
+                or sorted(a["name"] for a in draft["assets"]) != sorted([*self.hashes, *expected])):
+            raise ValueError("Unexpected draft, release notes or asset list")
+        data = {a["name"]: download(int(a["id"])) for a in draft["assets"]}
+        if any(data[name] != value for name, value in expected.items()):
+            raise ValueError("Draft verification report or checksums differ")
+        self.verify_payload(data)
+
+
+class ReviewedAddon(ReviewedRelease):
     def __init__(self, beta, source, addon, complete, companion, executable, live_exe=None, *, file_count=296):
         self.beta = beta
         self.file_count = file_count
@@ -29,11 +49,7 @@ class ReviewedAddon:
         self.report = f"addon-verification-{self.tag}.json"
 
     def check_source(self, require_tag=False):
-        if git("tag", "--list", self.tag).strip():
-            if git("rev-parse", f"refs/tags/{self.tag}^{{commit}}").decode().strip() != self.source:
-                raise ValueError("Wrong tag target")
-        elif require_tag:
-            raise ValueError("Missing reviewed tag")
+        self.check_tag(require_tag)
         if VERIFIER["addon_files"](ROOT, self.source) != VERIFIER["addon_files"](ROOT, "HEAD"):
             raise ValueError("Addon changed since review")
         if git("diff", "--name-only", self.source, "HEAD", "--", "Companion", "RELEASE_NOTES.md",
@@ -90,38 +106,41 @@ class ReviewedAddon:
         (output / f"{self.tag}.md").write_bytes(self.notes().encode())
         print(f"Prepared {folder}")
 
-    def verify_draft(self, draft, download):
-        expected = self.metadata()
-        if (draft["draft"] is not True or draft["prerelease"] is not True or draft["tag_name"] != self.tag
-                or (draft.get("body") or "").replace("\r\n", "\n").strip() != self.notes().strip()
-                or sorted(a["name"] for a in draft["assets"]) != sorted([*self.hashes, *expected])):
-            raise ValueError("Unexpected draft, release notes or asset list")
-        data = {a["name"]: download(int(a["id"])) for a in draft["assets"]}
-        if any(data[name] != value for name, value in expected.items()):
-            raise ValueError("Draft verification report or checksums differ")
-        self.verify_payload(data)
-
-    def main(self):
+    def main(self, paired=None):
         sys.stdout.reconfigure(encoding="utf-8")
+        releases = {self.tag: self}
+        if paired:
+            releases[paired.tag] = paired
         parser = argparse.ArgumentParser(description=__doc__)
         commands = parser.add_subparsers(dest="mode", required=True)
         local = commands.add_parser("stage")
         local.add_argument("source", type=Path)
         local.add_argument("output", type=Path)
-        commands.add_parser("preflight").add_argument("tag", choices=[self.tag])
+        commands.add_parser("preflight").add_argument("tag", choices=releases)
         draft = commands.add_parser("verify-draft")
-        draft.add_argument("tag", choices=[self.tag])
+        draft.add_argument("tag", choices=releases)
         draft.add_argument("draft_id", type=int)
         args = parser.parse_args()
-        self.check_source(require_tag=args.mode == "verify-draft")
+        # A paired release checks both sources before staging either folder.
+        selected = (paired or self) if args.mode == "stage" else releases[args.tag]
+        selected.check_source(require_tag=args.mode == "verify-draft")
         if args.mode == "stage":
+            if paired:
+                assets, notes = paired.prepare(args.source)
             self.stage(args.source, args.output)
+            if paired:
+                folder = args.output / paired.tag
+                folder.mkdir()
+                for name, content in assets.items():
+                    (folder / name).write_bytes(content)
+                (args.output / f"{paired.tag}.md").write_bytes(notes.encode())
+                print(f"Prepared {folder}")
         elif args.mode == "preflight":
-            print(self.notes())
+            print(selected.notes())
         else:
             api = ["gh", "api", "--method", "GET"]
             path = f"repos/{REPO}/releases"
             info = json.loads(subprocess.check_output([*api, f"{path}/{args.draft_id}"]))
-            self.verify_draft(info, lambda asset: subprocess.check_output(
+            selected.verify_draft(info, lambda asset: subprocess.check_output(
                 [*api, f"{path}/assets/{asset}", "-H", "Accept: application/octet-stream"]))
             print(f"Verified draft {args.draft_id}")
