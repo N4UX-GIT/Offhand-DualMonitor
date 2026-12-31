@@ -8,9 +8,9 @@ from reviewed_addon import CHECKSUMS, EXE, ReviewedAddon, ReviewedRelease, git
 
 release = ReviewedAddon(
     beta=56,
-    source="a24ed5fa429c0a263621f045de59c34702f0b655",
-    addon="0bd382bc626c2d6ca95a73f17e73602cc4690d0d6aef3397fece0fba8c62b0c9",
-    complete="277be2ea9f5f2c8a3feafd6ea74b517dacfae743416e5578c95c71a1f5f70b49",
+    source="6badff7ad52cc4bae0570f5fbb6e610a52f5ec2b",
+    addon="7bf7f3a060c0f4cbc78c7169bddaa81b8365bd3f59de8637012fc28c9ee66240",
+    complete="722d2f90d01fdc32f0f442e478405b5c33cdfbfcfe413faa487524ed1f4e99bc",
     companion="2.1.9-beta.11",
     executable="0603d9d58b0e31a698e47c1b85f450a025824c6c038fd087039ff793df5f28aa",
     file_count=305,
