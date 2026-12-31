@@ -6,31 +6,31 @@
   "companion_sha256": "28e457c5ebdb0dfd7f9f156d6c438118c98948f6abfca4722e9bcd97bcf2a464",
   "deferred": [
     "Combat, controller, merchant, bank and item interactions.",
-    "Two Prat panes together, Chattynator, physical drag, real Guild chat, another character, MoveAny and other provider versions.",
+    "Physical drag, real Guild chat, another character, MoveAny and other provider versions.",
     "Other display layouts for restart, raid roster changes and manual quest resizing."
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
-  "candidate": "Offhand 2.1.5-beta.56 first-map-qa10i-r4",
-  "package_sha256": "2c3ed7c9212a3e564f7add14f851229832229b3b65bc99ab93ac2afcf99f3162",
+  "candidate": "Offhand 2.1.5-beta.56 first-map-qa10i-r5",
+  "package_sha256": "84ef60ec0bdb55ca9726718e39bc2af0ac190af00a971e6649de9002a4b5a199",
   "cases": [
-    "Sessions 3–5 established the map, quest pane, Baganator, Character and one detached Prat pane. Session 6 after a full client exit, relaunch and span matched all five at 02:45:34 and 02:45:45 before panel input. Character remained above the map and Finder and Collections stayed closed.",
-    "C closed Character in session 6. Sessions 7 and 8 after reload and session 9 after the next full relaunch kept Character closed.",
-    "With Prat and Chattynator disabled, session 9 placed two native tabs on opposite sides and reopened Character. Session 10 preserved all six rectangles. Session 12 reloaded during pending restoration with map, Character and bag closed at 02:49:08. Session 13 matched the saved six rectangles at 02:49:18 and before exit at 02:49:28.",
-    "After exiting Forever at 02:49:28, relaunching through Battle.net and re-spanning at character selection, session 14 matched all six rectangles at 02:51:05 and 02:51:16 before panel input. Closing the eastern native tab removed its saved position and session 15 kept only the western test pane open."
+    "In session 3 opened Character over OpenMap, with the quest pane and Baganator already open. Placed two empty native chat panes on separate displays. Session 4 matched all six after reload.",
+    "The first interruption attempt missed the pending window. In session 6 at 03:27:33 a guarded key requested another reload while restore was pending and map, bag and Character were closed. Session 7 recovered all six rectangles at 03:27:43.",
+    "Exited at 03:27:48. Relaunched Forever and manually spanned at character selection. Session 8 at 03:29:22 and 03:29:33 matched all six without panel input, Character above map and Finder and Collections closed.",
+    "Closed Character with C and the eastern test pane via FCF_Close. Session 9 at 03:29:51 retained the western pane and kept both closures with no saved eastern position."
   ],
-  "previous_receipt": "docs/audits/first-map-qa10i-r4/forever-workspace-restart-qa10i.json",
-  "evidence": "docs/audits/first-map-qa10i-r4.md",
+  "previous_receipt": "docs/audits/first-map-qa10i-r5/forever-workspace-restart-r4.json",
+  "evidence": "docs/audits/first-map-qa10i-r5.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 first-map-qa10i-r4",
+    "Offhand": "Offhand 2.1.5-beta.56 first-map-qa10i-r5",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap v0.8.19.2",
-    "Chat": "Prat 3.9.117 in sessions 1–7, native chat in sessions 8–15, Chattynator disabled",
+    "Chat": "Native chat, Prat and Chattynator disabled. Separate Chattynator 251 and Prat 3.9.117 profile runs.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Two 2560 by 1440 displays, right Mainhand, Align Gamepad Aim off. Across 15 sessions on four game processes, 198 panel and 130 chat samples. No observed Lua errors, blocked or forbidden actions, reported resilience issues or sampled bridge errors. Controlled test tabs and placement callbacks, keyboard input and the live bag close button.",
+  "observations": "Two 2560 by 1440 displays, right Mainhand, Align Gamepad Aim off. Across nine sessions on two game processes, 122 panel and 79 chat samples. No observed Lua errors, blocked or forbidden actions, reported resilience issues or sampled bridge errors. Controlled test tabs and placement callbacks, keyboard input and the live bag close button.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
