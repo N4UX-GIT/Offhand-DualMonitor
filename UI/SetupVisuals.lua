@@ -432,12 +432,28 @@ function Visuals:Plan(metrics, width, height, manualSide)
     end
     local left, bottom = math.min(game.x,work.x), math.min(game.y,work.y)
     local right, top = math.max(game.x+game.w,work.x+work.w), math.max(game.y+game.h,work.y+work.h)
+    -- The primary workspace remains the animation target. Fit the whole
+    -- layout once so a second or third workspace cannot disappear or crowd it.
+    local extra = {}
+    if not example and m.primaryWorkspaceRegion then
+        for _, region in ipairs(m.workspaceRegions or {}) do
+            if region.id ~= m.primaryWorkspaceRegion and #extra < 2 then
+                local x,y,w,h = Number(region.x),Number(region.y),Number(region.width),Number(region.height)
+                if x and y and w and h and w>0 and h>0 then
+                    extra[#extra+1]={x=x,y=y,w=w,h=h}
+                    left,bottom=math.min(left,x),math.min(bottom,y)
+                    right,top=math.max(right,x+w),math.max(top,y+h)
+                end
+            end
+        end
+    end
     local factor = math.min(width/(right-left), height/(top-bottom))
     local dx,dy=(width-(right-left)*factor)/2,(height-(top-bottom)*factor)/2
     local function Fit(r)
         return {x=dx+(r.x-left)*factor,y=dy+(r.y-bottom)*factor,w=r.w*factor,h=r.h*factor}
     end
-    return {game=Fit(game),workspace=Fit(work),example=example}
+    for i,r in ipairs(extra) do extra[i]=Fit(r) end
+    return {game=Fit(game),workspace=Fit(work),extra=extra,example=example}
 end
 
 function Visuals:CreateIllustration(parent, width)
@@ -451,7 +467,7 @@ function Visuals:CreateIllustration(parent, width)
     art.legend = Text(art, width - 24)
     art.legend:SetPoint("BOTTOM", art, "BOTTOM", 0, 10)
     art.boxes, art.bars = {}, {}
-    for i = 1, 4 do
+    for i = 1, 8 do
         local box = Surface(art)
         box.label = Text(box, 200)
         box.label:SetPoint("TOP", box, "TOP", 0, -8)
@@ -523,11 +539,24 @@ function Visuals:CreateIllustration(parent, width)
             bar:SetSize(math.max(1,w),math.max(1,h))
             bar:SetBackdropColor(r,g,b,1);bar:SetBackdropBorderColor(r,g,b,1);bar:Show()
         end
+        local function OtherWorkspaces(plan, dx, side, panorama)
+            for i,r in ipairs(plan.extra) do
+                local index=4+(side-1)*2+i
+                if panorama then
+                    local box=Box(index,dx+r.x,baseY+r.y,r.w,r.h,.57,.63,.71)
+                    Panorama(box,r,half)
+                else
+                    Box(index,dx+r.x,baseY+r.y,r.w,r.h,.15,.66,.77):SetBackdropColor(.05,.24,.30,1)
+                end
+            end
+        end
         if compare then
             -- Use identical geometry on both sides. No mock HUD or panel
             -- positions, since those are chosen separately after confirmation.
             local plan = Visuals:Plan(metrics, half, 90, manualSide)
             self.plan = plan
+            OtherWorkspaces(plan,12,1,true)
+            OtherWorkspaces(plan,half+24,2)
             for i, rect in ipairs({plan.game, plan.workspace}) do
                 local x, y = rect.x + 12, rect.y + baseY
                 Box(i, x, y, rect.w, rect.h, .57, .63, .71):SetBackdropColor(.19, .24, .31, 1)
@@ -573,6 +602,7 @@ function Visuals:CreateIllustration(parent, width)
             self.plan=plan
             for side=1,2 do
                 local dx=12+(side-1)*(half+12)
+                OtherWorkspaces(plan,dx,side)
                 local g,w=plan.game,plan.workspace
                 local main=Box((side-1)*2+1,dx+g.x,baseY+g.y,g.w,g.h,1,.741,.04)
                 Box((side-1)*2+2,dx+w.x,baseY+w.y,w.w,w.h,.15,.66,.77)
@@ -587,6 +617,7 @@ function Visuals:CreateIllustration(parent, width)
             local plan=Visuals:Plan(metrics,self:GetWidth()-24,90,manualSide)
             self.plan=plan
             local g,w=plan.game,plan.workspace
+            OtherWorkspaces(plan,12,1)
             local main=Box(1,g.x+12,g.y+baseY,g.w,g.h,1,.741,.04)
             local off=Box(2,w.x+12,w.y+baseY,w.w,w.h,.15,.66,.77)
             Panel(main, 1)

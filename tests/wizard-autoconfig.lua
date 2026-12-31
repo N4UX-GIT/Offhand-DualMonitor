@@ -4553,6 +4553,25 @@ do
         end
         assert(art.boxes[1]:GetWidth() == art.boxes[3]:GetWidth() and art.boxes[2]:GetHeight() == art.boxes[4]:GetHeight())
         for _, bar in ipairs(art.bars) do assert(not bar:IsShown(), "no promises about HUD placement") end
+        if choice=="map" then
+            local projected={isSpanned=true,gameLeft=800,gameRight=3360,gameBottom=0,gameTop=1440,
+                workspaceLeft=0,workspaceRight=800,workspaceBottom=360,workspaceTop=1440,
+                primaryWorkspaceRegion="a",workspaceRegions={
+                    {id="b",x=3360,y=360,width=800,height=1080},{id="a",x=0,y=360,width=800,height=1080}}}
+            for _,kind in ipairs({"PREVIEW","HUD","POSITION"}) do
+                art:Update(kind,projected)
+                assert(art.boxes[5]:IsShown() and art.boxes[5].points.BOTTOMLEFT.x>art.boxes[1].points.BOTTOMLEFT.x)
+                assert(art.boxes[2].points.BOTTOMLEFT.x<art.boxes[1].points.BOTTOMLEFT.x)
+                assert(art.boxes[7]:IsShown()==(kind~="POSITION"))
+                assert(not art.boxes[6]:IsShown() and not art.boxes[8]:IsShown())
+            end
+            projected.workspaceRegions[3]={id="c",x=3360,y=1440,width=800,height=720}
+            art:Update("PREVIEW",projected)
+            assert(art.boxes[6]:IsShown() and art.boxes[8]:IsShown())
+            assert(art.boxes[6].points.BOTTOMLEFT.y>art.boxes[5].points.BOTTOMLEFT.y)
+            onboardingFrame:RefreshPlacementState()
+            for i=5,8 do assert(not art.boxes[i]:IsShown(), "clear unused workspace outlines") end
+        end
         if choice == "use" then
             local checkpoint, resume = addon:GetPlacementCheckpoint(), addon:GetOnboardingResumeStep()
             local verify = onboardingFrame.tertiaryActionButton

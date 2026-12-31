@@ -2855,9 +2855,19 @@ namespace Offhand.Companion
                 visual.Click+=(s,e)=>EditArea(slot);
                 Monitors[i].SelectedIndexChanged+=(s,e)=> {if(!loading){LoadArea(slot);UpdatePreview();}};
                 for(int n=0;n<4;n++)Areas[i,n].ValueChanged+=(s,e)=>{if(!loading)UpdatePreview();};
-                LoadArea(i, draft != null && i + 1 < draft.Length);
+                LoadArea(i, draft != null && i + 1 < draft.Length, 1024);
             }
             UpdateDefaultChoices();
+            // Allow room for Character and its side tabs at common UI scales.
+            // Keep the smaller draft available for more distant displays.
+            if (draft != null)
+            {
+                try { MonitorSelection.CreatePlan(Proposed(), displays); }
+                catch (InvalidOperationException)
+                {
+                    for (int i=0; i<ActiveCount(); i++) LoadArea(i, true, 800);
+                }
+            }
             string primary;
             if(settings.TryGetValue("WorkspacePrimary",out primary))
                 for(int i=1;i<Slots;i++)if(primary==ids[i]&&i<ActiveCount())Primary.SelectedIndex=i;
@@ -2899,13 +2909,13 @@ namespace Offhand.Companion
         {
             return string.IsNullOrEmpty(identity) ? fallback : Math.Max(-1, MonitorSelection.FindDisplay(displays, identity, null));
         }
-        private void LoadArea(int slot, bool nearGame = false)
+        private void LoadArea(int slot, bool nearGame = false, int draftWidth = 800)
         {
             if(Monitors[slot].SelectedIndex<0)return;
             bool prior=loading;loading=true;
             var monitor=displays[Monitors[slot].SelectedIndex];string p="WorkspaceRegion"+(slot+1),identity;
             bool saved=original.TryGetValue(p+"Identity",out identity)&&MonitorSelection.FindDisplay(displays,identity,null)==Monitors[slot].SelectedIndex;
-            string[] keys={"X","Y","Width","Height"};int[] defaults={0,0,Math.Min(800,monitor.Bounds.Width),Math.Min(1080,monitor.Bounds.Height)};
+            string[] keys={"X","Y","Width","Height"};int[] defaults={0,0,Math.Min(nearGame && !saved ? draftWidth : 800,monitor.Bounds.Width),Math.Min(1080,monitor.Bounds.Height)};
             // Start a new dashboard draft against the game-facing edge.
             // With an offset or portrait display the desktop's top-left can
             // needlessly enlarge the backing surface beyond the safety limit.

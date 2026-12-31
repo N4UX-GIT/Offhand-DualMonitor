@@ -142,12 +142,25 @@ namespace Offhand.Companion
                 Check(dialog.Game.SelectedIndex==3 && dialog.Monitors[0].SelectedIndex==1
                     && dialog.Monitors[1].SelectedIndex==0 && dialog.ActiveCount()==2, "Open the reviewed draft");
                 var close = MonitorSelection.CreatePlan(dialog.Proposed(), four);
-                Check(close.Bounds.Width == 9760 && close.MainhandIndex == 3, "Place new workspaces closer to the game");
+                Check(close.Bounds.Width == 9984 && close.MainhandIndex == 3 && dialog.Areas[0,2].Value == 1024, "Place new workspaces closer to the game");
                 dialog.Areas[0,0].Value = 0;
                 dialog.Areas[1,1].Value = 0;
                 Rejects(() => MonitorSelection.CreatePlan(dialog.Proposed(), four), "surface budget",
                     "The shortcut must keep the oversized surface guard");
                 Check(original.Count==1 && dialog.Settings==null, "Oversized preview must leave the original untouched");
+            }
+            var distant = Displays(4);
+            distant[3].Bounds = new Rectangle(6800, 720, 2560, 1440);
+            using (var compact = new WorkspaceRegionsDialog(distant, original, draft))
+            {
+                Check(compact.Areas[0,2].Value == 800 && MonitorSelection.CreatePlan(compact.Proposed(), distant).Bounds.Width == 10160,
+                    "Keep a valid compact draft when a wider one exceeds the surface budget");
+            }
+            using (var retained = new WorkspaceRegionsDialog(four, Settings(2),
+                DisplaySelectionFeedback.ThirdDisplayDraft(four, new List<int>{0,1}, 0, 2)))
+            {
+                Check(retained.Areas[0,2].Value == 1080 && retained.Areas[1,2].Value == 2560,
+                    "Do not replace a custom workspace on the same physical monitor");
             }
             draft = DisplaySelectionFeedback.ThirdDisplayDraft(four, new List<int>{0,3}, 0, 1);
             using (var dialog = new WorkspaceRegionsDialog(four, original, draft))
