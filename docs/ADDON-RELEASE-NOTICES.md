@@ -6,6 +6,19 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+Beta 56 opens with the Mainhand setup guide. Forever also describes the
+optional first-map shortcut. All clients show window recovery and the
+copyable diagnostics report. Forever adds workspace, chat and HUD fixes.
+Retail instead describes the position of the character sheet next to the
+Warband transfer preview on one screen. Windows Companion Beta 11 closes
+the guide. This gives four pages on Forever and Retail and three elsewhere.
+An older recorded Windows span adds the existing version reminder first.
+The paired version does not imply a Microsoft Store rollout.
+
+The previous private Beta 56 ZIP used a generic link. Anyone who dismissed
+that notice can replay the updated pages with `/offhand whatsnew`. The
+account-wide acknowledgement still uses the full version.
+
 Beta 55 on Forever keeps Beta 54's Mainhand, scale, addon and window topics
 in order. The scale page explains the corrected upgrade behavior and preview.
 A fifth page covers the new display and addon placement fixes. An eligible
