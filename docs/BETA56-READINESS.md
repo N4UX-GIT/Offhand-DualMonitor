@@ -2,12 +2,12 @@
 
 31 December 2026 · **Hold public release. Ready for attended QA.**
 
-**Private follow-up.** Use `dist/paired-first-map-qa10i-r2` on the
-`codex/first-map-qa10i` branch to test the map shortcut and monitor
-guidance. The [R2 results and checklist](audits/first-map-qa10i-r2.md)
-identify the tested revision and outstanding checks. Both live release
-scopes must be repeated for R2. The historical checks below refer to their
-named builds.
+**First Map R4 is the current private test build.** Use
+`dist/paired-first-map-qa10i-r4` on `codex/first-map-qa10i`.
+The [R4 live checks and remaining work](audits/first-map-qa10i-r4.md)
+cover the fixes since [R2](audits/first-map-qa10i-r2.md). Both live
+release scopes passed for this exact R4 ZIP and EXE. The historical
+checks below apply to their named builds.
 
 The previous package is `dist/paired-forever-qa10i`. QA10i is installed locally
 on Forever. It includes the Beta 56 onboarding work, the native map settings
@@ -29,6 +29,17 @@ Record any new Lua error, blocked action, unexpected prompt or lost position.
 Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
+
+- [x] **First Map R4 setup.** Verified fresh EllesmereUI 10.2.7 guidance,
+  scanner, HUD preview and deferral. Spanned three physical displays with
+  two side workspaces and a portrait screen. Checked the map and quests on
+  the left and Character on the right after reload, Restore Window and re-span.
+- [x] **First Map R4 release checks.** Verified Blizzard-to-Baganator handoff,
+  B keep-open, explicit close, reload and reopening. Compared saved windows
+  across full exits and re-spans with one detached Prat pane and separately
+  two native panes. Interrupted restore recovered all six rectangles. The
+  [release records](audits/first-map-qa10i-r4.md#backpack-and-workspace-release-checks)
+  include closed-window controls and the installed-package check.
 
 See the [QA10i run](audits/forever-reload-1227/qa10i-recovery.md),
 the [QA10g run](audits/forever-reload-1227/qa10g-map-scale.md),
@@ -94,6 +105,9 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ### Attend these checks before sign-off
 
+- [ ] **EllesmereUI import and rollback.** With a separate test HUD,
+  export the profile, create and select a layout, reload, import into a
+  copy and verify the original profile and HUD survive rollback.
 - [ ] **Physical setup and HUD.** On a two-display system, follow the site
   through the corrected Companion route. Try a non-default Mainhand before
   reload. Check the header switch and confirm both dialogs stay on the same
@@ -128,10 +142,11 @@ the separate manual setup, upgrade and legacy scale tests below.
   leaving, resize the OpenMap quest pane by hand, switch characters and
   profiles, then reload. Check panel bounds, ordering and ownership. Verify
   resetting one character's layout leaves the other profile intact.
-- [ ] **Display changes and restart.** Complete a mixed-DPI or portrait
-  setup, disconnect and reconnect a monitor, then restart quickly with
-  automatic spanning on and off. Verify saved display identity and that no
-  unrelated game window moves.
+- [ ] **Display changes and restart.** R4 covered three displays including
+  portrait at 100% scaling. Check mixed DPI and four displays, assess frame
+  rate and mixed HDR appearance, then disconnect and reconnect a monitor.
+  Restart quickly with automatic spanning on and off. Verify saved display
+  identity and that no unrelated game window moves.
 
 ### Check each distribution path you intend to ship
 
@@ -217,9 +232,9 @@ site integrity and Windows component results below come from earlier runs.
 ### What was observed live
 
 The [QA10i Forever run](audits/forever-reload-1227/qa10i-recovery.md)
-covers 1.60.1.71619 with the private build from `a0babeec`. The active
-[backpack](../tests/compatibility/forever-backpack-release.json) and
-[restart](../tests/compatibility/forever-workspace-restart.json) records
+covers 1.60.1.71619 with the private build from `a0babeec`. The archived
+[backpack](audits/first-map-qa10i-r4/forever-backpack-release-qa10i.json) and
+[restart](audits/first-map-qa10i-r4/forever-workspace-restart-qa10i.json) records
 reference this ZIP. All 302 static installed files matched. Across 15
 sessions, 267 samples showed valid window measurements and no recorded
 Lua errors, blocked or forbidden actions, resilience issues or monitored

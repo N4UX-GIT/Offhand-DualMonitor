@@ -1572,9 +1572,18 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [First Map R4 pass](audits/first-map-qa10i-r4.md) covers the current
+private package. Its [panel](audits/first-map-qa10i-r4/panels.csv) and
+[chat](audits/first-map-qa10i-r4/chat.csv) measurements cover the three
+backpack cases, one detached Prat pane, two native panes, interrupted
+restoration, closed windows and full client restarts. The exact installed
+package passed the fresh-live check on Forever 1.60.1.71619 with OpenMap
+v0.8.19.2. The separate three-display and EllesmereUI setup runs used the
+stock map. Keep the following older provider results scoped to their builds.
+
 The [QA10i recovery and restart pass](audits/forever-reload-1227/qa10i-recovery.md)
 and [workspace measurements](audits/forever-reload-1227/qa10i-workspace.csv)
-cover the current private ZIP. Two detached Prat panes survived interrupted
+cover the earlier QA10i ZIP. Two detached Prat panes survived interrupted
 restore and relaunch. A [Blizzard chat control](audits/forever-reload-1227/qa10i-native.csv)
 matched both panes and their tab positions through reload and relaunch.
 A separate Chattynator test used a second saved pane.

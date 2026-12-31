@@ -1,5 +1,7 @@
 # First map on QA10i R2
 
+**Follow-up.** See [R4 live results and remaining checks](first-map-qa10i-r4.md). The checklist below describes R2 at the time it was tested.
+
 31 December 2026 · Private verification only · WoW Forever 1.60.1.71619
 
 The follow-up branch `codex/first-map-qa10i` starts at QA10i `0a9711f1`. The first pass used `57e9ec5f`. The corrected candidate is **`49a942ee`**. The installed QA10i baseline and the original checkout are unchanged.
