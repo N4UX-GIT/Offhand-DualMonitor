@@ -1119,6 +1119,9 @@ local function CheckTranslation(locale, client)
             local L, topic = addon.L, dialog.pages[page]
             local key = "WHATS_NEW_56_" .. topic
             assert(dialog.heading.text == L[key .. "_TITLE"] and dialog.body.text == L[key .. "_BODY"], locale)
+            if topic == "SETUP" or topic == "MAP" then
+                assert(dialog.body.text:match("^[^\n]+\n[^\n]*/offhand guide[^\n]*\n"), locale)
+            end
             local labels = {
                 SETUP = {"/offhand guide", L.TAB_THEMES, L.TOUR_REDUCE},
                 MAP = {L.WHATS_NEW_56_SETUP_BODY, L.START_MAP_CONFIRM, L.START_FULL},
