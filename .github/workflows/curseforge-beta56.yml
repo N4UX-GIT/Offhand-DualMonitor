@@ -1,0 +1,59 @@
+name: Publish reviewed Beta 56 to CurseForge
+on:
+  push:
+    branches: [codex/curseforge-beta56-publication]
+    paths: [.github/workflows/curseforge-beta56.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'N4UX-GIT/Offhand-DualMonitor' && github.event.created && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the public prerelease, tested addon and CurseForge notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=N4UX-GIT/Offhand-DualMonitor
+          tag=v2.1.5-beta.56
+          revision=6badff7ad52cc4bae0570f5fbb6e610a52f5ec2b
+          gh api "repos/$repo/git/ref/tags/$tag" --jq '.object.sha' | grep -Fx "$revision"
+          gh api "repos/$repo/releases/tags/$tag" > release.json
+          jq -e '.tag_name == "v2.1.5-beta.56" and .prerelease and (.draft|not)' release.json >/dev/null
+          gh release download "$tag" --repo "$repo" --pattern 'Offhand-v2.1.5-beta.56.zip'
+          echo '7bf7f3a060c0f4cbc78c7169bddaa81b8365bd3f59de8637012fc28c9ee66240  Offhand-v2.1.5-beta.56.zip' | sha256sum --check
+          gh api "repos/$repo/contents/docs/CURSEFORGE-BETA56-NOTES.md?ref=$revision" --jq '.content' | base64 -d > notes.md
+          echo 'cad190d6d0ea543533bac3920b1e5825d7c37ef85692a6a3070b0d2b85a88667  notes.md' | sha256sum --check
+      - name: Submit the exact addon once as a beta
+        shell: bash
+        env:
+          CF_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_TOKEN"
+          api=https://wow.curseforge.com/api
+          curl --fail --silent --show-error --header "X-Api-Token: $CF_TOKEN" "$api/game/versions" -o versions.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          versions = json.loads(Path('versions.json').read_text())
+          selected = []
+          for label in ('12.2.0', '12.1.7', '5.5.4', '4.4.2', '3.4.5', '2.5.6', '1.60.1', '1.15.9'):
+              ids = [v['id'] for v in versions if v['name'] == label]
+              if len(ids) != 1:
+                  raise SystemExit(f'Expected a single CurseForge version ID for {label}')
+              selected.extend(ids)
+          payload = dict(changelog=Path('notes.md').read_text().replace('(../RELEASE_NOTES.md)', '(https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.56)'), changelogType='markdown',
+                         displayName='Offhand v2.1.5 (Pre-Release Beta v56)', gameVersions=selected,
+                         releaseType='beta', isMarkedForManualRelease=False)
+          Path('metadata.json').write_text(json.dumps(payload))
+          PY
+          curl --fail-with-body --silent --show-error --header "X-Api-Token: $CF_TOKEN" \
+            --form 'metadata=<metadata.json' --form 'file=@Offhand-v2.1.5-beta.56.zip;type=application/zip' \
+            "$api/projects/1696140/upload-file" -o submission.json
+          id=$(jq -e -r '.id | select(type == "number" and . > 0)' submission.json)
+          echo "CurseForge file $id"
+          echo "Submitted https://www.curseforge.com/wow/addons/offhand/files/$id" >> "$GITHUB_STEP_SUMMARY"
