@@ -132,10 +132,9 @@ def check_desk_bookmarks(browser):
 
 def check_listing_gallery(browser):
     listing = (ROOT / 'docs/CURSEFORGE_DESCRIPTION.html').read_text(encoding='utf8')
-    # CurseForge escapes CSS slashes in ratios. Exercise its rendering with
-    # the original photos so a 3:4 portrait cannot push down its credit.
+    # The editor and public page sanitize CSS differently. Each linked card
+    # must keep its proportions even when the browser uses the intrinsic ratio.
     listing = listing.replace('https://www.offhandwow.com/', 'http://offhand.test/')
-    listing = re.sub(r'aspect-ratio:[^;"]+', lambda m: m[0].replace('/', r'\2f '), listing)
     page = browser.new_page(java_script_enabled=False)
     page.route('**/*', lambda route: route.abort())
     page.route('http://offhand.test/**', serve_file)
@@ -147,10 +146,11 @@ def check_listing_gallery(browser):
         page.set_viewport_size(dict(width=width + 32, height=900))
         boxes = cards.evaluate_all("""links => links.map(link => {
             const image = link.querySelector('img');
-            const box = image.parentElement.getBoundingClientRect();
-            return [image.naturalWidth, box.width, box.height, link.querySelector('span').getBoundingClientRect().top];
+            const box = image.getBoundingClientRect();
+            return [image.naturalWidth / image.naturalHeight, box.width, box.height,
+                    link.querySelector('span span').getBoundingClientRect().top];
         })""")
-        assert all(n and abs(w * .75 - h) < 1 for n, w, h, _ in boxes), boxes
+        assert all(ratio == 4/3 and abs(w * .75 - h) < 1 for ratio, w, h, _ in boxes), boxes
         assert max(b[1] for b in boxes) - min(b[1] for b in boxes) < 1
         for start in range(0, 4, columns):
             assert all(abs(b[3] - boxes[start][3]) < 1 for b in boxes[start:start+columns]), (width, boxes)
