@@ -17,14 +17,14 @@ export function offlineBackgroundStudio() {
     const digest=createHash('sha256').update(script).digest('base64');
     // Font weights inside the quoted URL also use semicolons. A partial import
     // makes the browser discard the following :root rule and every theme token.
-    const css=['style.css','background-studio.css'].map(name=>readFileSync(join(root,'Website',name),'utf8')
+    const css=['style.css','background-studio.css','desk/navigation.css'].map(name=>readFileSync(join(root,'Website',name),'utf8')
         .replace(/^@import[ \t]+url\((['"])[^\r\n]*?\1\);[ \t]*$/gm,'')).join('\n');
     let html=readFileSync(join(root,'Website/background-studio.html'),'utf8');
-    html=html.replace('<script src="site-menu.js" defer></script>','');
+    html=html.replace(/<script src="site-menu\.js(?:\?[^"]*)?" defer><\/script>/,'');
     html=html.replace(/<meta http-equiv="Content-Security-Policy"[^>]+>/,
         `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; media-src 'none'; script-src 'sha256-${digest}'; style-src 'unsafe-inline'; img-src data: blob:">`);
     html=html.replace(/\s*<link rel="stylesheet"[^>]+>/g,'').replace('</head>',`<style>\n${css}\n</style>\n</head>`);
-    html=html.replace(/(src|href)="(assets\/[^"?]+)"/g,(_,attribute,path)=>{
+    html=html.replace(/(src|href)="((?:assets|desk)\/[^"?]+)"/g,(_,attribute,path)=>{
         const bytes=readFileSync(join(root,'Website',path));
         const mime=path.endsWith('.svg')?'image/svg+xml':'image/png';
         return `${attribute}="data:${mime};base64,${bytes.toString('base64')}"`;

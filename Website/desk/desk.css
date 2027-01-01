@@ -24,53 +24,7 @@ strong { color:#fff4da; font-weight:650 }
 [data-method="companion"] [data-for]:not([data-for~="companion"]),
 [data-method="manual"] [data-for]:not([data-for~="manual"]),
 [data-method="zones"] [data-for]:not([data-for~="zones"]) { display:none !important }
-.top {
-    width:min(95%,1560px); margin:auto; min-height:76px; display:flex; align-items:center;
-    justify-content:space-between; gap:1.2rem; z-index:9; position:relative;
-}
-.brand { display:flex; align-items:center; gap:.72rem; font: bold 1.28rem/1.1 Georgia,serif; text-transform:uppercase; letter-spacing:.125em }
-.brand img {
-    object-fit:contain;
-    filter:drop-shadow(0 2px 8px #000c) drop-shadow(0 0 10px #ffbd0a60);
-}
-.brand:is(:hover,:focus-visible) img { filter:drop-shadow(0 2px 9px #000e) drop-shadow(0 0 13px #ffbd0aa0) }
-.brand b { display:inline-block; vertical-align:middle; font:700 .55em/1 var(--body); letter-spacing:.045em; border-radius:4px; padding:.23em .42em; border:1px solid #997233; color:var(--gold); background:#312819 }
-.brand small { font:700 .49em/1.4 var(--body); display:block; letter-spacing:.065em; color:#ffc449; margin-top:.25rem }
-.top nav,.tools,.actions,.command,.hardware,.pager { display:flex; align-items:center }
-.top nav,.tools { gap:clamp(.8rem,1.7vw,2rem); color:#d7d2c9; font-size:.92rem; font-weight:570 }
-.top,.top nav,.tools { flex-wrap:wrap }
-.top nav a { padding:.8rem 0; position:relative }
-.top nav a[aria-current] { color:var(--gold) }
-.top nav a[aria-current]::after {
-    content:""; position:absolute; bottom:2px; width:100%; left:0; height:2px;
-    background:linear-gradient(90deg,transparent,#f3bd69,transparent);
-}
-.tools { gap:.7rem }
-.top-get,.tools summary,.community { display:inline-flex; align-items:center; justify-content:center; gap:.52rem; min-height:40px }
-.top-get,.tools summary { padding:.55em .9em; border-radius:6px; white-space:nowrap }
-.top-get { font-weight:700; color:#231b0d; background:linear-gradient(#ffda78,#f7b635); box-shadow:inset 0 1px #ffffff66,0 2px 14px #e7a43926 }
-.top-get:hover { color:#000; filter:brightness(1.1) }
-.community { min-width:34px }
-.community img { object-fit:contain }
-.community:hover { filter:brightness(1.35) }
-.site-menu { position:relative; border:0 }
-.tools summary { color:white; background:#20232b; border:1px solid #515059; cursor:pointer }
-.tools summary::-webkit-details-marker { display:none }
-.menu-panel {
-    position:absolute; right:-2rem; top:calc(100% + .6rem); padding:1.2rem;
-    background:#14171dfd; border:1px solid #655336; border-radius:.6rem;
-    box-shadow:0 12px 50px #000b; display:grid; grid-template-columns:1fr 1fr; gap:1rem;
-    width:min(30rem,93vw); max-height:74svh; overscroll-behavior:contain; overflow:auto;
-}
-.menu-panel strong { color:var(--gold); display:block; text-transform:uppercase; letter-spacing:.12em; font-size:.78rem; margin-bottom:.5rem }
-.menu-panel a,.menu-panel button { display:block; padding:.4rem 0; text-align:left }
-.menu-links { grid-column:1/-1; display:flex; gap:.65rem; flex-wrap:wrap; justify-content:space-between; padding-top:.75rem; border-top:1px solid #ffffff25 }
-@media(max-width:1200px) {
-    .tools { gap:.35rem }
-    .top nav { gap:.9rem }
-    .top nav,.tools { font-size:.86rem }
-    .top .brand { font-size:1.14rem }
-}
+.actions,.command,.hardware,.pager { display:flex; align-items:center }
 .room {
     position:fixed; inset:0; pointer-events:none; z-index:-1; background-color:#100f0e;
     background-image:linear-gradient(#07080699,transparent 16%,transparent 76%,#060708ce),
@@ -271,24 +225,7 @@ html:not(.immersive) .shelf { margin:1.4rem 0 .1rem; flex-wrap:wrap; gap:1rem }
 html:not(.immersive) .diagram { max-width:11rem; margin:1.1rem auto }
 noscript p { padding:2rem; text-align:center }
 noscript a { text-decoration:underline }
-@media (max-width:1023px) {
-    .top { flex-wrap:wrap; gap:.25rem 1rem; padding-top:.6rem }
-    .top nav { order:3; width:100%; justify-content:space-between; font-size:.88rem }
-    .brand img { width:33px; height:33px }
-    .tools { font-size:.85rem }
-}
 @media (max-width:700px) {
-    .top nav { gap:.28rem; font-size:clamp(.74rem,3.4vw,.9rem); flex-wrap:wrap }
-    .top-get,.tools summary { padding:.48em .62em }
-    .top { width:94%; gap:.28rem }
-    .top .brand { font-size:1rem; gap:.4rem }
-    .top .brand small { font-size:.52rem }
-    .tools { gap:.22rem; font-size:.8rem }
-    .community { min-width:32px }
-    .tools .help { display:none }
-    .top-get { min-width:38px }
-    .menu-panel { right:-2.5rem; padding:.82rem; gap:.45rem; font-size:.87rem }
-    .menu-links { gap:.52rem }
     html:not(.immersive) .chapter { padding:1.35rem 3%; scroll-margin-top:0 }
     html:not(.immersive) #demo { padding-top:.6rem }
     html:not(.immersive) .pair { display:flex; flex-direction:column; gap:.4rem }
@@ -311,30 +248,7 @@ noscript a { text-decoration:underline }
     .more { font-size:.8rem }
 }
 
-@media(max-width:520px) {
-    .top-get span { display:none }
-    .top .brand { font-size:.92rem }
-    .tools summary { min-height:38px }
-    .site-menu { position:static }
-    .menu-panel { right:0; top:3.35rem }
-}
-@media(max-width:390px) {
-    .top .brand { font-size:.84rem; gap:.3rem }
-    .top .brand img { width:27px; height:27px }
-    .top .brand small { font-size:.46rem }
-    .tools { gap:.08rem; font-size:.76rem }
-}
-@media(max-width:350px) {
-    .brand img { display:none }
-    .tools { gap:.12rem }
-    .tools .community { min-width:28px }
-    .tools summary { padding-inline:.44em }
-    .top-get { min-width:34px }
-}
 @media(min-height:530px) {
-    html:not(.immersive) .top {
-        position:sticky; top:0; background:#0b0c0ef7; width:100%; padding-inline:2.5%; border-bottom:1px solid #332a20;
-    }
     html:not(.immersive) .chapter { scroll-margin-top:6.5rem }
 }
 /* User text sizes and narrow windows must be able to expand the page. */
@@ -386,10 +300,6 @@ html:not(.ready) .proof img,html:not(.ready) .top nav a::before { display:none }
 html:not(.immersive) .proof img { aspect-ratio:4/3; object-fit:contain }
 html:not(.immersive) :is(a,button,summary,select):focus-visible { scroll-margin-block:7rem 1rem }
 html.text-flow :focus-visible { scroll-margin-block:1rem }
-@media(max-width:38em) {
-    .top .brand,.top .tools { max-width:100% }
-    .top nav { order:3; width:100%; justify-content:space-between }
-}
 /* One optional reference at a time. Closing it always returns to the desk. */
 html:has(dialog[open]) { overflow:hidden }
 dialog {
@@ -435,6 +345,10 @@ dialog:is([data-pane="photo"],[data-pane="movie"],[data-pane="reference"],[data-
 #photo img { width:100%; height:56svh; object-fit:contain; display:block }
 #photo figcaption { margin:.85rem 0 .2rem; text-align:center }
 .photo-buttons { padding:0 }
+.gameplay-player { position: relative; }
+.gameplay-watch { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border: 1px solid #9b804d; border-radius: 999px; color: #ead5a5; background: #15191ef2; box-shadow: 0 4px 18px #0007; white-space: nowrap; font-size: .9rem; }
+.gameplay-watch[hidden] { display: none; }
+.gameplay-watch:hover { background: #26251f; border-color: var(--gold); }
 #movie video { width:100%; display:block; max-height:62svh }
 dialog:is([data-pane="reference"],[data-pane="studio"]) { height:min(92dvh,62rem); max-height:96dvh }
 dialog:is([data-pane="reference"],[data-pane="studio"]) .drawer-body { padding:0; flex:1; min-height:0 }
@@ -568,11 +482,6 @@ iframe { display:block; border:0; background:#101214 }
 .immersive #install-addon .method-picker { padding-top:.6em; margin-top:.6em }
 .immersive #install-addon .actions { margin-top:.7em }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
-.top nav a:is([href="#start-in-wow"],[href="#first-map"])::before {
-    content:""; position:absolute; top:29%; height:42%; width:1px; background:#e5cb8e50;
-    left:clamp(-1rem,-.85vw,-.4rem);
-}
-@media(max-width:700px) { .top nav a::before { display:none } }
 @media(max-width:1300px),(max-height:760px) {
     .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .glass { font-size:clamp(.86rem,calc(var(--u)*.242),1rem) }
     .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .secondary { font-size:.86rem }

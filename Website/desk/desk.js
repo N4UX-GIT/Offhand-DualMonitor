@@ -8,9 +8,6 @@
     const links = all('.top nav a');
     const drawer = $('#drawer');
     const standalone = location.protocol === 'https:';
-    if (standalone) {
-        for (const tour of all('a[data-tour]')) tour.href = 'demonstration.html?desk-tour=1';
-    }
     if (!drawer.showModal) return;
     const desktop = matchMedia('(min-width: 1024px) and (min-height: 680px)');
     const compare = $('#compare');
@@ -271,7 +268,7 @@
         setup: 'install-addon', 'placement-method': 'install-addon', 'manual-route': 'start-in-wow',
         'try-map': 'play', 'restore-window': 'play', features: 'play', 'background-promo-title': 'play',
         'client-versions': 'install-addon', 'companion-preview-title': 'install-addon',
-        faq: 'demo', support: 'demo', 'community-support-title': 'demo', 'player-setups': 'demo',
+        'in-game-footage': 'demo', faq: 'demo', support: 'demo', 'community-support-title': 'demo', 'player-setups': 'demo',
         'player-title': 'demo', 'photo-viewer': 'demo', 'demo-panel-title': 'demo'
     };
     function destination(id) {
@@ -319,7 +316,7 @@
             $('.photos a').focus({preventScroll:true});
         }
         const open = {
-            'restore-window': '#restore-window', features: '[data-open=explore]',
+            'in-game-footage': '#demo [data-open=movie]', 'restore-window': '#restore-window', features: '[data-open=explore]',
             'companion-preview-title': '[data-open=options]', 'client-versions': '[href="support.html#client-versions"]',
             faq: '[href="support.html#faq"]', support: '.tools .help', 'community-support-title': '.tools .help',
             'background-promo-title': '[data-open=explore]', 'photo-viewer': '.photos a'
@@ -510,6 +507,19 @@
     const path = [];
     const back = $('.go-back');
     const video = $('#movie video');
+    const watch = $('#gameplay-watch');
+    function playVideo() {
+        video.play().then(() => video.focus({preventScroll:true})).catch(() => {
+            // Native controls and the retry button remain available.
+            watch.hidden = false;
+        });
+    }
+    watch.addEventListener('click', playVideo);
+    video.addEventListener('play', () => { watch.hidden = true; });
+    video.addEventListener('ended', () => {
+        watch.textContent = 'Replay · 30 seconds';
+        watch.hidden = false;
+    });
     const photos = all('[data-credit]');
     for (const item of photos) {
         item.dataset.picture = item.getAttribute('href');
@@ -567,7 +577,7 @@
             if (trigger.hasAttribute('data-tour')) {
                 frame.title = $('#drawer-title').textContent = 'Offhand layout tour';
                 frame.dataset.tour = '';
-                frame.src = 'demonstration.html?desk-tour=1';
+                frame.src = trigger.href;
             } else frame.src = trigger.href;
             pane.append(frame);
         } else if (name === 'photo') {
@@ -586,7 +596,10 @@
         } else if (name === 'movie') {
             video.poster = video.dataset.poster;
             video.src = trigger.href;
-            video.play().catch(() => {}); // Native controls remain available.
+            // A direct link opens the player without starting a media download.
+            watch.textContent = 'Watch · 30 seconds';
+            watch.hidden = false;
+            if (location.hash !== '#in-game-footage') playVideo();
         }
         if (!drawer.open) drawer.showModal();
         else $('.close').focus();

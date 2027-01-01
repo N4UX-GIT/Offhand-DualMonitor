@@ -6,52 +6,73 @@
     <title>Offhand Alternative Setup | FancyZones and manual placement</title>
     <link rel="canonical" href="https://www.offhandwow.com/manual-spanning.html">
     <meta name="description" content="Position World of Warcraft for Offhand with Microsoft PowerToys FancyZones or ordinary manual resizing, then remember and validate the canvas in-game.">
-    <link rel="icon" type="image/png" href="assets/offhand-icon.png">
-    <link rel="stylesheet" href="style.css?v=20261127-support">
-    <script src="site-menu.js" defer></script>
+    <link rel="icon" type="image/png" href="desk/icon-32.png">
+    <link rel="stylesheet" href="style.css?v=desk-nav-1">
+    <link rel="stylesheet" href="desk/navigation.css?v=1">
+    <script src="site-menu.js?v=2" defer></script>
 </head>
 <body class="companion-page">
-    <header class="navbar">
-        <div class="nav-container">
-            <a class="brand" href="index.html" aria-label="Offhand home">
-                <img src="assets/offhand-icon.png" alt="Offhand Addon Icon" class="brand-medallion">
-                <div class="brand-text"><span class="brand-title">OFFHAND <span class="brand-beta">Beta</span></span><span class="brand-subtitle">Dual-Wield Your Monitors</span></div>
-            </a>
-            <nav class="nav-primary" aria-label="Primary navigation"><a href="index.html#install-addon">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="support.html">Help center</a></nav>
-            <div class="nav-controls">
-                <details class="site-menu">
-                    <summary>Menu <span aria-hidden="true">▾</span></summary>
-                    <nav class="site-menu-panel" aria-label="Complete site navigation">
-                        <div class="site-menu-group"><span class="site-menu-label">Pages</span>
-                            <a href="index.html">Home</a>
-                            <a href="index.html#install-addon">Start setup</a>
-                            <a href="companion.html">Companion for Windows</a>
-                            <a href="manual-spanning.html" aria-current="page">Manual and FancyZones</a>
-                            <a href="in-game-setup.html">Finish in WoW</a>
-                            <a href="demonstration.html">Demonstration</a>
-                            <a href="custom-workspaces.html">Custom workspaces</a>
-                            <a href="background-studio.html">Background Studio</a>
-                            <a href="support.html">Help center</a></div>
-                        <div class="site-menu-group site-menu-sections">
-                            <span class="site-menu-label">On this page</span>
-                            <a href="#choose-method">Choose method</a>
-                            <a href="#fancyzones">FancyZones</a>
-                            <a href="#macos">macOS</a>
-                            <a href="#manual">Manual placement</a>
-                            <a href="#remember">Confirm placement</a>
-                            <a href="#relaunch">Relaunch check</a>
-                        </div>
-                        <div class="site-menu-external">
-                            <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
-                            <a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge <span aria-hidden="true">↗</span></a>
-                        <div class="menu-community"><a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Discord <span aria-hidden="true">↗</span></a>
-                            <a href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" title="Support N4UX on Ko-fi">Ko-fi <span aria-hidden="true">↗</span></a></div></div>
-                    </nav>
-                </details>
-                <a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener" class="btn btn-wow-red btn-sm nav-download"><svg class="curseforge-mark" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.326 9.2145S23.2261 8.4418 24 6.1882h-7.5066V4.4H0l2.0318 2.3576V9.173s5.1267-.2665 7.1098 1.2372c2.7146 2.516-3.053 5.917-3.053 5.917L5.0995 19.6c1.5465-1.4726 4.494-3.3775 9.8983-3.2857-2.0565.65-4.1245 1.6651-5.7344 3.2857h10.9248l-1.0288-3.2726s-7.918-4.6688-.8336-7.1127z"/></svg>CurseForge</a>
+<header class="top">
+    <a class="brand" href="index.html#demo">
+        <img src="desk/icon-80.png" width="44" height="44" alt="">
+        <span>Offhand <b>Beta</b><small>Dual-Wield Your Monitors</small></span>
+    </a>
+    <nav aria-label="Setup progress">
+        <a href="index.html#demo">Back to desk</a>
+        <a href="index.html#install-addon">Install</a>
+        <a href="index.html#start-in-wow">In WoW</a>
+        <a href="index.html#span-preview">Position</a>
+        <a href="index.html#first-map">Reload</a>
+        <a href="index.html#play">Play</a>
+    </nav>
+    <div class="tools">
+        <a href="support.html" class="help">Help</a>
+        <a class="community" href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer" title="Join the Offhand Discord"><img src="assets/discord-symbol.svg" width="21" height="21" alt="Discord"></a>
+        <a class="community" href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" title="Support Offhand on Ko-fi"><img src="assets/ko-fi-symbol.png" width="24" height="24" alt="Ko-fi"></a>
+        <details class="site-menu">
+            <summary>Menu <span aria-hidden="true">▾</span></summary>
+            <div class="menu-panel">
+                <div>
+                    <strong>Get started</strong>
+                    <a href="index.html#demo">Back to desk</a>
+                    <a href="index.html#install-addon">Start setup</a>
+                    <a href="index.html#start-in-wow">Finish in WoW</a>
+                    <a href="index.html#play">Use your workspace</a>
+                    <a href="support-uninstall.html">Return to one screen</a>
+                    <a href="demonstration.html#layout-tour">Animated tour</a>
+                    <a href="index.html#in-game-footage">In-game video</a>
+                    <a href="index.html#player-setups">Player setups</a>
+                </div>
+                <div>
+                    <strong>Guides &amp; tools</strong>
+                    <a href="companion.html#first-setup">Windows Companion</a>
+                    <a href="manual-spanning.html" aria-current="page">Manual and FancyZones</a>
+                    <a href="custom-workspaces.html">Custom workspaces</a>
+                    <a href="background-studio.html">Background Studio</a>
+                    <a href="in-game-setup.html">In-game guide</a>
+                    <a href="support.html#faq">FAQ</a>
+                    <a href="support.html">Help center</a>
+                </div>
+                <div class="menu-sections">
+                    <strong>On this page</strong>
+                    <a href="#choose-method">Choose method</a>
+                    <a href="#fancyzones">FancyZones</a>
+                    <a href="#macos">macOS</a>
+                    <a href="#manual">Manual placement</a>
+                    <a href="#remember">Confirm placement</a>
+                    <a href="#relaunch">Relaunch check</a>
+                </div>
+                <div class="menu-links">
+                    <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub ↗</a>
+                    <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Discord ↗</a>
+                    <a href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer">Ko-fi ↗</a>
+                    <a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge ↗</a>
+                </div>
             </div>
-        </div>
-    </header>
+        </details>
+        <a class="top-get" href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener" aria-label="Get the addon on CurseForge" title="Get the addon on CurseForge"><svg class="curseforge-mark" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.326 9.2145S23.2261 8.4418 24 6.1882h-7.5066V4.4H0l2.0318 2.3576V9.173s5.1267-.2665 7.1098 1.2372c2.7146 2.516-3.053 5.917-3.053 5.917L5.0995 19.6c1.5465-1.4726 4.494-3.3775 9.8983-3.2857-2.0565.65-4.1245 1.6651-5.7344 3.2857h10.9248l-1.0288-3.2726s-7.918-4.6688-.8336-7.1127z"/></svg><span>CurseForge</span></a>
+    </div>
+</header>
 
     <main class="content-deck setup-guide-deck">
 

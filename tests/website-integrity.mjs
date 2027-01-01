@@ -15,6 +15,21 @@ for (const page of pages) {
     idsByPage.set(page, new Set(ids));
     assert.equal((html.match(/<h1\b/gi) || []).length, 1, `${page}: expected one H1`);
 }
+// Published URLs must reach the desk even if a visitor skipped the homepage.
+const steps = ['demo', 'install-addon', 'start-in-wow', 'span-preview', 'first-map', 'play'];
+for (const page of pages) {
+    const html = readFileSync(resolve(root, page), 'utf8');
+    assert.doesNotMatch(html, /class="(?:navbar|nav-primary|site-menu-panel)"/, page);
+    if (page === 'demonstration.html') {
+        assert.match(html, /class="demonstration-page desk-tour standalone-tour"/);
+        assert.match(html, /class="tour-nav"[\s\S]*href="index.html#demo"/);
+        continue;
+    }
+    assert.match(html, /href="desk\/navigation\.css\?v=\d+"/, page);
+    const nav = html.match(/<nav aria-label="Setup progress">([\s\S]*?)<\/nav>/)?.[1] || '';
+    const base = page === 'index.html' ? '#' : 'index.html#';
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(m => m[1]), steps.map(step => base + step), page);
+}
 let checked = 0;
 const home = readFileSync(resolve(root, 'index.html'), 'utf8');
 // The Windows path and its alternatives must stay reachable independently.

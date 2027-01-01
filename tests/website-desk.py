@@ -141,7 +141,7 @@ def header_and_tour():
         p.locator('#demo [data-tour]').click()
         tour = p.frame_locator('#reference iframe')
         tour.locator('body.desk-tour').wait_for(state='attached')
-        assert tour.locator('.gameplay-example').is_hidden()
+        assert tour.locator('.tour-nav').is_hidden() and tour.locator('video').count() == 0
         assert tour.get_by_role('button', name='Pause tour', exact=True).is_visible()
         assert tour.locator('#layouts button').count() == 11
         tour.locator('#play').click()
@@ -458,7 +458,7 @@ def extras():
     p.locator('#start-in-wow [data-ref]').click()
     frame = p.frame_locator('#reference iframe')
     frame.locator('h1').wait_for()
-    assert frame.locator('.navbar').is_hidden()
+    assert frame.locator('.top').is_hidden()
     p.locator('.close').click()
     p.wait_for_selector('iframe', state='detached')
     p.locator('.help').click()
@@ -1198,7 +1198,7 @@ def media_loading(url):
             p.locator('.tools summary').click()
             p.locator('.site-menu [data-open=studio]').click()
             studio.locator('body.desk-reference').wait_for(state='attached')
-            assert not studio.locator('.navbar').is_visible()
+            assert not studio.locator('.top').is_visible()
             check_studio_theme(studio)
             if first:
                 studio.locator('#image-input').set_input_files(SITE / 'assets/offhand-banner.png')
