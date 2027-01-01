@@ -20,17 +20,23 @@ The remaining areas of risk include the following.
 
 ## What it does
 
-- `MannersPrompt`, the buff prompt, at each of its three shipped places: "Above the action bars"
-  (`BOTTOM 0,300`, the default), "Under the minimap" (`TOPRIGHT -20,-220`) and "Middle of the
-  screen" (`CENTER 0,-140`), the offsets divided by the prompt's scale as Manners does. Each place
+- `MannersPrompt`, the buff prompt, at each of its three shipped places: "Below my character"
+  (`BOTTOM 0,300`, the default), "Under the minimap" (`TOPRIGHT -20,-220`) and "Above the action
+  bars" (`CENTER 0,-140`), the offsets divided by the prompt's scale as Manners does. Each place
   has its own fitter.
 - `MannersSupplies`, the consumables button of Manners: My Buffs while it is not attached to the
   prompt (`BOTTOM -170,300`).
-- `MannersCombatPromptMover`, the move bar (`TOP 0,-14`), and its unnamed toast (`BOTTOM 0,36`).
+- `MannersCombatPromptMover`, the move bar (`TOP 0,-14`, or `BOTTOM 0,14` when the frames being
+  moved lie under it at the top), and its unnamed toast (`BOTTOM 0,36`). Manners places both again
+  as every move opens, so their `SetPoint` is post-hooked and they are fitted at once; a toast hung
+  on the bar at the foot follows the bar.
 - `MannersLedger` (the default `LEFT 40,40` divided by the ledger scale, provided
   the character has no saved ledger window), `MannersGivenBox`
-  (`TOP 0,-120`), `MannersAuthorSeal` (`CENTER 0,170`), `MannersOptions`, `MannersBugReport` and
-  `MannersLinks` (`CENTER 0,0`).
+  (`TOP 0,-88`), `MannersAuthorSeal` (`CENTER 0,170`), `MannersBugReport` (`TOP 0,-40`),
+  `MannersOptions`, `MannersLinks` and `MannersLedgerCopy` (`CENTER 0,0`).
+- `MannersFirstSetup`, the first setup window (`CENTER 0,20`, or `TOP 0,-16` for a step that shows
+  the screen itself). It is re-anchored as the steps change, so its `SetPoint` is post-hooked, and
+  it is fitted as `/manners` opens it.
 - Each moves to the same spot of the game rectangle while still at the addon's default (or where
   the bridge last put it), and goes back to the default when Offhand is not spanned. The prompt
   and the consumables button are secure: they are never moved in combat.
@@ -60,21 +66,24 @@ The remaining areas of risk include the following.
   limits and the typed places: all worked out from the whole spanned screen inside Manners. A
   nudge or a snap from the fitted prompt stores the game-monitor spot as the player's own, like a
   drag would.
-- The achievement toast of Manners: Achievements: a file-local frame with no name that no table
-  reaches. It opens at the top centre of the whole span.
+- The achievement banner (`TOP 0,-80`) and the pinned goals strip (`LEFT 24,40`) of the optional
+  Manners: Achievements module: unnamed frames it places itself. The banner opens at the top
+  centre of the whole span.
+- The move bar's choice between the top and the foot is worked out from the whole spanned
+  screen, so with the bar on the game monitor it usually stays at the top.
 - The options choice-list catcher (invisible, closes the list), `MannersSkipChoices` and the
   movers and handles on the prompt, the cards and the button.
 - Sizes capped from the whole span (the options window's maximum size, the move bar's width).
 
 ## Diagnostics
 
-`/offhand diag` shows `MannersAnchors=<moved>/10 MannersPromptMinimap=<moved>/1
+`/offhand diag` shows `MannersAnchors=<moved>/12 MannersPromptMinimap=<moved>/1
 MannersPromptCentre=<moved>/1`.
 
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read from source against github.com/fpsacha/Manners commit 81b3d8b (toc version 1.15.25,
+- Read from source against github.com/fpsacha/Manners commit 65728b7 (toc version 1.17.3,
   `Manners_Camelot.toc`, Interface 16001; the module folders `Manners_Combat`, `Manners_MyBuffs`,
   `Manners_Pets`, `Manners_Services` and `Manners_Achievements`). Not run in a live client.
 - See `tests/bridge-manners.lua`. On Forever 1.60.1.71619 with Manners 1.17.3, the

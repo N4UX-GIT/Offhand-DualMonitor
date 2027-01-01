@@ -6,11 +6,17 @@
 --   unless BooksOnMapForeverDB.routePos holds a dragged spot),
 -- - the main window BooksOnMapForeverOptions (modules/Options.lua: CENTER 0,0), the welcome
 --   window BooksOnMapForeverWelcome (modules/Welcome.lua: CENTER 0,0) and the what's new window
---   BooksOnMapForeverWhatsNew (modules/WhatsNew.lua: CENTER 0,40).
+--   BooksOnMapForeverWhatsNew (modules/WhatsNew.lua: CENTER 0,40),
+-- - the exploration guide card BooksOnMapForeverExploreGuide (modules/Exploration.lua
+--   createGuide: TOP 0,-230 unless BooksOnMapForeverDB.explorePos holds a dragged spot),
+-- - the confirmation window BooksOnMapForeverConfirm (modules/Options.lua confirm: CENTER 0,60),
+-- - the first-run intro BooksOnMapForeverIntro (modules/Intro.lua ShowIntro: CENTER 0,0, set again
+--   on every open and on each step of the closing tween).
 -- This file moves each of them to the same spot of the game rectangle while it still sits at
 -- the addon's default (or where this file last put it).
--- The toast and the three windows slide in on every open: S.AnimateOpen (Core/Skin.lua, from an
--- OnShow hook of every S.Window and from modules/Toast.lua play) keeps the frame's first anchor
+-- The toast, the guide card and the four windows slide in on every open: S.AnimateOpen
+-- (Core/Skin.lua, from an OnShow hook of every S.Window, from modules/Toast.lua play and from
+-- modules/Exploration.lua startGuide) keeps the frame's first anchor
 -- in frame.home = { point, relativeTo, relativePoint, x, y } and tweens the frame to it, and
 -- S.AnimateClose ends there too. Left as it is, frame.home would take each frame back to the
 -- addon's default on every open. While the shared fitter holds such a frame (and it is at rest,
@@ -18,7 +24,8 @@
 -- tween reads that table); when the fitter has put the frame back at the default, it writes
 -- the default back. A frame.home with another anchor or other offsets is the player's: the
 -- drag handler (Core/Skin.lua S.Draggable) replaces it, and this file then leaves it alone.
--- Left alone: a frame the player dragged, and a route card restored from routePos; the side
+-- Left alone: a frame the player dragged, and a route card or guide card restored from its
+-- saved spot; the action menu at the cursor and its invisible full-screen click catcher; the side
 -- panels (children of the main window: modules/SideTabs.lua); the dropdown menu and its
 -- invisible full-screen click catcher (closure locals, Core/Skin.lua); the Settings category
 -- panel; map and minimap pins, the world map button and its tooltip.
@@ -38,6 +45,8 @@ local fitter = Shared.NewAnchorFitter({
     BooksOnMapForeverOptions = { "CENTER", "CENTER", 0, 0 },      -- modules/Options.lua create
     BooksOnMapForeverWelcome = { "CENTER", "CENTER", 0, 0 },      -- modules/Welcome.lua create
     BooksOnMapForeverWhatsNew = { "CENTER", "CENTER", 0, 40 },    -- modules/WhatsNew.lua create
+    BooksOnMapForeverExploreGuide = { "TOP", "TOP", 0, -230 },    -- modules/Exploration.lua createGuide (no explorePos)
+    BooksOnMapForeverConfirm = { "CENTER", "CENTER", 0, 60 },     -- modules/Options.lua confirm
 })
 -- The 3.0 intro is created lazily. Its final tween keeps resetting the anchor
 -- to UIParent centre when both windows have the same centre. Refit only that
@@ -57,15 +66,14 @@ local function discoverIntro()
     if type(SlashCmdList) == "table" then
         Shared.HookOnce(SlashCmdList, "BOOKSONMAP", "BooksOnMap:Intro", watchIntro)
     end
-    -- First-run launch bypasses the slash handler. Watch only while a first
-    -- run is pending and stop as soon as Books publishes the curtain.
+    -- First-run launch bypasses the slash handler, and ns.StartIntro (modules/Intro.lua) waits
+    -- out combat and a new character's cinematic first. Watch only while a first run is
+    -- pending and stop as soon as Books publishes the curtain.
     local db = _G.BooksOnMapForeverDB
     if waiting or type(db) ~= "table" or not db.introPending then return end
     waiting = CreateFrame("Frame")
-    local elapsed = 0
-    waiting:SetScript("OnUpdate", function(self, dt)
-        elapsed = elapsed + dt
-        if _G[introName] or elapsed > 10 or not db.introPending then
+    waiting:SetScript("OnUpdate", function(self)
+        if _G[introName] or not db.introPending then
             self:SetScript("OnUpdate", nil)
             if _G[introName] then watchIntro() end
         end
@@ -79,7 +87,7 @@ local bridge = {}
 -- ---------------------------------------------------------------------
 
 local ANIMATED = { "BooksOnMapForeverToast", "BooksOnMapForeverOptions", "BooksOnMapForeverWelcome",
-    "BooksOnMapForeverWhatsNew" }
+    "BooksOnMapForeverWhatsNew", "BooksOnMapForeverExploreGuide", "BooksOnMapForeverConfirm" }
 local written = setmetatable({}, { __mode = "k" })   -- frame -> { x, y } this file put in frame.home
 
 local function syncHome(name)

@@ -1,5 +1,5 @@
 -- Bridges/DoesItDiePlus/Bridge.lua: inert loads (keyed on the UsefulPlatesAndTooltips folder),
--- the settings window, confirmation box, colour dialog and tick viewer moved from their default
+-- the settings window, confirmation box, colour dialog, tick viewer and preset picker moved from their default
 -- spots onto the game rectangle, boxes on their full-screen click catchers (left full-screen),
 -- the tick viewer re-anchored before each open, a saved settings spot, dragged, unspanned and
 -- right half.
@@ -70,7 +70,14 @@ local function Toggle(viewer)                        -- Modules/DoTInfo/TickView
     viewer:Show()
 end
 
-local FULL = "TOPLEFT>TOPLEFT 0.0,0.0 | BOTTOMRIGHT>BOTTOMRIGHT 0.0,0.0"
+-- Core/Presets.lua createPicker: on UIParent, SetPoint("CENTER") once, then shown by openPicker.
+local function PresetPicker()
+    local f = Client.Frame("UsefulPlatesAndTooltipsPresetPicker", UIParent)
+    f:SetPoint("CENTER")
+    return f
+end
+
+local FULL ="TOPLEFT>TOPLEFT 0.0,0.0 | BOTTOMRIGHT>BOTTOMRIGHT 0.0,0.0"
 
 -- 1. Forbidden strings
 Client.ForbiddenStrings(PATH)
@@ -90,7 +97,7 @@ Client.Load(PATH)
 assert(Listed(), "the bridge must register when UsefulPlatesAndTooltips is loaded on Forever")
 Client.Tick()
 Expect(settings, "CENTER>CENTER -1280.0,0.0", "the settings window must move to the game monitor")
-Diag("DoesItDiePlusAnchors=1/4", "diagnostics must count one moved window")
+Diag("DoesItDiePlusAnchors=1/5", "diagnostics must count one moved window")
 
 -- 5. Dialogs created after the bridge loaded are picked up by the next tick; their catchers stay full-screen
 local confirm, confirmCatcher = Dialog("UsefulPlatesAndTooltipsConfirm")
@@ -111,7 +118,16 @@ Expect(viewer, "CENTER>CENTER -1280.0,0.0", "the tick viewer created later must 
 Toggle(viewer)
 Toggle(viewer)
 Expect(viewer, "CENTER>CENTER -1280.0,0.0", "the tick viewer re-anchored on open must be fitted at once")
-Diag("DoesItDiePlusAnchors=4/4", "diagnostics must count four moved windows")
+Diag("DoesItDiePlusAnchors=4/5", "diagnostics must count four moved windows")
+
+-- 6b. The preset picker, made on first open (Core/Presets.lua createPicker: SetPoint("CENTER") once)
+local presets = PresetPicker()
+Client.Tick()
+Expect(presets, "CENTER>CENTER -1280.0,0.0", "the preset picker must move to the game monitor")
+presets:Hide()
+presets:Show()
+Expect(presets, "CENTER>CENTER -1280.0,0.0", "the preset picker must stay on the game monitor when opened again")
+Diag("DoesItDiePlusAnchors=5/5", "diagnostics must count five moved windows")
 
 -- 7. The game on the right half: CENTER delta 1280,0
 Client.rect = { 2560, 0, 5120, 1440 }
@@ -119,6 +135,7 @@ Client.Tick()
 Expect(settings, "CENTER>CENTER 1280.0,0.0", "the settings window must follow the game to the right half")
 Expect(confirm, "CENTER>CENTER 1280.0,30.0", "the confirmation box must follow the game to the right half")
 Expect(viewer, "CENTER>CENTER 1280.0,0.0", "the tick viewer must follow the game to the right half")
+Expect(presets, "CENTER>CENTER 1280.0,0.0", "the preset picker must follow the game to the right half")
 Expect(confirmCatcher, FULL, "on the right half the confirmation catcher must keep filling UIParent")
 Client.rect = { 0, 0, 2560, 1440 }
 Client.Tick()
@@ -133,6 +150,7 @@ Client.Tick()
 Expect(settings, "CENTER>CENTER 0.0,0.0", "unspanned, the settings window must go back to its default")
 Expect(confirm, "CENTER>CENTER 0.0,30.0", "unspanned, the confirmation box must go back to its default")
 Expect(viewer, "CENTER>CENTER 0.0,0.0", "unspanned, the tick viewer must go back to its default")
+Expect(presets, "CENTER>CENTER 0.0,0.0", "unspanned, the preset picker must go back to its default")
 Expect(picker, "CENTER>CENTER 400.0,80.0", "unspanned, a dragged colour dialog must stay where the player put it")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
@@ -145,7 +163,7 @@ Client.Tick()
 Expect(settings, "TOPLEFT>TOPLEFT 220.0,-140.0", "a saved settings window spot must be left alone")
 
 -- 10. Diagnostics and errors
-Diag("DoesItDiePlusAnchors=0/4", "diagnostics must count no moved windows")
+Diag("DoesItDiePlusAnchors=0/5", "diagnostics must count no moved windows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: DoesItDiePlus bridge (inert loads, windows and dialogs fit, catchers kept, re-anchored on open, saved spot, dragged, unspanned, right half)")

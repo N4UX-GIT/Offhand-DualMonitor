@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Forever addon updates (thanks to Kintrok): re-checked the bridges against the newest versions of the Forever top 200 addons, so windows those updates added open on Mainhand instead of on the seam or the far display. Gargul 9.0.2 (its rewritten windows are placed again, plus the master loot warning and the roll toast), Manners 1.17.3 (the moved ledger and bug report windows, first setup), BigWigs v434 (the proximity window), Books on Map Forever 3.0.3 (the explore guide and confirm window), Crafter's Journal 0.81 (the mail sales window and the Farming panels), Deadly Boss Mods 12.1.31 (the mod options dialog), DoesItDiePlus 0.9.175 (the preset picker), DungeonsForever 2.3.13 (the abbreviation window and the detached boss tracker), DungeonJournal 4.0.3 (the two route windows), Enhance QoL 13.34.2 (the AFK screen, loot warning, flight timer, tracker panel and chat windows), FojjiCore 4.1.43 (the buff bars, ready check, loot post and raid note windows), Forever Leveling BiS 1.23.1 (the tooltip editor and wish toast), Northern Sky Raid Tools (the boss preview bar), Polestar 0.5.1 (the guide window beside wider action bars) and Shortest Path Forever (its alert banner). Windows the player dragged are left where they are.
+- New Forever integrations by Kintrok: GearScore Forever, GoldScout, InFlight Taxi Timer and Kiwi Farm.
+
 ## [2.1.5-beta.56]
 
 ### First setup and recovery

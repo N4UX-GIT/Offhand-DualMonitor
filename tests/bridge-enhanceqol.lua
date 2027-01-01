@@ -1,6 +1,8 @@
 -- Bridges/EnhanceQoL/Bridge.lua: Enhance QoL's Edit Mode trackers, alerts and anchors follow the
 -- game rectangle while they are at Enhance QoL's defaults (also right after Edit Mode re-applies
--- them), dragged or attached frames are left alone, and the bridge is inert when not active.
+-- them), the custom chat frame's windows are fitted from their open functions, the AFK screen fills
+-- the game rectangle, dragged or attached frames are left alone, and the bridge is inert when not
+-- active.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/EnhanceQoL/Bridge.lua"
@@ -102,8 +104,10 @@ E:RegisterFrame("lowAmmoReminder", ammo, "CENTER", 0, 160)
 Client.Load(PATH)
 assert(Registered(), "the bridge must register when Enhance QoL is loaded on Forever")
 local addons = Client.addon.Bridges:Get(ID).addons
-assert(type(addons) == "table" and #addons == 1 and addons[1] == "EnhanceQoLClassBuffReminder",
-    "the bridge must cover the EnhanceQoLClassBuffReminder folder that makes the out-of-combat reminder")
+assert(type(addons) == "table" and #addons == 5 and addons[1] == "EnhanceQoLClassBuffReminder"
+    and addons[2] == "EnhanceQoLDungeonRaid" and addons[3] == "EnhanceQoLFlightTimer"
+    and addons[4] == "EnhanceQoLObjectiveTracker" and addons[5] == "EnhanceQoLChatSocial",
+    "the bridge must cover the feature folders its windows come from")
 Client.Tick()
 Expect(buff, "TOPRIGHT>TOPRIGHT -2820.0,-120.0", "the buff anchor must move off the far monitor")
 Expect(debuff, "TOPRIGHT>TOPRIGHT -2820.0,-220.0", "the debuff anchor must move off the far monitor")
@@ -139,6 +143,100 @@ eqol.EditModeAnchors.ui.window = window
 Client.Tick()
 Expect(window, "CENTER>CENTER -980.0,0.0", "the anchor window must move through its get spot")
 
+-- 8d. Feature folders loaded later: the loot method warning
+-- (EnhanceQoLDungeonRaid/LootMethodWarning_Camelot.lua syncEnabled), the flight timer
+-- (EnhanceQoLFlightTimer/Settings.lua RegisterEditMode), the objective tracker panel
+-- (EnhanceQoLObjectiveTracker/Tracker.lua createPanel, InitialLayout) and its unnamed task banner
+-- (Categories.lua createTaskBanner, kept as EnhanceQoL.ObjectiveTracker.taskBanner).
+local lootWarning = Make("EQOLLootMethodWarning")
+E:RegisterFrame("lootMethodWarning", lootWarning, "CENTER", 0, 160)
+local flight = Make("EQOLFlightTimerFrame")
+E:RegisterFrame("flightTimer", flight, "TOP", 0, -180)
+local panel = Make("EQOLObjectiveTrackerPanel")
+E:RegisterFrame("objectiveTrackerPanel", panel, "TOPRIGHT", -340, -240)
+local banner = Client.Frame(nil, UIParent, { shown = false })
+banner:SetSize(128, 128)
+banner:SetPoint("TOP", UIParent, "TOP", 0, -170)
+eqol.ObjectiveTracker = { taskBanner = banner }
+-- Core/AFKScreen.lua getScreen: no parent, SetAllPoints(UIParent), scale = UIParent's.
+local afk = Client.Frame("EQOLAFKScreen", nil, { shown = false })
+afk:SetAllPoints(UIParent)
+Client.Tick()
+Expect(lootWarning, "CENTER>CENTER -1280.0,160.0", "the loot method warning must move")
+Expect(flight, "TOP>TOP -1280.0,-180.0", "the flight timer must move")
+Expect(panel, "TOPRIGHT>TOPRIGHT -2900.0,-240.0", "the objective tracker panel must move off the far monitor")
+Expect(banner, "TOP>TOP -1280.0,-170.0", "the task banner must move through its get spot")
+Expect(afk, "BOTTOMLEFT>BOTTOMLEFT 0.0,0.0 | TOPRIGHT>BOTTOMLEFT 2560.0,1440.0",
+    "the AFK screen must fill the game rectangle")
+-- A panel seeded from Blizzard's tracker (Tracker.lua InitialLayout) has other offsets: left alone.
+local seeded = Make("EQOLObjectiveTrackerPanel")
+E:RegisterFrame("objectiveTrackerPanel", seeded, "TOPRIGHT", -2600, -200)
+Client.Tick()
+Expect(seeded, "TOPRIGHT>TOPRIGHT -2600.0,-200.0", "a panel seeded from Blizzard's tracker must be left alone")
+
+-- 8e. The custom chat frame (EnhanceQoLChatSocial, LoadOnDemand). ChatFrameEditors.lua:
+-- OpenChatSettings creates the window at CENTER, then SnapSettingsWindow makes it absolute from
+-- where it is; ChatFrameFeatures.lua: OpenCopyChat (CENTER, unnamed) and OpenDetachedTab
+-- (BOTTOMLEFT on UIParent CENTER 24,24 until the tab has a saved place; windows pooled).
+local chat = { linkReceiver = Client.Frame(nil, UIParent), detachedPool = {} }
+function chat:CreateChatSettings()
+    local settings = CreateFrame("Frame", "EQOLChatSettings", UIParent, "BackdropTemplate")
+    settings:SetPoint("CENTER")
+    self.settingsWindow = settings
+end
+function chat:SnapSettingsWindow()
+    self.snappedFrom = Client.Point(self.settingsWindow)
+    self.settingsWindow:ClearAllPoints()
+    self.settingsWindow:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 855, 407)
+end
+function chat:OpenChatSettings()
+    if not self.settingsWindow then self:CreateChatSettings() end
+    self:SnapSettingsWindow()
+    self.settingsWindow:Show()
+end
+function chat:OpenDetachedTab(tab)
+    self.detachedWindows = self.detachedWindows or {}
+    local view = self.detachedWindows[tab]
+    if not view then
+        view = table.remove(self.detachedPool) or CreateFrame("Frame", nil, self.linkReceiver)
+        self.detachedWindows[tab] = view
+        view:ClearAllPoints()
+        local saved = tab.detached
+        if saved.x and saved.y then
+            view:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", saved.x, saved.y)
+        else
+            view:SetPoint("BOTTOMLEFT", UIParent, "CENTER", 24, 24)
+        end
+    end
+    view:Show()
+end
+eqol.ChatFramePrototype = chat
+Client.Tick()
+chat:OpenChatSettings()
+assert(chat.snappedFrom == "CENTER>CENTER -1280.0,0.0",
+    "the settings window must be fitted before it is snapped, got " .. tostring(chat.snappedFrom))
+Expect(chat.settingsWindow, "BOTTOMLEFT>BOTTOMLEFT 855.0,407.0", "the snapped settings window is Enhance QoL's own")
+local copyWindow = Client.Frame(nil, UIParent, { shown = false })
+copyWindow:SetSize(570, 335)
+copyWindow:SetPoint("CENTER")
+chat.copyWindow = copyWindow
+Client.Tick()
+Expect(copyWindow, "CENTER>CENTER -1280.0,0.0", "the copy chat window must move through its get spot")
+local tabA, tabB, tabC = { detached = {} }, { detached = {} }, { detached = { x = 300, y = 500 } }
+chat:OpenDetachedTab(tabA)
+chat:OpenDetachedTab(tabB)
+chat:OpenDetachedTab(tabC)
+local detachedA, detachedB, detachedC = chat.detachedWindows[tabA], chat.detachedWindows[tabB], chat.detachedWindows[tabC]
+assert(detachedA ~= detachedB, "each detached tab has its own window")
+Expect(detachedA, "BOTTOMLEFT>CENTER -1256.0,24.0", "the first detached window must move as it opens")
+Expect(detachedB, "BOTTOMLEFT>CENTER -1256.0,24.0", "the second detached window must move as it opens")
+Expect(detachedC, "BOTTOMLEFT>BOTTOMLEFT 300.0,500.0", "a detached window with a saved place must be left alone")
+local spots = Client.addon.Bridges:Get(ID).defaultAnchors
+assert(spots["Detached chat 1"] and spots["Detached chat 2"] and spots["Detached chat 3"]
+    and spots["Detached chat 4"] == nil, "one spot per detached window")
+chat:OpenDetachedTab(tabA)
+Expect(detachedA, "BOTTOMLEFT>CENTER -1256.0,24.0", "re-opening a detached tab keeps its window where it is")
+
 -- 5. A frame created after the bridge loaded is picked up by the next tick
 local talents = Make("EQOLunspentTalentReminder")
 E:RegisterFrame("talentReminder", talents, "CENTER", 0, 220)
@@ -162,6 +260,8 @@ Expect(buff, "TOPRIGHT>TOPRIGHT -260.0,-120.0", "unspanned must put the buff anc
 Expect(crosshair, "CENTER>CENTER 0.0,0.0", "unspanned must put the crosshair back")
 Expect(totem, "CENTER>CENTER 0.0,-160.0", "unspanned must put the totem frame mover back")
 Expect(tracker, "CENTER>CENTER 400.0,-50.0", "unspanned must leave the dragged tracker alone")
+Expect(afk, "TOPLEFT>TOPLEFT 0.0,0.0 | BOTTOMRIGHT>BOTTOMRIGHT 0.0,0.0", "unspanned must give the AFK screen UIParent back")
+Expect(copyWindow, "CENTER>CENTER 0.0,0.0", "unspanned must put the copy chat window back")
 
 -- 7. The game on the right half: CENTER, TOP and BOTTOM delta 1280,0, TOPRIGHT delta 0
 Client.spanned = true
@@ -172,6 +272,11 @@ Expect(lootToast, "BOTTOM>BOTTOM 1280.0,240.0", "the loot toast anchor must foll
 Expect(crosshair, "CENTER>CENTER 1280.0,0.0", "the crosshair must follow the game to the right half")
 Expect(totem, "CENTER>CENTER 1280.0,-160.0", "the totem frame mover must follow the game to the right half")
 Expect(outOfCombat, "CENTER>CENTER 1280.0,140.0", "the out-of-combat reminder must follow the game to the right half")
+Expect(flight, "TOP>TOP 1280.0,-180.0", "the flight timer must follow the game to the right half")
+Expect(banner, "TOP>TOP 1280.0,-170.0", "the task banner must follow the game to the right half")
+Expect(detachedA, "BOTTOMLEFT>CENTER 1304.0,24.0", "a detached window must follow the game to the right half")
+Expect(afk, "BOTTOMLEFT>BOTTOMLEFT 2560.0,0.0 | TOPRIGHT>BOTTOMLEFT 5120.0,1440.0",
+    "the AFK screen must follow the game to the right half")
 
 -- A totem frame mover dragged in Edit Mode is left alone.
 E.stored.totemFrameMover = { point = "CENTER", x = -300, y = -100 }
@@ -194,8 +299,9 @@ assert(Client.Diagnostics():find("EnhanceQoLEditMode=hooked", 1, true), "the hoo
 
 -- 9. Diagnostics and errors
 local diag = Client.Diagnostics()
-assert(type(diag) == "string" and diag:find("EnhanceQoLAnchors=1/18", 1, true),
-    "diagnostics must show EnhanceQoLAnchors, got " .. tostring(diag))
+assert(type(diag) == "string" and diag:find("EnhanceQoLAnchors=1/24", 1, true)
+    and diag:find("EnhanceQoLAFKScreen=- EnhanceQoLFills=0", 1, true),
+    "diagnostics must show EnhanceQoLAnchors and the AFK screen, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: EnhanceQoL bridge (inert load, Edit Mode frame fit, ApplyLayout hook, get spot, dragged/attached frames, right half)")
+print("PASS: EnhanceQoL bridge (inert load, Edit Mode frame fit, ApplyLayout hook, get spots, AFK screen, chat windows, dragged/attached frames, right half)")

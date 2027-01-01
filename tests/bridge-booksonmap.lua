@@ -1,5 +1,5 @@
--- Bridges/BooksOnMap/Bridge.lua: inert loads, the toast, the route card and the three windows
--- moved from their default spots onto the game rectangle, frame.home kept with the fitter (a
+-- Bridges/BooksOnMap/Bridge.lua: inert loads, the toast, the route card, the guide card and the
+-- four windows moved from their default spots onto the game rectangle, a late first-run intro, frame.home kept with the fitter (a
 -- home taken at the fitter's spot, at the default, mid-tween, after a geometry change) and put
 -- back when unspanned, a dragged home and a saved route card left alone, homes absent or
 -- malformed, right half.
@@ -119,7 +119,7 @@ Expect(options, "CENTER>CENTER -1280.0,0.0", "the main window must move to the g
 Expect(whatsNew, "CENTER>CENTER -1280.0,40.0", "the what's new window must move to the game monitor")
 Expect(route, "TOP>TOP -1280.0,-120.0", "the route card must move to the game monitor")
 assert(options.home == nil, "the bridge must not make a home of its own")
-Diag("BooksOnMapAnchors=3/5", "diagnostics must count three moved frames")
+Diag("BooksOnMapAnchors=3/7", "diagnostics must count three moved frames")
 Diag("BooksOnMapHomes=0", "diagnostics must count no homes yet")
 
 -- 5. First open: home is taken where the fitter holds it; a tick mid-tween changes nothing
@@ -227,7 +227,7 @@ welcome.home = { "CENTER", UIParent, "CENTER", "x", 0 }
 Client.Tick()
 Expect(welcome, "CENTER>CENTER -1280.0,0.0", "a malformed home must not disturb the window")
 assert(welcome.home[4] == "x", "a malformed home must not be touched")
-Diag("BooksOnMapAnchors=1/5", "diagnostics must count one moved frame")
+Diag("BooksOnMapAnchors=1/7", "diagnostics must count one moved frame")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 -- 3.0.0 lazily creates its curtain, then writes CENTER again on every
@@ -278,5 +278,87 @@ Home(options, -1280, 0, "first slash must update the running animation before a 
 Finish(options)
 Expect(options, "CENTER>CENTER -1280.0,0.0", "animation stays on Mainhand")
 assert(next(Client.Errors()) == nil)
+
+-- modules/Exploration.lua createGuide (hidden; TOP 0,-230 unless explorePos) and startGuide:
+-- Show(), then S.AnimateOpen(guideFrame, 0, 10).
+local function Guide(pos)
+    local f = Client.Frame("BooksOnMapForeverExploreGuide", UIParent)
+    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("TOP", 0, -230) end
+    f:Hide()
+    return f
+end
+
+local function StartGuide(f)
+    f:Show()
+    AnimateOpen(f, 0, 10)
+end
+
+-- The guide card opened with /bom explore guide is built, shown and animated in the slash handler:
+-- fitted with its home before the first draw. modules/Options.lua confirm: an S.Window at CENTER 0,60.
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+local guide
+SlashCmdList.BOOKSONMAP = function()
+    guide = guide or Guide()
+    StartGuide(guide)
+end
+Client.Load(PATH)
+SlashCmdList.BOOKSONMAP("explore guide")
+Expect(guide, "TOP>TOP -1280.0,-230.0", "the guide card opened by slash must move to the game monitor")
+Home(guide, -1280, -230, "the guide card's home must follow the fitter before the first draw")
+Finish(guide)
+Expect(guide, "TOP>TOP -1280.0,-230.0", "the guide card's tween must end on the game monitor")
+local confirm = Window("BooksOnMapForeverConfirm", "CENTER", 0, 60)
+Client.Tick()
+Expect(confirm, "CENTER>CENTER -1280.0,60.0", "the confirmation window must move to the game monitor")
+confirm:Show()
+Home(confirm, -1280, 60, "the confirmation window's first open takes the fitter's spot as home")
+Finish(confirm)
+Expect(confirm, "CENTER>CENTER -1280.0,60.0", "the confirmation window must open on the game monitor")
+Diag("BooksOnMapAnchors=2/7", "diagnostics must count the guide card and the confirmation window")
+guide:Hide()
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Tick()
+Home(guide, 1280, -230, "the guide card's home must follow the game to the right half")
+Client.spanned = false
+Client.Tick()
+Expect(guide, "TOP>TOP 0.0,-230.0", "unspanned, the guide card must go back to its default")
+Home(guide, 0, -230, "unspanned, the guide card's home must go back to the default")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- A guide card restored from explorePos is left alone
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+guide = Guide({ "TOPLEFT", "TOPLEFT", 400, -300 })
+Client.Load(PATH)
+StartGuide(guide)
+Client.Tick()
+Finish(guide)
+Expect(guide, "TOPLEFT>TOPLEFT 400.0,-300.0", "a guide card restored from explorePos must be left alone")
+Home(guide, 400, -300, "a guide card's saved home must not be touched")
+
+-- A first-run intro held back past 10 seconds (combat, a new character's cinematic:
+-- modules/Intro.lua StartIntro) is still hooked in the frame it is created.
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+BooksOnMapForeverDB = { introPending = true }
+Client.Load(PATH)
+local watcher
+local f = EnumerateFrames()
+while f do
+    if f.name == nil and f:GetScript("OnUpdate") then watcher = f end
+    f = EnumerateFrames(f)
+end
+assert(watcher, "a pending first run must start the discovery watcher")
+watcher:GetScript("OnUpdate")(watcher, 30)
+assert(watcher:GetScript("OnUpdate"), "the watcher must keep running while the intro is pending")
+intro = Client.Frame("BooksOnMapForeverIntro", UIParent)
+watcher:GetScript("OnUpdate")(watcher, 0.02)
+assert(watcher:GetScript("OnUpdate") == nil, "the watcher must stop once the intro exists")
+intro:ClearAllPoints()
+intro:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+Expect(intro, "CENTER>CENTER -1280.0,0.0", "the late intro must be fitted as the addon anchors it")
+BooksOnMapForeverDB = nil
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: BooksOnMap bridge (inert loads, frames fit, homes kept and put back, mid-tween, dragged, saved route card, malformed home, unspanned, right half)")

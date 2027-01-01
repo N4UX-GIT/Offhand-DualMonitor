@@ -1,6 +1,7 @@
 -- Bridges/ShortestPathForever/Bridge.lua: inert loads, SPF's two windows moved
 -- from UIParent's centre onto the game rectangle, and the destination pin's
--- ring offsets shifted to the game rectangle's centre through its SetPoint.
+-- ring offsets shifted to the game rectangle's centre through its SetPoint, and the unnamed alert
+-- banner found from the FlashClientIcon hook and moved to the game rectangle's top.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/ShortestPathForever/Bridge.lua"
@@ -145,6 +146,47 @@ Expect(rightPin, "CENTER>CENTER 2560.0,100.0", "right half: the pin's shift must
 -- 9. Diagnostics and errors
 Diag("ShortestPathForeverAnchors=2/2", "diagnostics must count two moved windows")
 Diag("ShortestPathForeverPin=1", "diagnostics must count one shifted pin spot")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- 10. The alert banner. UI/Alert.lua ShowBanner makes an unnamed MessageFrame on the first alert
+-- (800x100, SetPoint("TOP", 0, -182)); Alert then calls the global FlashClientIcon().
+Client.Reset(Loaded())
+Client.LoadOffhand()
+Client.addon.db = { enabled = true, seamRedirect = true }
+FlashClientIcon = function() end
+local decoy = Client.Frame(nil, UIParent, { kind = "MessageFrame" })   -- same spot, another size
+decoy:SetSize(400, 60)
+decoy:SetPoint("TOP", 0, -182)
+Client.Load(PATH)
+Client.Tick()
+Diag("ShortestPathForeverBanner=0/1", "no banner before the first alert")
+local banner
+local function Alert()
+    if not banner then
+        banner = Client.Frame(nil, UIParent, { kind = "MessageFrame" })
+        banner:SetSize(800, 100)
+        banner:SetPoint("TOP", 0, -182)
+    end
+    FlashClientIcon()
+end
+Alert()
+Expect(banner, "TOP>TOP -1280.0,-182.0", "the banner must move to the game monitor in the alert that made it")
+Expect(decoy, "TOP>TOP 0.0,-182.0", "an unnamed frame of another size must be left alone")
+Diag("ShortestPathForeverBanner=1/1", "diagnostics must count the moved banner")
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Geometry()
+Expect(banner, "TOP>TOP 1280.0,-182.0", "right half: the banner must follow the game")
+Client.addon.db.seamRedirect = false
+Client.Tick()
+Expect(banner, "TOP>TOP 0.0,-182.0", "with the popup redirect off, the banner must go back to SPF's spot")
+Client.addon.db.seamRedirect = true
+Client.Tick()
+banner:ClearAllPoints()
+banner:SetPoint("TOP", UIParent, "TOP", 300, -400)
+Alert()
+Client.Tick()
+Expect(banner, "TOP>TOP 300.0,-400.0", "a banner placed elsewhere must be left alone")
+FlashClientIcon = nil
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: Shortest Path Forever bridge")

@@ -7,17 +7,22 @@
 -- - the consumables button MannersSupplies of Manners: My Buffs while it is not attached to the
 --   prompt (Modules/MyBuffs/Supplies.lua Place; Core.lua defaults BOTTOM -170,300),
 -- - the move bar MannersCombatPromptMover and its toast (Prompt/MoveBar.lua Mover.Bar: TOP 0,-14
---   and BOTTOM 0,36),
+--   and BOTTOM 0,36; Mover.PlaceBar puts the bar at TOP 0,-14 or BOTTOM 0,14 and the toast back at
+--   BOTTOM 0,36 as every move opens, or on the bar when the bar is at the foot),
 -- - the favour ledger MannersLedger (Ledger.lua Place: LEFT 40,40), the given box
---   MannersGivenBox (LedgerBox.lua Place: TOP 0,-120), the author's seal MannersAuthorSeal
+--   MannersGivenBox (LedgerBox.lua Place: TOP 0,-88), the author's seal MannersAuthorSeal
 --   (Clicks.lua ShowSeal: CENTER 0,170), the options window MannersOptions (Options/Window/
---   Window.lua Place: CENTER), the bug report MannersBugReport (Options/BugReport.lua) and the
---   links window MannersLinks (Options/Links.lua, both CENTER).
+--   Window.lua Place: CENTER), the bug report MannersBugReport (Options/BugReport.lua Build: TOP
+--   0,-40), the links window MannersLinks (Options/Links.lua: CENTER), the ledger copy window
+--   MannersLedgerCopy (LedgerCopy.lua: CENTER) and the first setup MannersFirstSetup
+--   (Options/Window/FirstSetup.lua Build: CENTER 0,20; Size puts it at TOP 0,-16 for a step that
+--   shows the screen and back).
 -- This file moves each of them to the same spot of the game rectangle while it still sits at the
--- addon's default (or where this file last put it). The prompt's three shipped places are three
--- fitters, so each keeps its own record of where it put the prompt (as Bridges/LoreForever does
--- for its move bar). The prompt and the consumables button are secure buttons: the shared fitter
--- never moves them in combat.
+-- addon's default (or where this file last put it). The move bar, its toast and the first setup
+-- are re-anchored as they open, so their SetPoint is post-hooked and they are fitted at once. The
+-- prompt's three shipped places are three fitters, so each keeps its own record of where it put
+-- the prompt (as Bridges/LoreForever does for its move bar). The prompt and the consumables button
+-- are secure buttons: the shared fitter never moves them in combat.
 -- The options window stores its current anchor when a drag or a press of its sizing grip ends
 -- (Options/Window/Window.lua UI.Dropped). For a window this file moved and that still sits there,
 -- those are its offsets, not the player's: while the stored offsets are exactly the ones it gave,
@@ -30,8 +35,10 @@
 -- ends; the "Keep the new places?" layer MannersMoveAsk (Prompt/MoveBar.lua), a full-screen dim
 -- layer that takes the mouse; the move grid MannersCardGrid and its guide lines, the middle snap,
 -- the limits and typed places (Prompt/Move.lua), all worked out from the whole spanned screen; the
--- achievement toast (Modules/Achievements/Achievements.lua), a file-local frame no table reaches;
--- the options choice list catcher (Options/Window/WidgetsChoice.lua); frames on the prompt.
+-- achievement banner and the pinned goals strip of the optional Manners: Achievements module
+-- (Modules/Achievements/Banner.lua and Strip.lua, unnamed frames placed by Place.lua); the options
+-- choice list catcher (Options/Window/WidgetsChoice.lua); frames on the prompt.
+-- Read against Manners 1.17.3.
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -83,16 +90,17 @@ end
 local prompt = secureButton("MannersPrompt")
 -- frame name -> { point, relativePoint, x, y }: the addon's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
-    MannersPrompt = { "BOTTOM", "BOTTOM", default = scaled(0, 300), get = prompt },     -- Prompt/Panel.lua ApplyStyle ("Above the action bars")
+    MannersPrompt = { "BOTTOM", "BOTTOM", default = scaled(0, 300), get = prompt },     -- Prompt/Panel.lua ApplyStyle ("Below my character")
     MannersSupplies = { "BOTTOM", "BOTTOM", -170, 300, get = secureButton("MannersSupplies") },                   -- Modules/MyBuffs/Supplies.lua Place
-    MannersCombatPromptMover = { "TOP", "TOP", 0, -14 },                   -- Prompt/MoveBar.lua Mover.Bar
-    ["Manners move toast"] = { "BOTTOM", "BOTTOM", 0, 36, get = function() -- Prompt/MoveBar.lua Mover.Bar (bar.toast)
+    MannersCombatPromptMover = { "TOP", "TOP", 0, -14, refit = true,      -- Prompt/MoveBar.lua Mover.Bar, Mover.PlaceBar
+        also = { { "BOTTOM", "BOTTOM", 0, 14 } } },                        -- Mover.PlaceBar, at the foot
+    ["Manners move toast"] = { "BOTTOM", "BOTTOM", 0, 36, refit = true, get = function() -- Prompt/MoveBar.lua Mover.Bar, Mover.PlaceBar (bar.toast)
         local bar = _G.MannersCombatPromptMover
         local toast = type(bar) == "table" and bar.toast
         return type(toast) == "table" and toast or nil
     end },
     MannersLedger = { "LEFT", "LEFT", default = ledgerOffsets },                            -- Ledger.lua Place
-    MannersGivenBox = { "TOP", "TOP", 0, -120 },                           -- LedgerBox.lua Place
+    MannersGivenBox = { "TOP", "TOP", 0, -88 },                            -- LedgerBox.lua Place
     MannersAuthorSeal = { "CENTER", "CENTER", 0, 170 },                    -- Clicks.lua ShowSeal
     MannersOptions = { "CENTER", "CENTER", 0, 0,                           -- Options/Window/Window.lua Place
         saved = {
@@ -105,8 +113,11 @@ local fitter = Shared.NewAnchorFitter({
                 if s then s.x, s.y = x, y end
             end,
         } },
-    MannersBugReport = { "CENTER", "CENTER", 0, 0 },                       -- Options/BugReport.lua Build
+    MannersBugReport = { "TOP", "TOP", 0, -40 },                           -- Options/BugReport.lua Build
     MannersLinks = { "CENTER", "CENTER", 0, 0 },                           -- Options/Links.lua Build
+    MannersLedgerCopy = { "CENTER", "CENTER", 0, 0 },                      -- LedgerCopy.lua Build
+    MannersFirstSetup = { "CENTER", "CENTER", 0, 20, refit = true,         -- Options/Window/FirstSetup.lua Build
+        also = { { "TOP", "TOP", 0, -16 } } },                             -- FirstSetup.lua Size, a small step
 })
 -- Core.lua ns.POSITION_PRESETS "Under the minimap" and "Middle of the screen": the same prompt,
 -- so a fitter each.
@@ -189,10 +200,11 @@ end
 local bridge = {}
 
 -- On the first /manners invocation the windows do not exist yet. Limit
--- discovery to this addon's own command and its two unprotected windows.
+-- discovery to this addon's own command and the unprotected windows it opens.
 local function opened()
     fitter:Watch("MannersOptions")
     fitter:Watch("MannersLedger")
+    fitter:Watch("MannersFirstSetup")
 end
 
 local function discoverCommand()

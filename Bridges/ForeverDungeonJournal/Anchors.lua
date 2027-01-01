@@ -4,10 +4,12 @@
 -- UIParent's centre, top or top right (Core/Journal.lua, Core/Bootstrap.lua and, under Systems/,
 -- CharacterExport.lua, Favourites.lua, HomeEdit.lua, LFGButton.lua, MapMarkers.lua,
 -- OnyxiaAttunement.lua, ProgressTransfer.lua, QuestText.lua, RPGMode.lua, RunLogUI.lua and
--- SettingsPanel.lua). The small map ForeverDungeonJournalSmallMap (Systems/WorldMapOverlay.lua
--- SmallPlace) sits at TOPRIGHT -24,-250 until the player moves it, the offsets divided by its own
--- scale. With Offhand, UIParent spans every monitor, so those spots land on the seam or on the far
--- monitor.
+-- SettingsPanel.lua). Systems/RouteReady.lua adds the route ready box
+-- ForeverDungeonJournalRouteReady (CENTER 0,120 when the arrow has no place, else centred on the
+-- arrow and left alone) and the route note ForeverDungeonJournalRouteNote (TOP 0,-190). The small
+-- map ForeverDungeonJournalSmallMap (Systems/WorldMapOverlay.lua SmallPlace) sits at TOPRIGHT
+-- -24,-250 until the player moves it, the offsets divided by its own scale. With Offhand, UIParent
+-- spans every monitor, so those spots land on the seam or on the far monitor.
 -- This file moves each of them to the same spot of the game rectangle while it still sits at the
 -- addon's own default (or where this file last put it). Bridge.lua, the journal's window, Escape
 -- and catalog bridge, is a separate registration and is not changed. A window Offhand's Addon
@@ -15,6 +17,8 @@
 -- is left alone, so the two never act on the same anchor.
 -- A window the player dragged or resized, the arrow and the run and quest trackers at a saved spot,
 -- and the confirm boxes and notices the addon centres on the journal or the tracker are left alone.
+-- The journal's centre the addon saves in ForeverDungeonJournalDB.journalPos on a drag, a scale
+-- change or a resize (Systems/Resize.lua) is not touched: once saved, the journal opens there.
 -- The addon's own screen-size maths (the journal's resize limits, the quest trackers' on-screen
 -- clamp, the side of the tracker hints) is not changed.
 -- Contributed by Kintrok (@DCtheGeek).
@@ -51,6 +55,8 @@ local fitter = Shared.NewAnchorFitter({
     ForeverDungeonJournalModeChooser = { "CENTER", "CENTER", 0, 60 },               -- Systems/RPGMode.lua
     ForeverDungeonJournalRPGConfirm = { "CENTER", "CENTER", 0, 0 },                 -- Systems/RPGMode.lua
     ForeverDungeonJournalRPGDone = { "CENTER", "CENTER", 0, 0 },                    -- Systems/RPGMode.lua
+    ForeverDungeonJournalRouteReady = { "CENTER", "CENTER", 0, 120 },               -- Systems/RouteReady.lua
+    ForeverDungeonJournalRouteNote = { "TOP", "TOP", 0, -190 },                     -- Systems/RouteReady.lua
     ForeverDungeonJournalRunLog = { "CENTER", "CENTER", 0, 20 },                    -- Systems/RunLogUI.lua
     ForeverDungeonJournalResetAsk = { "TOP", "TOP", 0, -135 },                      -- Systems/RunLogUI.lua
     ForeverDungeonJournalTrackerClosedNotice = { "CENTER", "CENTER", 0, 0 },        -- Systems/RunLogUI.lua

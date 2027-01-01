@@ -1,6 +1,6 @@
 -- Bridges/ForeverDungeonJournal/Anchors.lua: Dungeon Journal's windows, boxes, toasts, arrow and
--- trackers follow the game rectangle while they are at the addon's defaults; dragged, saved,
--- journal-centred and Addon windows placed frames are left alone; the file registers beside
+-- trackers and route windows follow the game rectangle while they are at the addon's defaults;
+-- dragged, saved, journal-centred, arrow-centred and Addon windows placed frames are left alone; the file registers beside
 -- Bridges/ForeverDungeonJournal/Bridge.lua in either load order; it is inert when not active.
 local Client = dofile("tests/support/bridge-client.lua")
 
@@ -77,6 +77,11 @@ local SPOTS = {
         "CENTER>CENTER -1280.0,40.0", "CENTER>CENTER 1280.0,40.0" },
     { "ForeverDungeonJournalSmallMap", function(f) f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -24, -250) end,
         "TOPRIGHT>TOPRIGHT -2584.0,-250.0", "TOPRIGHT>TOPRIGHT -24.0,-250.0" },
+    -- Systems/RouteReady.lua: the ready box without an arrow place, and the route note
+    { "ForeverDungeonJournalRouteReady", function(f) f:SetPoint("CENTER", UIParent, "CENTER", 0, 120) end,
+        "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
+    { "ForeverDungeonJournalRouteNote", function(f) f:SetPoint("TOP", UIParent, "TOP", 0, -190) end,
+        "TOP>TOP -1280.0,-190.0", "TOP>TOP 1280.0,-190.0" },
 }
 
 local function Default(spot)
@@ -112,8 +117,8 @@ Client.Tick()
 for _, spot in ipairs(SPOTS) do
     Expect(_G[spot[1]], spot[3], spot[1] .. " must move to its spot of the game rectangle")
 end
-assert(Client.Diagnostics():find("ForeverDungeonJournalAnchors=21/21", 1, true),
-    "diagnostics must count all twenty-one moved frames, got " .. tostring(Client.Diagnostics()))
+assert(Client.Diagnostics():find("ForeverDungeonJournalAnchors=23/23", 1, true),
+    "diagnostics must count all twenty-three moved frames, got " .. tostring(Client.Diagnostics()))
 assert(type(Client.addon.Bridges:Get(ID).catalog) == "nil", "the anchors file must have no catalog")
 local addons = Client.addon.Bridges:Get(ID).addons
 assert(type(addons) == "table" and #addons == 1 and addons[1] == FOLDER, "the anchors file must cover the journal's folder")
@@ -165,6 +170,22 @@ confirm:ClearAllPoints()
 confirm:SetPoint("CENTER", UIParent, "CENTER", 0, 0)       -- no parent given: UIParent
 Client.Tick()
 Expect(confirm, "CENTER>CENTER -1280.0,0.0", "a confirm box on UIParent must move")
+
+-- RouteReady.lua: the ready box is centred on the arrow once the arrow has a place (left alone),
+-- and re-anchored to its UIParent fallback before each Show (moved on Show).
+local arrowNow = Make(SPOTS[7])
+local ready = Make(SPOTS[22])
+ready:Hide()
+ready:ClearAllPoints()
+ready:SetPoint("CENTER", arrowNow, "CENTER", 0, 0)
+ready:Show()
+Client.Tick()
+Expect(ready, "CENTER>CENTER@ForeverDungeonJournalArrow 0.0,0.0", "a ready box on the arrow must be left alone")
+ready:Hide()
+ready:ClearAllPoints()
+ready:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+ready:Show()
+Expect(ready, "CENTER>CENTER -1280.0,120.0", "a ready box at its fallback must move on Show")
 
 -- 8b. Saved spots (MapMarkers.lua arrow, RunLogUI.lua tracker, QuestText.lua tracker) are left alone.
 local arrow = Make(SPOTS[7])
@@ -248,10 +269,10 @@ for _, spot in ipairs(SPOTS) do
 end
 
 -- 9. Diagnostics and errors (the two TOPRIGHT trackers and the TOPRIGHT small map need no shift on
--- the right half: 18 of 21)
+-- the right half: 20 of 23)
 local diag = Client.Diagnostics()
-assert(type(diag) == "string" and diag:find("ForeverDungeonJournalAnchors=18/21", 1, true),
+assert(type(diag) == "string" and diag:find("ForeverDungeonJournalAnchors=20/23", 1, true),
     "diagnostics must show ForeverDungeonJournalAnchors, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: ForeverDungeonJournal anchors (inert load, twenty-one spots, both load orders, shown boxes, journal-centred boxes, saved spots, scale, Addon windows placement, dragged, unspanned, right half)")
+print("PASS: ForeverDungeonJournal anchors (inert load, twenty-three spots, both load orders, shown boxes, journal-centred and arrow-centred boxes, saved spots, scale, Addon windows placement, dragged, unspanned, right half)")

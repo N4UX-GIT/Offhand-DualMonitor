@@ -15,6 +15,13 @@ timer) unless SPF is loaded on the Forever client.
   UIParent plus a ring offset whenever the heading changes. A hook on the pin's
   `SetPoint` shifts each such offset to the game rectangle's centre; a geometry change
   re-places the pin from SPF's last offsets.
+- **Alert banner:** the boat, zeppelin, tram and "discover flight master" warnings show on
+  SPF's own unnamed 800x100 MessageFrame at `TOP 0,-182` (`UI/Alert.lua` `ShowBanner`,
+  the stock raid warning's spot), made on the first alert. SPF calls `FlashClientIcon()`
+  right after it; the bridge post-hooks that function and looks for the banner among
+  UIParent's children from that hook only, never from a tick, until found. The banner then
+  moves to the top centre of the game rectangle while it is still at SPF's spot, and
+  follows Offhand's popup redirect setting like the stock raid warning.
 
 ## What it leaves alone
 
@@ -26,10 +33,12 @@ timer) unless SPF is loaded on the Forever client.
 
 ## Diagnostics
 
-`ShortestPathForeverAnchors=<moved>/<total>` and `ShortestPathForeverPin=<shifted>`.
+`ShortestPathForeverAnchors=<moved>/<total>`, `ShortestPathForeverPin=<shifted>` and
+`ShortestPathForeverBanner=<moved>/1`.
 
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek). Read against github.com/cjber/shortest-path-forever
-  commit e21632b6 (`ShortestPathForever.toc`, interface 16001).
+  commit c1638272 (`ShortestPathForever.toc`, interface 16001). The ground trail overlay
+  (fills `WorldFrame`) and the destination pin's poll frame need nothing.
 - Automated tests pass (tests/bridge-shortestpathforever.lua). Live Forever QA is pending.

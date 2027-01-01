@@ -7,7 +7,9 @@
 -- - the colour dialog UsefulPlatesAndTooltipsColorPicker (Core/Looks.lua openCustomColorDialog,
 --   CENTER 0,30; used in Gamepad Mode or when ColorPickerFrame is missing),
 -- - the learned tick viewer UsefulPlatesAndTooltipsTickViewer (Modules/DoTInfo/TickViewer.lua
---   toggleTickViewer, anchored CENTER again before every open).
+--   toggleTickViewer, anchored CENTER again before every open),
+-- - the preset picker UsefulPlatesAndTooltipsPresetPicker (Core/Presets.lua createPicker, CENTER
+--   once at creation; opens by itself once after login, and from /upt preset and the settings).
 -- The two boxes are children of a full-screen click catcher but anchored to UIParent itself.
 -- This file moves each of them to the same spot of the game rectangle while it still sits at
 -- the addon's default (or where this file last put it).
@@ -33,6 +35,7 @@ local fitter = Shared.NewAnchorFitter({
     UsefulPlatesAndTooltipsConfirm = { "CENTER", "CENTER", 0, 30 },      -- Core/UI.lua UI.Confirm
     UsefulPlatesAndTooltipsColorPicker = { "CENTER", "CENTER", 0, 30 },  -- Core/Looks.lua openCustomColorDialog
     UsefulPlatesAndTooltipsTickViewer = { "CENTER", "CENTER", 0, 0 },    -- Modules/DoTInfo/TickViewer.lua toggleTickViewer, re-anchored before every Show
+    UsefulPlatesAndTooltipsPresetPicker = { "CENTER", "CENTER", 0, 0 },  -- Core/Presets.lua createPicker; opens once by itself after login
 })
 local bridge = {}
 

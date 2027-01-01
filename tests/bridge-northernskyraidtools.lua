@@ -1,7 +1,8 @@
 -- Bridges/NorthernSkyRaidTools/Bridge.lua: inert loads, the pace comparison display and the
 -- timeline popups moved from their default spots onto the game rectangle, popups re-anchored on
 -- every open, the layout editor panel, main window and Kit text boxes and dialogs (one in pixel
--- space), dragged frames, unspanned and the right half.
+-- space), dragged frames, unspanned and the right half, the boss preview's unnamed status bar found
+-- after StartEncounterPreview, and the "options could not load" prompt.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/NorthernSkyRaidTools/Bridge.lua"
@@ -71,7 +72,7 @@ assert(type(addons) == "table" and #addons == 2 and addons[1] == "NorthernSkyRai
 Client.Tick()
 Expect(pace, "CENTER>CENTER -1680.0,400.0", "the pace comparison display must move to the game rectangle")
 Expect(reminder, "CENTER>CENTER -1280.0,0.0", "the reminder popup must move")
-Diag("NorthernSkyRaidToolsAnchors=2/21", "diagnostics must count the moved frames")
+Diag("NorthernSkyRaidToolsAnchors=2/24", "diagnostics must count the moved frames")
 
 -- The popup re-anchored at CENTER on the next open moves again as it shows.
 reminder:Hide()
@@ -147,7 +148,79 @@ Expect(dialog, "CENTER>CENTER 2560.0,0.0", "the scaled dialog must follow the ga
 Expect(import, "CENTER>CENTER 600.0,200.0", "the dragged text box must stay put")
 
 -- 9. Diagnostics and errors
-Diag("NorthernSkyRaidToolsAnchors=7/21", "diagnostics must show the anchor token")
+Diag("NorthernSkyRaidToolsAnchors=7/24", "diagnostics must show the anchor token")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- 10. The boss preview's status bar: NorthernSkyRaidTools.lua sets _G.NorthernSkyRaidTools = NSI;
+-- NorthernSkyRaidTools_UI UI/EncounterAlerts/Preview.lua defines NSI:StartEncounterPreview. The
+-- "Preview Boss" click handler (UI/EncounterAlerts.lua) calls it, then RefreshBossPreview makes the
+-- unnamed bar on the first preview (CreateBossPreviewStatus: 356x76, TOP 0,-18 on UIParent) and
+-- shows it.
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+local started = true
+NorthernSkyRaidTools = {}
+function NorthernSkyRaidTools:StartEncounterPreview(encID, difficultyID, speed, onStop)
+    return started
+end
+local decoy = Client.Frame(nil, UIParent)          -- another unnamed frame at the same spot, other size
+decoy:SetSize(200, 40)
+decoy:SetPoint("TOP", UIParent, "TOP", 0, -18)
+Client.Load(PATH)
+Client.Tick()
+Diag("NorthernSkyRaidToolsPreviewBar=-", "no preview bar before the first preview")
+local bar
+local function PreviewBoss()
+    local ok = NorthernSkyRaidTools:StartEncounterPreview(1, 1, 1, function() end)
+    if not ok then return end
+    if not bar then
+        bar = Client.Frame(nil, UIParent, { shown = false })
+        bar:SetSize(356, 76)
+        bar:SetPoint("TOP", UIParent, "TOP", 0, -18)
+        bar:SetFrameStrata("HIGH")
+    end
+    bar:Show()
+end
+started = false
+PreviewBoss()
+Client.RunTimers()
+Diag("NorthernSkyRaidToolsPreviewBar=-", "a preview that did not start makes no bar")
+started = true
+PreviewBoss()
+Expect(bar, "TOP>TOP 0.0,-18.0", "the bar is made after StartEncounterPreview returns")
+Client.RunTimers()
+Expect(bar, "TOP>TOP -1280.0,-18.0", "the boss preview bar must move to the game rectangle's top on the next frame")
+Expect(decoy, "TOP>TOP 0.0,-18.0", "an unnamed frame of another size must be left alone")
+Diag("NorthernSkyRaidToolsPreviewBar=found", "diagnostics must show the bar found")
+bar:Hide()
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Tick()
+PreviewBoss()
+Client.RunTimers()
+Expect(bar, "TOP>TOP 1280.0,-18.0", "the bar must follow the game to the right half")
+Client.spanned = false
+Client.Tick()
+Expect(bar, "TOP>TOP 0.0,-18.0", "unspanned must put the bar back")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- 11. The "options could not load" prompt (NorthernSkyRaidTools.lua NSI:ShowAddonPrompt: CENTER 0,0
+-- set again before every Show).
+Client.spanned = true
+Client.rect = { 0, 0, 2560, 1440 }
+local missing = Client.Frame("NSRTDialog_NSRT_UI_MISSING", UIParent, { shown = false })
+local function Prompt()
+    missing:ClearAllPoints()
+    missing:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    missing:Show()
+end
+Prompt()
+Client.Tick()
+Expect(missing, "CENTER>CENTER -1280.0,0.0", "the prompt must move to the game rectangle")
+missing:Hide()
+Prompt()
+Expect(missing, "CENTER>CENTER -1280.0,0.0", "the prompt re-anchored on show must move again as it shows")
+Diag("NorthernSkyRaidToolsAnchors=2/24", "diagnostics must count the bar and the prompt")
+NorthernSkyRaidTools = nil
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: NorthernSkyRaidTools bridge (inert load, pace display and timeline popups, reopen, dragged, unspanned, right half)")
