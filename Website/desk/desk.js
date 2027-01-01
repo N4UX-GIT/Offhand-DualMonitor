@@ -264,6 +264,7 @@
 
     // The fragment follows the visible chapter. Only deliberate jumps add a
     // history entry. Native scrolling, including Page Down, is never intercepted.
+    const setupPhotos = new Map(all('.photos a[id][data-credit]').map(link => [link.id, link]));
     const aliases = {
         setup: 'install-addon', 'placement-method': 'install-addon', 'manual-route': 'start-in-wow',
         'try-map': 'play', 'restore-window': 'play', features: 'play', 'background-promo-title': 'play',
@@ -271,6 +272,7 @@
         'in-game-footage': 'demo', faq: 'demo', support: 'demo', 'community-support-title': 'demo', 'player-setups': 'demo',
         'player-title': 'demo', 'photo-viewer': 'demo', 'demo-panel-title': 'demo'
     };
+    for (const id of setupPhotos.keys()) aliases[id] = 'demo';
     function destination(id) {
         const name = Object.hasOwn(aliases, id) ? aliases[id] : id;
         return chapters.findIndex(chapter => chapter.id === name);
@@ -308,6 +310,10 @@
         if (push) {
             title.focus({preventScroll:true});
             $('#announcement').textContent = links[index].textContent + ' · ' + title.textContent;
+        }
+        if (setupPhotos.has(id)) {
+            setupPhotos.get(id).click();
+            return;
         }
         if (id === 'placement-method') focusMethod();
         if (id === 'manual-route') choose('manual');
@@ -701,6 +707,8 @@
         const id = location.hash.slice(1);
         if (destination(id) === current && id !== chapters[current].id) {
             history.replaceState(null, '', '#' + chapters[current].id);
+            // A direct photo fragment also scrolls the page behind the dialog.
+            if (setupPhotos.has(id)) align(current);
         }
     });
     drawer.addEventListener('click', event => {
