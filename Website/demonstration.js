@@ -661,13 +661,16 @@
     $('layout-title').textContent = 'Explore the Mainhand and Offhand layout';
     $('layout-description').textContent = 'See the single-screen comparison, window separation, and supported monitor arrangements. Play the tour or open Explore layouts to jump to a scene.';
     const params = new URLSearchParams(location.search);
-    if (window.name === 'offhand-desk-reference' && params.get('desk-tour') === '1') {
+    const embedded = window.parent !== window && window.name === 'offhand-desk-reference';
+    if (params.get('desk-tour') === '1' && (embedded || window.parent === window)) {
         document.body.classList.add('desk-tour');
+        if (!embedded) document.body.classList.add('standalone-tour');
         // The final SVG replaces its own links as the scene animates.
         document.addEventListener('click', event => {
             if (!event.target.closest('.ending-cta, #ending-setup, #next-steps a')) return;
             event.preventDefault();
-            window.parent.postMessage('offhand:start-setup', location.protocol === 'file:' ? '*' : location.origin);
+            if (embedded) window.parent.postMessage('offhand:start-setup', location.protocol === 'file:' ? '*' : location.origin);
+            else location.assign($('ending-setup').href);
         });
         const explorer = $('layout-explorer');
         explorer.addEventListener('click', event => {
