@@ -26,6 +26,7 @@ def serve_file(route):
 def browser_page(browser, width, height=860, scripts=True, motion='reduce', touch=False):
     page = browser.new_page(viewport=dict(width=width, height=height), java_script_enabled=scripts,
                             reduced_motion=motion, has_touch=touch)
+    page.set_default_timeout(5500)
     page.route('https://**/*', lambda route: route.abort())
     page.on('pageerror', lambda exc: errors.append(exc))
     if not scripts:
@@ -37,159 +38,121 @@ def browser_page(browser, width, height=860, scripts=True, motion='reduce', touc
 
 def check_gallery(browser):
     for width in (320, 390, 768, 1024, 1440):
-        page = browser_page(browser, width, touch=width < 500)
+        page = browser_page(browser, width)
         assert page.locator('h1').text_content() == PHRASE
-        assert page.locator('.desk-frame img').bounding_box()['y'] < 685
-        assert page.locator('.player-photos').bounding_box()['y'] < page.locator('#setup').bounding_box()['y']
-        for name in ('Spada', 'Lodenk', 'Kaylani'):
-            assert page.locator('#player-setups').get_by_text(name, exact=True).is_visible()
-        photos = page.locator('[data-photo]')
-        assert photos.count() == 6
-        assert photos.evaluate_all("items=>items.every(e=>e.getAttribute('href')==='#photo-viewer')")
-        dialog = page.get_by_role('dialog')
-        if width < 500:
-            photos.nth(2).tap()
-            dialog.locator('.photo-prev').tap()
+        assert page.locator('#demo .slot-icon').is_visible()
+        assert page.locator('#demo.active #player-setups').is_visible()
+        # Pinned chapters share a viewport. In flowing layouts the photos follow the preview.
+        if page.locator('html.immersive').count():
+            assert page.locator('#player-setups').bounding_box()['y'] < page.viewport_size['height']
         else:
-            photos.first.press('Enter')
-            page.keyboard.press('ArrowRight')
-        assert not dialog.locator('a').count()
-        assert 'Black space' in dialog.locator('figcaption').inner_text()
-        for index in (2, 3, 4, 5, 0, 1):
-            dialog.locator('.photo-next').click()
-            image = dialog.locator('img')
-            image.evaluate('e => e.decode()')
-            assert image.get_attribute('src').endswith(photos.nth(index).get_attribute('data-picture'))
-            assert image.evaluate("e => getComputedStyle(e).objectFit === 'contain'")
+            assert page.locator('#player-setups').bounding_box()['y'] < page.locator('#install-addon').bounding_box()['y']
+        for name in ('Spada','Lodenk','Kaylani'):
+            assert page.locator('#player-setups').get_by_text(name, exact=True).is_visible()
+        photos = page.locator('[data-credit]')
+        assert photos.count() == 6
+        photos.first.click()
+        for index in range(6):
+            dialog = page.locator('#photo')
+            assert not dialog.locator('a').count()
+            assert dialog.locator('img').get_attribute('src') == photos.nth(index).get_attribute('data-picture')
             assert dialog.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+            if index == 4:
+                assert 'Black space' in dialog.locator('figcaption').inner_text()
+            page.keyboard.press('ArrowRight')
         page.keyboard.press('Escape')
-        assert not dialog.count()
-        if width > 500:
-            assert photos.first.evaluate('e => e === document.activeElement')
+        page.wait_for_selector('#drawer', state='hidden')
         page.close()
-    print('PASS: original identity, six full-size photos, attribution, touch, keyboard and focus return')
-
-
-SCENES = {
-    'install-addon': 'desk', 'start-in-wow': 'guide', 'span-preview': 'span',
-    'first-map': 'reload', 'try-map': 'map', 'restore-window': 'restore'
-}
-
-
-def settle(page):
-    page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))')
+    print('PASS: first-screen icon, six keyboard-accessible photos, fit and credits')
 
 
 def check_route(browser):
     for width, height in ((980, 710), (1024, 768), (1366, 768), (1440, 900)):
-        page = browser_page(browser, width, height, motion='no-preference')
-        tour = page.locator('[data-setup-tour]')
-        if browser.browser_type.name == 'webkit':
-            # WebKit's default Tab preference skips links.
-            page.locator('.skip-setup').focus()
-        else:
-            page.keyboard.press('Tab')
-        assert page.locator('.skip-setup').evaluate('e => e === document.activeElement')
-        page.keyboard.press('Enter')
-        page.wait_for_url('**/index.html#setup')
-        page.add_style_tag(content='html {scroll-behavior: auto !important}')
-        page.locator('.route-nav [href="#start-in-wow"]').press('Enter')
-        page.wait_for_url('**/index.html#start-in-wow')
-        page.go_back()
-        assert page.url.endswith('#setup')
-        page.go_forward()
-        assert page.url.endswith('#start-in-wow')
-
-        for anchor in [*SCENES, *reversed(SCENES)]:
-            page.locator('#' + anchor).evaluate("e => e.scrollIntoView({behavior:'instant'})")
-            settle(page)
-            assert tour.get_attribute('data-view') == SCENES[anchor], (width, anchor)
-            assert tour.locator('[role=status]').get_attribute('aria-live') == 'off'
-            rect = tour.bounding_box()
-            assert rect['y'] >= 85 and rect['y'] + rect['height'] <= height, (width, anchor, rect)
-            if anchor == 'try-map':
-                assert tour.locator('.st-motion').is_hidden()
-                assert tour.locator('.st-sample').evaluate(
-                    "e => getComputedStyle(e).animationName === 'st-arrive' && getComputedStyle(e).animationIterationCount === '1'")
-        for button, scene in (('next', 'span'), ('back', 'desk'), ('next', 'span'), ('next', 'reload'),
-                              ('next', 'map'), ('undo', 'restore'), ('undo', 'map'), ('next', 'desk')):
-            tour.locator('.st-' + button).press('Enter')
-            settle(page)
-            assert tour.get_attribute('data-view') == scene, (width, button, scene)
-            assert page.url.endswith('#start-in-wow')
-            assert tour.locator('[role=status]').get_attribute('aria-live') == 'polite'
-            target = page.locator('[data-scene="' + scene + '"]').bounding_box()
-            assert 65 < target['y'] < 220, (scene, target)
+        page = browser_page(browser, width, height)
+        page.locator('.skip').press('Enter')
+        for chapter in ('install-addon', 'start-in-wow', 'span-preview', 'first-map', 'play'):
+            page.wait_for_selector('#' + chapter + '.active', state='attached')
+            assert page.url.endswith('#' + chapter)
+            if chapter != 'play':
+                page.locator('#' + chapter + ' .gold').first.press('Enter')
         page.close()
-    print('PASS: six scrolling scenes in both directions, restore, keyboard, hash history and short laptops')
+    print('PASS: keyboard setup path through first map and Play')
 
 
 def check_comparison(browser):
+    page = browser_page(browser, 1440)
     for width, height in ((320, 680), (840, 630), (1440, 920)):
-        page = browser_page(browser, width, height)
-        tour = page.locator('[data-setup-tour]')
-        for layout in ['pair', 'stack', 'portrait', 'triple', 'split']:
-            tour.locator('select').select_option(layout)
+        page.set_viewport_size(dict(width=width, height=height))
+        for choice in ('portrait','stack','pair','wide','triple'):
+            page.locator('#layout').select_option(choice)
             for _ in range(2):
-                tour.locator('.st-swap').press('Enter')
-                for destination in ('game', 'work'):
-                    tour.locator('.st-compare').press('Space')
-                    settle(page)
-                    assert tour.locator('.st-sample').evaluate("""(e, name) => {
-                        const r = e.getBoundingClientRect();
-                        const d = e.parentNode.querySelector('.st-' + name + ' i').getBoundingClientRect();
-                        return Math.abs(r.x + r.width/2 - d.x - d.width/2) < 2 &&
-                            Math.abs(r.y + r.height/2 - d.y - d.height/2) < 2 &&
-                            r.width <= d.width && r.height <= d.height && !e.getAnimations().length;
-                    }""", destination), (width, layout, destination)
-        page.locator('#start-in-wow').evaluate("e => e.scrollIntoView({behavior:'instant'})")
-        settle(page)
-        assert tour.get_attribute('data-view') == ('guide' if width == 1440 else 'desk')
-        page.close()
-    print('PASS: before and after on five layouts, both sides, no motion and mobile manual controls')
+                page.locator('#compare').click()
+                assert page.locator('#compare').inner_text() == 'Show Offhand'
+                assert page.locator('.transfer').is_hidden()
+                page.locator('#compare').click()
+                page.locator('#swap').click()
+    page.close()
+    print('PASS: five arrangements in both orientations at three sizes with reduced motion')
 
 
 def check_fallback(browser):
     for width in (320, 1280):
         page = browser_page(browser, width, scripts=False)
-        assert page.locator('.desk-frame img').evaluate('e => e.naturalWidth === 0')
-        assert page.locator('.first-look h1').inner_text().replace('\n', ' ') == PHRASE
-        assert page.locator('.quick-downloads a').count() == 2
-        assert page.locator('[data-setup-tour]').is_hidden()
-        assert page.locator('[data-photo][href]').count() == 6
-        for link in page.locator('.setup-copy summary').all():
-            link.click()
-        copy = page.locator('.setup-copy').inner_text()
-        for label in ('Complete ZIP', 'Updating a manual ZIP', 'Interface/AddOns/Offhand', 'FancyZones',
-                      'Linux Companion', '/offhand guide', 'Window is positioned', 'Restore Window'):
-            assert label in copy, (width, label)
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), width
+        assert page.locator('.photos img').first.evaluate('e => e.naturalWidth === 0')
+        assert page.get_by_role('heading', level=1, name=PHRASE).is_visible()
+        assert page.locator('#demo [href="#install-addon"]').is_visible()
+        assert page.locator('#install-addon a[href="manual-spanning.html"]:visible').count()
+        assert '/offhand guide' in page.locator('body').inner_text()
+        page.locator('#demo .gold').click()
+        page.wait_for_url('**/index.html#install-addon')
+        assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
         page.close()
-    print('PASS: blocked images and scripts, new installs, manual ZIP upgrades, alternatives and recovery')
+    print('PASS: install and manual setup without scripts or artwork')
+
+
+def check_desk_bookmarks(browser):
+    page = browser_page(browser, 1280)
+    for suffix, step in [('setup', 'install-addon'), ('desk/play/linux/wide/swapped', 'play')]:
+        page.goto((SITE / 'desk/index.html').as_uri() + '?ref=bookmark#' + suffix)
+        page.wait_for_selector('#' + step + '.active', state='attached')
+        assert page.url.startswith(HOME + '?ref=bookmark#')
+        if step == 'play':
+            assert page.locator('#method').input_value() == 'linux'
+            assert page.locator('#layout').input_value() == 'wide'
+            assert page.locator('#swap').get_attribute('aria-pressed') == 'true'
+    for section in ('faq','client-versions'):
+        page.goto(HOME + '#' + section)
+        nested = page.frame_locator('#reference iframe')
+        nested.locator('#' + section).wait_for(state='visible')
+        assert page.locator('#reference iframe').get_attribute('src').endswith('support.html#' + section)
+        page.keyboard.press('Escape')
+    page.close()
+    print('PASS: old desk bookmarks, query parameters, saved setup codes and help links')
 
 
 def check_delayed_scripts(browser):
     page = browser.new_page(viewport=dict(width=390, height=844), reduced_motion='reduce')
     pending = []
     page.on('pageerror', lambda exc: errors.append(exc))
+    page.set_default_timeout(5500)
     page.route('https://**/*', lambda route: route.abort())
     page.route('http://offhand.test/**', serve_file)
     page.route(re.compile(r'\.js(?:\?|$)'), lambda route: pending.append(route))
     page.goto(MOCK, wait_until='commit')
-    page.wait_for_selector('.version-line')
-    assert pending and page.locator('[data-setup-tour]').is_hidden()
+    page.wait_for_selector('.build-notice')
+    assert pending and page.locator('#layout').is_hidden()
     assert page.get_by_role('heading', level=1, name=PHRASE).is_visible()
-    assert page.get_by_role('link', name='Get the addon', exact=True).is_visible()
-    page.locator('.first-look [href="#start-in-wow"]').click()
+    assert page.locator('#install-addon a[href*="curseforge.com"]').is_visible()
+    page.locator('#demo [href="#start-in-wow"]').click()
     visible = """() => {
         const y = document.getElementById('start-in-wow').getBoundingClientRect().y;
-        return y > 55 && y < 165;
+        return y >= -1 && y < 165;
     }"""
     page.wait_for_function(visible)
     for route in pending:
         serve_file(route)
     page.wait_for_load_state()
-    page.wait_for_selector('[data-setup-tour] select')
+    page.wait_for_selector('#start-in-wow.active', state='attached')
     page.wait_for_function(visible)
     assert page.url.endswith('#start-in-wow')
     page.close()
@@ -198,9 +161,8 @@ def check_delayed_scripts(browser):
 
 def check_demo(browser):
     page = browser_page(browser, 1280)
-    assert not page.locator('video').count()
-    page.locator('.film-link').click()
-    page.wait_for_url('**/demonstration.html#in-game-footage')
+    assert not page.locator('video').get_attribute('src')
+    page.goto((SITE / 'demonstration.html').as_uri() + '#in-game-footage')
     video = page.locator('#gameplay-recording')
     assert video.evaluate("e => e.paused && e.preload === 'none' && !e.autoplay")
     page.locator('#gameplay-watch').click()
@@ -212,10 +174,16 @@ def check_demo(browser):
     for button in buttons.all():
         button.press('Enter')
         assert button.get_attribute('aria-pressed') == 'true'
+        if button.inner_text() in ('Three monitors', 'Four monitors'):
+            for label in ['OFFHAND 1','OFFHAND 2','MAINHAND','MAP','BAGS']:
+                page.locator('#scene').get_by_text(label, exact=True).first.wait_for()
+            if button.inner_text() == 'Four monitors':
+                page.locator('#scene').get_by_text('OFFHAND 3', exact=True).first.wait_for()
+                page.locator('#scene').get_by_text('CHAT', exact=True).first.wait_for()
     page.locator('#next-steps a').click()
-    page.wait_for_url('**/index.html#setup')
-    page.locator('#install-addon [href="#placement-method"]').click()
-    page.wait_for_selector('#placement-method[open]')
+    page.wait_for_url('**/index.html#install-addon')
+    page.locator('#install-addon [data-open="options"]').click()
+    page.wait_for_selector('#options')
     page.close()
     print('PASS: on-demand 30-second recording, eleven demo selections and return to setup')
 
@@ -227,6 +195,7 @@ if __name__ == '__main__':
     errors = []
     with sync_playwright() as engine:
         browser = getattr(engine, args.browser).launch()
+        check_desk_bookmarks(browser)
         check_delayed_scripts(browser)
         check_gallery(browser)
         check_route(browser)

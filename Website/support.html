@@ -16,14 +16,14 @@
     <header class="navbar">
         <div class="nav-container">
             <a class="brand" href="index.html" aria-label="Offhand home"><img src="assets/offhand-icon.png" alt="Offhand Addon Icon" class="brand-medallion"><div class="brand-text"><span class="brand-title">OFFHAND <span class="brand-beta">Beta</span></span><span class="brand-subtitle">Dual-Wield Your Monitors</span></div></a>
-            <nav class="nav-primary" aria-label="Primary navigation"><a href="index.html#setup">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="support.html" aria-current="page">Help center</a></nav>
+            <nav class="nav-primary" aria-label="Primary navigation"><a href="index.html#install-addon">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="support.html" aria-current="page">Help center</a></nav>
             <div class="nav-controls">
                 <details class="site-menu">
                     <summary>Menu <span aria-hidden="true">▾</span></summary>
                     <nav class="site-menu-panel" aria-label="Complete site navigation">
                         <div class="site-menu-group"><span class="site-menu-label">Pages</span>
                             <a href="index.html">Home</a>
-                            <a href="index.html#setup">Start setup</a>
+                            <a href="index.html#install-addon">Start setup</a>
                             <a href="companion.html">Companion for Windows</a>
                             <a href="manual-spanning.html">Manual and FancyZones</a>
                             <a href="in-game-setup.html">Finish in WoW</a>
@@ -52,7 +52,7 @@
             </div>
         </header>
         <nav class="help-start" aria-label="Common starting points">
-            <a href="index.html#setup"><strong>Set up two monitors</strong><span>Install the addon, place the game window, then calibrate.</span></a>
+            <a href="index.html#install-addon"><strong>Set up two monitors</strong><span>Install the addon, place the game window, then calibrate.</span></a>
             <a href="#troubleshooting"><strong>Fix spanning or missing UI</strong><span>Solve blurry spans, split mismatches, and off-screen bags or bars.</span></a>
         </nav>
         <section id="categories" aria-labelledby="category-title">
@@ -62,7 +62,7 @@
                     <h3>Dual-monitor setup</h3>
                     <ul>
                         <li data-keywords="addon missing folder zip toc curseforge installation prerequisites backup"><a href="index.html#install-addon">Install and enable Offhand</a></li>
-                        <li data-keywords="windows mac linux companion fancyzones manual"><a href="index.html#placement-method">Choose your placement method</a></li>
+                        <li data-keywords="windows mac linux companion fancyzones manual"><a href="index.html#install-addon">Choose your placement method</a></li>
                         <li data-keywords="mac os apple multiple displays spaces"><a href="manual-spanning.html#macos">Set up on a Mac</a></li>
                         <li data-keywords="linux wine proton lutris debian fedora arch bazzite"><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install">Download and set up Linux Companion</a></li>
                         <li data-keywords="standard fullscreen full screen display mode settings"><a href="support-windowed.html">Configure WoW Windowed mode</a></li>
@@ -79,10 +79,10 @@
                     <ul>
                         <li data-keywords="ban banned safe safety allowed policy blizzard rules"><a href="companion.html#account-policy">Read the project’s account risk assessment</a></li>
                         <li data-keywords="difference addon application executable source security"><a href="companion.html#security">What does Companion do?</a></li>
-                        <li data-keywords="optional addon alone alternatives"><a href="index.html#placement-method">Do I need Companion?</a></li>
+                        <li data-keywords="optional addon alone alternatives"><a href="index.html#install-addon">Do I need Companion?</a></li>
                         <li data-keywords="eula terms third party software"><a href="companion.html#account-policy">Find Blizzard’s published policies</a></li>
                         <li data-keywords="manual no exe macOS"><a href="manual-spanning.html#manual">Set up without Companion</a></li>
-                        <li data-keywords="common questions faq"><a href="index.html#faq">Frequently asked questions</a></li>
+                        <li data-keywords="common questions faq"><a href="support.html#faq">Frequently asked questions</a></li>
                     </ul>
                 </section>
                 <section class="topic-card" id="troubleshooting">
@@ -117,12 +117,153 @@
                     <ul>
                         <li data-keywords="offhand diag full logs display report"><a href="in-game-setup.html#diagnostics">Collect support diagnostics</a></li>
                         <li data-keywords="issue version screenshot error github"><a href="#community">Prepare a bug report</a></li>
-                        <li data-keywords="faq help answers"><a href="index.html#faq">Common support questions</a></li>
+                        <li data-keywords="faq help answers"><a href="support.html#faq">Common support questions</a></li>
                         <li data-keywords="community invite channel start here testing"><a href="https://discord.gg/J2P3SM6pAY">Join the Offhand Discord</a></li>
                     </ul>
                 </section>
             </div>
         </section>
+        <section class="section" id="faq">
+            <div class="section-container">
+                <div class="section-header">
+                    <h2 class="section-title">Frequently Asked Questions</h2>
+                    <p class="section-subtitle">
+                        Direct answers to common questions about safety, compatibility, and setup.
+                    </p>
+                </div>
+
+                <div class="faq-grid">
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>How many monitors can I use?</h4>
+                            <span class="faq-toggle-icon" aria-hidden="true">+</span>
+                        </summary>
+                        <div class="faq-body">
+                            <p>Use one split 32:9 display or a pair of monitors. With the current Windows Companion and addon, you can use up to four monitors in one WoW window. Choose one Mainhand for the game and up to three separate Offhand workspaces. The combined window must fit the size limits shown in Companion. <a href="custom-workspaces.html#choose">Choose your workspace layout</a>.</p>
+                        </div>
+                    </details>
+                    <details class="faq-card" open>
+                        <summary class="faq-summary">
+                            <h4>How do I set World of Warcraft into Windowed mode?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body"><p>In WoW's Graphics options, select <strong>Windowed</strong> and apply. <strong>Windowed (Fullscreen)</strong> is different. <a href="support-windowed.html">See the Windowed mode screen and continue to placement</a>.</p></div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>How should I place action bars, XP, stance, party, and raid frames?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body"><p>Where supported, the calibration wizard finishes with <strong>Create Mainhand HUD Layout</strong>. Reload when prompted, then use Blizzard Edit Mode for personal adjustments. Follow the <a href="in-game-setup.html#finish-calibration">calibration instructions</a>; the <a href="in-game-setup.html#edit-mode">HUD reference</a> covers later changes. Custom action-bar addons retain ownership of their frames.</p></div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>Does spanning World of Warcraft stretch or distort the 3D camera?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                No. Offhand uses native Blizzard viewport coordinate APIs to constrain 3D camera rendering strictly to your primary monitor's pixel bounds. Your camera aspect ratio and field of view remain native 1:1, completely eliminating horizontal fisheye distortion.
+                            </p>
+                        </div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>Is the desktop companion app required?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                No. Microsoft PowerToys FancyZones and ordinary manual resizing are complete standalone setup paths. Offhand saves and validates the resulting canvas without communicating with another application. The optional Companion provides exact topology, borderless geometry, automatic spanning, and active recovery, but it may be exited after applying the span. Its Forever recovery bridge is only a compatibility fallback when <code>/offhand diag</code> reports that normal persistence is stale.
+                            </p>
+                            <p><a href="manual-spanning.html">Read the FancyZones and manual setup guide</a>.</p>
+                        </div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>Can I use my own image on the Offhand canvas?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>Yes. Offhand includes built-in support for packages created by the <a href="background-studio.html">Background Studio</a>. The studio converts PNG, JPEG, or WebP images locally in your browser and creates a separate, code-free <code>Offhand_UserMedia</code> addon folder. Your image is not uploaded. Install both folders side by side, then enable <strong>Use installed custom background</strong> from the in-game Appearance tab. Keeping the media folder separate also prevents CurseForge updates from replacing your personal background.</p>
+                        </div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>Does it work with different monitor sizes and vertical screens?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                Yes. FancyZones and manual placement use the canvas you confirm during setup, including portrait, landscape, mixed-resolution, stacked, and ultrawide arrangements. The optional Companion additionally passes the exact Windows rectangles for the selected Mainhand and workspace displays, including negative coordinates and unequal alignment.
+                            </p>
+                        </div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>Can I use one 49-inch 32:9 screen, or a 32:9 Mainhand plus another monitor?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                For one super-ultrawide, select only it in the Companion, enable <strong>Single-display 32:9 split</strong>, and choose which half contains the game. For a 32:9 game screen plus a separate workspace screen, leave split mode disabled, select both displays, and choose the 32:9 display as <strong>Mainhand (game)</strong>.
+                            </p>
+                        </div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>What happens if my second monitor is disconnected?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                Offhand rejects mismatched saved geometry and restores a safe full-window viewport. With FancyZones or manual placement, restore the intended window before reapplying the saved canvas. The Companion also remembers displays by Windows identity, refuses to collapse a two-display profile onto the remaining screen, and can restore a bordered Mainhand window while active.
+                            </p>
+                        </div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>How do Offhand, Companion, and FancyZones relate to Blizzard's rules?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body"><p>Blizzard makes account enforcement decisions. Read <a href="companion.html#account-policy">Blizzard rules, bans and account risk</a> for the project’s current guidance and official sources. You can use <a href="manual-spanning.html#manual">manual placement</a> with the addon alone.</p></div>
+                    </details>
+
+                    <details class="faq-card" id="client-versions" open>
+                        <summary class="faq-summary">
+                            <h4>Which versions of World of Warcraft are supported?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                Offhand supports WoW Forever (1.60.x private realm), Conquest of Azeroth (3.3.5a), Retail, Classic Era and Hardcore, and progression/Anniversary Classic clients. Forever has a distinct Mainline-style UI and therefore uses Blizzard Edit Mode for protected action bars and combat frames.
+                            </p>
+                        </div>
+                    </details>
+
+                    <details class="faq-card">
+                        <summary class="faq-summary">
+                            <h4>Why must Forever use Blizzard Edit Mode?</h4>
+                            <svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                Forever protects action bars, unit frames, and other combat UI. Offhand can safely restore ordinary workspace panels such as the map, character frame, backpack, and chat, but protected frames must remain owned by Blizzard Edit Mode. The setup wizard therefore creates and selects a Mainhand-safe Blizzard layout through its final player-click action. Use Blizzard Edit Mode for personal fine-tuning, and use <strong>Help &amp; recovery → Recovery &amp; Preview</strong> to rebuild or designate the layout later.
+                            </p>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </section>
+
         <section class="help-community" id="community">
             <h2>Still need help?</h2>
             <p>Include your WoW client and build, Offhand version, placement method, monitor layout, and the exact symptom. <a href="in-game-setup.html#diagnostics">Collect the matching diagnostic output</a> and check it for private details before sharing.</p>
@@ -132,7 +273,7 @@
     </main>
 
     <footer class="footer">
-        <div class="footer-container"><div class="footer-brand"><img src="assets/offhand-icon.png" alt="Offhand Addon Icon" class="footer-logo"><div class="footer-info"><span class="footer-title">OFFHAND</span><span class="footer-subtitle">Dual-Wield Your Monitors</span></div></div><nav class="footer-nav" aria-label="Footer navigation"><div class="footer-nav-row"><a href="index.html">Home</a><a href="index.html#setup">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="background-studio.html">Background Studio</a><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub</a></div><div class="footer-nav-row"><a href="index.html#faq">FAQ</a><a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge</a><a href="manual-spanning.html">Other methods</a><a href="support.html" aria-current="page">Help center</a><span class="footer-community-actions"><a class="footer-discord" href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer" aria-label="Join the Offhand Discord" title="Join the Offhand Discord"><img src="assets/discord-symbol.svg" alt="" aria-hidden="true">Join Discord</a><a class="footer-support" href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" aria-label="Support N4UX on Ko-fi"><img src="assets/ko-fi-symbol.png" alt="" aria-hidden="true">Support N4UX</a></span></div></nav></div>
+        <div class="footer-container"><div class="footer-brand"><img src="assets/offhand-icon.png" alt="Offhand Addon Icon" class="footer-logo"><div class="footer-info"><span class="footer-title">OFFHAND</span><span class="footer-subtitle">Dual-Wield Your Monitors</span></div></div><nav class="footer-nav" aria-label="Footer navigation"><div class="footer-nav-row"><a href="index.html">Home</a><a href="index.html#install-addon">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="background-studio.html">Background Studio</a><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub</a></div><div class="footer-nav-row"><a href="support.html#faq">FAQ</a><a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge</a><a href="manual-spanning.html">Other methods</a><a href="support.html" aria-current="page">Help center</a><span class="footer-community-actions"><a class="footer-discord" href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer" aria-label="Join the Offhand Discord" title="Join the Offhand Discord"><img src="assets/discord-symbol.svg" alt="" aria-hidden="true">Join Discord</a><a class="footer-support" href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" aria-label="Support N4UX on Ko-fi"><img src="assets/ko-fi-symbol.png" alt="" aria-hidden="true">Support N4UX</a></span></div></nav></div>
         <div class="footer-legal"><p>Help center design contributed by Browsebird.</p></div>
     </footer>
 </body>

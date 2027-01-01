@@ -56,10 +56,8 @@ illustrated representation rather than a photorealistic 3D scene.
 6. Mainhand above the workspace.
 7. Mainhand below the workspace.
 8. A 32:9 ultrawide with a logical workspace/game split.
-9. Three monitors: a portrait workspace and landscape Mainhand, with the third
-   screen outside the WoW span for desktop apps.
-10. Four monitors: a landscape workspace and Mainhand, with two additional screens
-   outside the WoW span.
+9. Three monitors with Mainhand between the map and equipment workspaces.
+10. Four monitors with a third workspace for chat above the game.
 11. Earlier arrangements use a simple Character silhouette with blank equipment
    blocks and a basic Bags grid. On entering the ending, reveal the detailed
    artwork in those same panel bounds. Return to the finished portrait-left setup.
@@ -96,10 +94,9 @@ claiming that every single-screen layout is crowded or every spanning method
 fails. The busy layout is a schematic example, not a claim about which native
 panels can be opened simultaneously in every client.
 
-The extra screens use blue-grey desktop diagrams rather than gold workspace
-panels. Companion's topology planner in `Companion/Source/Program.cs` explicitly
-rejects more than two selected displays. These examples demonstrate a supported
-pair within a larger desktop, not a span across three or more displays.
+The extra screens show custom areas on separate monitors. Compatible versions
+of Windows Companion and Offhand support one Mainhand and up to three workspaces,
+subject to the combined window size. The drawings illustrate panel placement.
 
 Display transitions illustrate the arrangements; they do not imply that Offhand
 can rotate physical hardware or configure the desktop automatically. Scene

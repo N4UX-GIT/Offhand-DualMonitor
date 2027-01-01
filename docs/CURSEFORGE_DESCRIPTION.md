@@ -1,6 +1,6 @@
 ## Equip your Offhand. Dual wield your monitors.
 
-**Keep the map open. Keep playing.** Offhand keeps your world and HUD centered on the screen you play on. Move your map, bags, character sheet, chat and meters to the other screen. It all runs inside one WoW window.
+**One game. Up to four monitors.** Offhand keeps your world and HUD centered on the screen you play on. Move your map, bags, character sheet, chat and meters to the other screen. It all runs inside one WoW window.
 
 ![A real Offhand desk with a portrait workspace on the left and the game centered on the right](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-irl.jpg)
 
@@ -8,11 +8,15 @@
 
 **[Player setups](https://www.offhandwow.com/#player-setups)** · [Spada’s stacked desk](https://www.offhandwow.com/assets/offhand-setup-spada.webp) · [Lodenk’s ultrawide](https://www.offhandwow.com/assets/offhand-mixed-monitors-stacked.webp) · [Kaylani’s three screens](https://www.offhandwow.com/assets/offhand-setup-kaylani.webp)
 
+## How many screens can I use?
+
+Split a single 32:9 display, pair two monitors or use one Mainhand and up to three workspaces on separate displays. For three or four monitors, use the current Windows Companion and addon together. Choose **Advanced → Workspace layout → Custom areas on separate monitors** and check the combined window size. [Compare layouts on the desk](https://www.offhandwow.com/) · [Set up multiple workspaces](https://www.offhandwow.com/custom-workspaces.html#choose)
+
 ## Your first map on Offhand
 
-[![Before, the open map covers the game. With Offhand, the same map fits on a second display while gameplay stays centered on the first.](https://www.offhandwow.com/assets/offhand-map-comparison.png)](https://www.offhandwow.com/#setup)
+[![Before, the open map covers the game. With Offhand, the same map fits on a second display while gameplay stays centered on the first.](https://www.offhandwow.com/assets/offhand-map-comparison.png)](https://www.offhandwow.com/#install-addon)
 
-**[Try the illustrated walkthrough](https://www.offhandwow.com/#setup)** · [Already installed? Start in WoW](https://www.offhandwow.com/#start-in-wow)
+**[Try the illustrated walkthrough](https://www.offhandwow.com/#install-addon)** · [Already installed? Start in WoW](https://www.offhandwow.com/#start-in-wow)
 
 1. **Get the addon.** Install [Offhand](https://www.curseforge.com/wow/addons/offhand) for the client you play. This is the one required download. Enable it, enter the world and type `/offhand guide` if needed.
 2. **Choose where you play.** Check your backup and save other UI profiles separately. On Windows, choose **Use Companion** for the [optional Windows app](https://offhandwow.com/companion.html#install). Choose **Set to Windowed** when prompted. In Companion, check Mainhand and click **Span WoW Now**. Prefer to position WoW yourself? Follow [manual placement or FancyZones](https://offhandwow.com/manual-spanning.html).
@@ -26,9 +30,7 @@ Supported panels and HUD choices vary by WoW client. You can use the addon's man
 
 [![Spada plays above a second screen, Lodenk uses an ultrawide below a workspace, and Kaylani keeps a third screen for video and Discord. Open the full-size player gallery.](https://www.offhandwow.com/assets/offhand-player-setups.jpg)](https://www.offhandwow.com/#player-setups)
 
-**Next release · Pending.** Offhand 2.1.5 Beta 56 and Windows Companion 2.1.9 Beta 11 are in testing. On eligible Forever setups, choose **Confirm & open map** to try your map first or **Confirm & set up HUD** to finish your HUD first. If you see **Confirm and use this layout**, choose it and follow the guide.
-
-**Public beta.** Use [**Offhand 2.1.5 Beta 55**](https://www.curseforge.com/wow/addons/offhand/files/10521982), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
+**Public beta.** Use [**Offhand 2.1.5 Beta 56**](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.56), **Windows Companion 2.1.9 Beta 11** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
 
 ---
 
@@ -122,7 +124,7 @@ Compare one screen, a conventional span, a portrait workspace, side-by-side moni
 
 [![Visit the official Offhand website for window placement, in-game setup, Background Studio and Companion guides](https://i.imgur.com/jNES0Kq.png)](https://www.offhandwow.com/)
 
-[Visit website](https://www.offhandwow.com/) · [Follow the setup guides](https://www.offhandwow.com/index.html#setup) · [Open Background Studio](https://www.offhandwow.com/background-studio.html) · [Offhand logo](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-logo.png)
+[Visit website](https://www.offhandwow.com/) · [Follow the setup guides](https://www.offhandwow.com/#install-addon) · [Open Background Studio](https://www.offhandwow.com/background-studio.html) · [Offhand logo](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-logo.png)
 
 ---
 
@@ -130,7 +132,7 @@ Compare one screen, a conventional span, a portrait workspace, side-by-side moni
 
 [![Get Offhand Companion from Microsoft Store](https://img.shields.io/badge/Get_it_from-Microsoft_Store-0078D4?style=for-the-badge&logo=microsoft)](https://apps.microsoft.com/detail/9PL4PW84Q90W)
 
-Microsoft Store provides a signed installation and managed updates on its own schedule. For the unsigned portable Beta 9 ZIP, use the [official Companion 2.1.9 Beta 9 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.9). The addon and Companion have independent version numbers.
+Microsoft Store provides a signed installation and managed updates on its own schedule. For the unsigned portable Beta 11 ZIP, use the [official Companion 2.1.9 Beta 11 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.11). The addon and Companion have independent version numbers.
 
 ![Offhand Companion application](https://i.imgur.com/i2CdATA.png)
 
@@ -138,7 +140,7 @@ Companion removes the title bar when it applies a borderless span. Once **Span W
 
 The addon controls the in-game viewport and supported panels. Companion handles the desktop window, including exact monitor geometry, **Restore Window**, and recovery when a display disconnects.
 
-In the public Beta 9 build, confirm when you are in game and ready. Auto-span waits until you select **Don’t ask again** and complete a span. Use the globe to select a language or open Help to replay the tour. In Beta 11, Companion opens Setup directly. You can still start the tutorial from Help.
+In Beta 11, Companion opens Setup directly. You can still start the tutorial from Help.
 
 Choose **Configuration → Test WoW Span**, then **Start test** to try a layout for 20 seconds. **Keep span** saves it. **Undo**, Escape in the trial dialog, or letting the timer expire restores the previous window. [Companion trial guide](https://www.offhandwow.com/companion.html#test-span)
 
@@ -286,6 +288,10 @@ Special thanks also to **@lodenk**, **@kaylipso**, **@\_valand**, **@tpkruse**, 
 ### Additional Credits
 
 *   **@abysmalkabal\_84492** - For his work on per-panel pixel scaling. A great addition to Offhand customization! Thank you!
+
+*   **Kintrok** - For his work on the add-on bridge.
+*   **Abezir** - For testing Offhand on macOS.
+*   **Buttchopper** - For testing Offhand on 3.3.5 clients.
 
 ***
 

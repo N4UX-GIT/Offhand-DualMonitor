@@ -45,8 +45,8 @@
         { name: 'Game above', kicker: 'STACKED DISPLAYS', title: 'Keep the game above your workspace', description: 'A workspace below Mainhand keeps maps and ordinary panels accessible in a vertical monitor arrangement.', caption: 'Mainhand above · Workspace below', workspace: [560, 382, 480, 270], game: [560, 94, 480, 270] },
         { name: 'Game below', kicker: 'STACKED DISPLAYS', title: 'Or keep your workspace above the game', description: 'Reverse the roles to suit your desk. Calibrate the seam and Mainhand region for the arrangement you actually use.', caption: 'Workspace above · Mainhand below', workspace: [560, 94, 480, 270], game: [560, 382, 480, 270] },
         { name: 'Ultrawide', kicker: 'ONE ULTRAWIDE DISPLAY', title: 'Make room within a single wide display', description: 'Divide one ultrawide into a workspace and a Mainhand game region. The illustrated divider represents the logical split, rather than a physical bezel.', caption: 'One display · Two regions', workspace: [250, 320, 1100 * .32, 1100 * 9 / 32], game: [250 + 1100 * .32, 320, 1100 * .68, 1100 * 9 / 32], single: true },
-        { name: 'Three monitors', kicker: 'THREE-MONITOR DESK', title: 'Choose your pair. Keep another screen free.', description: 'Use one display for Mainhand and one for the Offhand workspace. The third stays outside the WoW span for your browser, voice chat, or other desktop apps. In Companion, select only the two displays you want WoW to use.', caption: 'Offhand + Mainhand selected · Third display outside WoW', workspace: [260, 240, 225, 400], game: [503, 415, 400, 225], desktop1: [921, 415, 400, 225] },
-        { name: 'Four monitors', kicker: 'FOUR OR MORE CONNECTED DISPLAYS', title: 'More screens around the same two-display span', description: 'Offhand still uses a Mainhand and workspace pair. Leave additional displays outside the WoW span for other desktop apps. Companion supports two selected displays, not a WoW workspace spread across three or more.', caption: 'Two selected displays · Additional screens outside WoW', workspace: [200, 385, 380, 213.75], game: [610, 385, 380, 213.75], desktop1: [1020, 385, 380, 213.75], desktop2: [610, 150, 380, 213.75] },
+        { name: 'Three monitors', kicker: 'THREE-MONITOR DESK', title: 'Keep the game between two workspaces.', description: 'In Windows Companion, choose Custom areas on separate monitors. Put the map on the left and keep bags and equipment on the right.', caption: 'One Mainhand · Two Offhand workspaces', workspace: [260, 240, 225, 400], game: [503, 415, 400, 225], desktop1: [921, 415, 400, 225] },
+        { name: 'Four monitors', kicker: 'FOUR-MONITOR DESK', title: 'One game. Up to four monitors.', description: 'Give chat its own display above the game. Use the latest Windows Companion and addon together, and check that the combined window fits in Companion’s preview.', caption: 'One Mainhand · Three Offhand workspaces', workspace: [200, 385, 380, 213.75], game: [610, 385, 380, 213.75], desktop1: [1020, 385, 380, 213.75], desktop2: [610, 150, 380, 213.75] },
         { name: 'Equip your Offhand.', mode: 'ending', duration: 10200, kicker: 'EQUIP YOUR OFFHAND', title: 'Dual-wield your monitors.', description: 'Your game on Mainhand. Your workspace on Offhand. Follow the setup guide to create your own arrangement.', caption: 'Offhand · Dual-wield your monitors', workspace: [340, 165, 270, 480], game: [628, 375, 480, 270] }
     ];
     const NS = 'http://www.w3.org/2000/svg';
@@ -340,15 +340,19 @@
         return content;
     }
 
-    function desktopContent(w, h) {
-        let content = rect(0, 0, w, h, 'fill="#1b2631"');
-        content += text(14, 22, 'DESKTOP', 11, 'style="fill:#a3bbce"');
-        content += rect(15, 40, w-30, h-83, 'fill="#243443" stroke="#61798d"');
-        content += rect(15, 40, w-30, 18, 'fill="#34495a"');
-        for (let i = 0; i < 3; i++) content += `<circle cx="${26+i*9}" cy="49" r="2" fill="#a0b2be"/>`;
-        content += rect(27, 71, w*.23, Math.max(12,h-130), 'fill="#3c5364"');
-        for (let i = 0; i < 4; i++) content += rect(w*.35, 72+i*14, w*(i%2 ? .38 : .47), 5, 'fill="#617b8e"');
-        content += text(w/2, h-20, 'OUTSIDE WOW', 10, 'text-anchor="middle" style="fill:#a3bbce"');
+    function separateWorkspace(role, w, h) {
+        const number = {workspace: 1, desktop1: 2, desktop2: 3}[role];
+        let content = rect(0, 0, w, h, 'fill="#141b1e"') + text(14, 22, 'OFFHAND ' + number, 11);
+        if (number === 1) return content + workspaceMap([12, 34, w-24, h-46]);
+        if (number === 2) {
+            return content + schematicCharacter([12, 34, w*.43, h-46])
+                + inventoryPanel([w*.43+22, 34, w*.57-34, h-46], false, 0, false);
+        }
+        content += rect(12, 34, w-24, h-46, outline) + text(24, 54, 'CHAT', 10);
+        const colors = ['#4d6c76', '#6e794d', '#8b7149'];
+        for (let i = 0; i < 7; i++) {
+            content += rect(24, 66+i*15, (w-48)*[.82, .48, .73, .55][i%4], 7, 'fill="' + colors[i%3] + '"');
+        }
         return content;
     }
 
@@ -507,7 +511,13 @@
                 const content = separating ? separatingContent(leftW,rightW,spanH,current.separation) : spanContent(leftW+rightW,spanH);
                 g.screen.innerHTML = `<svg width="${innerW}" height="${innerH}" viewBox="${offset} 0 ${innerW} ${spanH}" preserveAspectRatio="none">${content}</svg>`;
             } else {
-                g.screen.innerHTML = role === 'workspace' ? workspaceContent(innerW,innerH) : desktop ? desktopContent(innerW,innerH) : mode === 'crowded' ? crowdedContent(innerW,innerH) : gameContent(innerW,innerH);
+                if (role === 'game') {
+                    g.screen.innerHTML = mode === 'crowded' ? crowdedContent(innerW,innerH) : gameContent(innerW,innerH);
+                } else if (desktop || layouts[active].desktop1) {
+                    g.screen.innerHTML = visibility ? separateWorkspace(role,innerW,innerH) : '';
+                } else {
+                    g.screen.innerHTML = workspaceContent(innerW,innerH);
+                }
             }
         }
         drawEnding();

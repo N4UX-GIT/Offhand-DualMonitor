@@ -115,6 +115,19 @@ strong { color:#fff4da; font-weight:650 }
 .copy { padding:0 6.2%; position:relative; z-index:1; width:100% }
 h1,h2,h3 { font-family:Georgia,"Times New Roman",serif; font-weight:600; line-height:1.08; text-wrap:balance }
 h1,h2 { font-size:clamp(2rem,calc(var(--u)*.618),4rem); letter-spacing:-.035em; text-shadow:0 2px 9px #0009 }
+.hero-title { container-type:inline-size; display:flex; align-items:center; gap:clamp(.55rem,1.2vw,1.4rem) }
+.slot-icon { width:clamp(3.25rem,12%,80px); height:auto; flex:none; filter:drop-shadow(0 3px 7px #000a) }
+@media(max-width:480px) {
+    .hero-title { gap:.45rem }
+    #demo .hero-title h1 { font-size:clamp(1.125rem,6.55cqi,1.7rem) }
+    .slot-icon { width:14% }
+}
+@media(min-width:481px) {
+    html:not(.text-flow) #demo .hero-title h1 { font-size:clamp(1.35rem,6.55cqi,4rem) }
+}
+html.immersive[data-layout="stack"] #demo .hero-title h1 { font-size:2em }
+.immersive[data-layout="stack"] .slot-icon { width:9%; max-width:80px }
+.immersive[data-layout="stack"] #demo .copy > .quiet { margin-top:.12em }
 h1 span { color:#ffce72; display:block; font-size:.91em; margin-top:.115em }
 .copy p { max-width:31em; margin-top:.88em; color:#f1f1ed; line-height:1.46; text-shadow:0 1px 5px #000 }
 #demo .copy p { max-width:27em }
@@ -922,8 +935,8 @@ html.ready .phone-check .proof img { width:clamp(3.7rem,18vw,5.5rem); height:aut
 @media(max-width:700px) {
     html.ready #demo .mainhand .glass { padding-block:1rem .5rem }
     #demo .copy { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:.55rem }
-    #demo .copy h1,#demo .copy p { grid-column:1/-1 }
-    #demo .copy p { margin:.6em 0 1em; line-height:1.37 }
+    #demo .hero-title,#demo .copy p { grid-column:1/-1 }
+    #demo .copy p { margin:.45em 0 .8em; line-height:1.37 }
     #demo .copy .actions { display:contents }
     #demo .copy .actions :is(.gold,.ghost) { padding:.65em .3em; min-height:44px; font-size:clamp(.78rem,3.5vw,.94rem); gap:.32em }
     #demo .copy .short-film,#demo .copy > .quiet { font-size:clamp(.76rem,3.36vw,.92rem); margin:.3rem 0 0; justify-content:center; text-align:center }

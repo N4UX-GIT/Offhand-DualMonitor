@@ -181,7 +181,12 @@ try {
         -not $source.Contains("AssemblyInformationalVersion(`"$preparedVersion`")")) {
         throw 'The preparation notes and executable must identify the same Companion candidate.'
     }
-    $documentedVersions = @{ 'README.md' = $publicPortable; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable; 'Website\desk\index.html' = $publicPortable }
+    $deskRedirect = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Website\desk\index.html') -Raw
+    if (-not $deskRedirect.Contains('rel="canonical" href="https://www.offhandwow.com/"') -or
+        -not $deskRedirect.Contains('location.search + location.hash') -or $deskRedirect.Contains('/releases/')) {
+        throw 'The former desk URL must forward setup links to the homepage rather than maintain a separate release link.'
+    }
+    $documentedVersions = @{ 'README.md' = $publicPortable; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable }
     foreach ($relativePath in $documentedVersions.Keys) {
         $publicSurface = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\$relativePath") -Raw
         $version = $documentedVersions[$relativePath]
@@ -191,8 +196,13 @@ try {
         }
     }
     $curseForgeDescription = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\CURSEFORGE_DESCRIPTION.md') -Raw
-    # This listing has its own approval step after the file releases.
-    $listingPortable = '2.1.9-beta.9'
+    # The formatted listing links to the maintained download guide. The Markdown fallback links directly.
+    $formattedListing = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\CURSEFORGE_DESCRIPTION.html') -Raw
+    if (-not $formattedListing.Contains('https://apps.microsoft.com/detail/9PL4PW84Q90W') -or
+        -not $formattedListing.Contains('https://www.offhandwow.com/companion.html#install')) {
+        throw 'The formatted listing must link to the Store and the Companion download guide.'
+    }
+    $listingPortable = $publicPortable
     if (-not $curseForgeDescription.Contains('https://apps.microsoft.com/detail/9PL4PW84Q90W') -or
         -not $curseForgeDescription.Contains("$releaseBase/tag/v$listingPortable") -or
         $curseForgeDescription -match 'releases/latest/download/Offhand-Companion\.zip') {
