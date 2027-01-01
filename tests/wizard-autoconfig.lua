@@ -1587,7 +1587,11 @@ for step = 1, wizardFrame.totalSteps do
 end
 wizardFrame:SetStep(5)
 assert(wizardFrame.recommendedButton==wizardFrame.finishBtn and wizardFrame.finishBtn.uiPrimary
-    and wizardFrame.progressText:GetText():find(wizardFrame.finishBtn:GetText(),1,true),
+    and wizardFrame.progressText:GetText()==string.format(addon.L.STEP_PROGRESS,5,wizardFrame.totalSteps)
+    and wizardFrame.nextActionText:GetText()==string.format(addon.L.SETUP_NEXT_ACTION,wizardFrame.finishBtn:GetText())
+    and wizardFrame.nextActionText.points.TOPLEFT.rel==wizardFrame.progressText
+    and wizardFrame.nextActionText.points.TOPLEFT.relPt=="BOTTOMLEFT"
+    and wizardFrame.nextActionText.points.TOPLEFT.y<0,
     "wizard must highlight and name its recommended next action")
 assert(wizardFrame.welcomeText:GetText() == addon.L["STEP_5_HELP"]
         and wizardFrame.mainhandLayoutHelp:GetText()==addon.L.WIZARD_HUD_SHORT_BODY
@@ -1611,6 +1615,10 @@ do
         assert(top + card:GetHeight() + 12 <= validationTop,
             "wizard card must clear the validation region on step " .. wizardFrame.step)
         local progressTop = -wizardFrame.progressText.points.TOPLEFT.y
+        local action = wizardFrame.nextActionText
+        local height = wizardFrame.progressText:GetHeight() + (action:GetText()~="" and 6+action:GetHeight() or 0)
+        assert(-wizardFrame.progressRail.points.TOPLEFT.y >= progressTop+height,
+            "the separate step caption and recommendation must fit above the rail")
         assert(progressTop >= 54 + addon.UIControls.MeasureWrappedText(
                 wizardFrame.welcomeText, wizardFrame.welcomeText:GetText(), 632) + 12,
             "wizard progress must follow its wrapped introduction")
@@ -2939,7 +2947,18 @@ assert(loadfile("Core/WorkspaceProfiles.lua"))("Offhand", addon)
 assert(loadfile("Core/WorkspaceRouting.lua"))("Offhand", addon)
 assert(loadfile("UI/WorkspaceOptions.lua"))("Offhand", addon)
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ProcDoc/Data.lua", "Bridges/ProcDoc/Bridge.lua" })
-local optPanel = addon.Options:CreateFloatingPanel()
+local optPanel
+do
+    local original, edit, unit = addon.Mainhand, C_EditMode, UnitName
+    addon.Mainhand = addon.Mainhand or {}
+    function addon.Mainhand:GetOriginalLayoutBackup() return {name="Modern"} end
+    function addon.Mainhand:GetOriginalLayoutExport() return "layout code","Modern" end
+    C_EditMode={GetLayouts=function() end,SetActiveLayout=function() end}
+    UnitName=function() return "Tester" end
+    addon.L.HUD_BACKUP_SAVED="Saved %s %s %s"
+    optPanel = addon.Options:CreateFloatingPanel()
+    addon.Mainhand,C_EditMode,UnitName=original,edit,unit
+end
 optPanel:Show()
 optPanel.displayCheckButton.scripts.OnClick()
 assert(addon.DisplayCheck.frame:IsShown() and not addon.DisplayCheck.result,
@@ -3235,8 +3254,19 @@ do
     end
     assert(recoveryLink, "setup help must link to the existing recovery section")
     recoveryLink.scripts.OnClick()
-    assert(optPanel.tabButtons[5].selected and helpCards[2].sectionLabel == addon.L.CARD_RECOVERY
-        and optPanel.scrollFrame:GetVerticalScroll() == -select(5,helpCards[2]:GetPoint(1)))
+    local recoveryIndex=2
+    if not addon.isLegacyWrath then
+        local backup=helpCards[2]
+        assert(backup.sectionLabel==addon.L.HUD_BACKUP_TITLE)
+        local actions={}
+        for _,child in ipairs(backup.children) do
+            if child.GetText and child:GetText() then actions[child:GetText()]=child end
+        end
+        assert(actions[addon.L.HUD_BACKUP_EXPORT] and actions[addon.L.HUD_BACKUP_RESTORE] and actions[addon.L.HUD_BACKUP_HOW])
+        recoveryIndex=3
+    end
+    assert(optPanel.tabButtons[5].selected and helpCards[recoveryIndex].sectionLabel == addon.L.CARD_RECOVERY
+        and optPanel.scrollFrame:GetVerticalScroll() == -select(5,helpCards[recoveryIndex]:GetPoint(1)))
     -- In WoW child frames start shown, even when their page is hidden. Typing
     -- or clearing an edit box also fires OnTextChanged.
     local input, results = optPanel.settingsSearchBox, optPanel.settingsSearchResults
@@ -4344,6 +4374,94 @@ do
     assert(check.frame:IsShown() and check.measurements.layout == "SINGLE", "a fresh install has no confirmed plan before reloading")
     check:Close()
     assert(onboardingFrame:GetDialogBounds(metrics) == metrics, "never assume a Mainhand before topology is loaded")
+    -- The temporary guide fit must not authorize placement, move the game,
+    -- or carry a side override across Restore Window.
+    do
+        local prior, oldSide, world = addon.Viewport.GetSetupDisplaySizes, addon.db.primaryPosition, WorldFrame
+        WorldFrame = nil
+        local a, b = {width=2560,height=1440}, {width=2560,height=1440}
+        addon.Viewport.GetSetupDisplaySizes = function() return nil, nil, {{width=1440,height=2560},a,b} end
+        local m = {isSpanned=false,topologyStatus="ABSENT",physicalWidth=5120,physicalHeight=1440,
+            screenWidth=3200,screenHeight=900}
+        addon.db.primaryPosition = "RIGHT"
+        addon.Viewport.GetMetrics = function() return m end
+        local function Center(x,y)
+            onboardingFrame:CenterInMainhand()
+            local p = onboardingFrame.points.CENTER
+            local scale = onboardingFrame:GetScale()
+            assert(math.abs(p.x*scale-x)<.01 and math.abs(p.y*scale-y)<.01,
+                "the guide must fit on one screen before the first Companion reload")
+        end
+        -- Review 7: Companion can have the opposite side from the saved
+        -- default. The first resize and its retries must use the user's pick.
+        m.physicalWidth,m.screenWidth=2560,1600
+        onboardingFrame:RefreshPlacementState()
+        local picker = onboardingFrame.guideDirectionBar
+        assert(picker:IsShown() and not onboardingFrame.dragDirectionBar:IsShown())
+        picker.buttons[1].scripts.OnClick()
+        assert(onboardingFrame.guideSide=="LEFT" and addon.db.primaryPosition=="RIGHT")
+        m.physicalWidth,m.screenWidth=5120,3200
+        onboardingFrame.scripts.OnEvent(onboardingFrame, "DISPLAY_SIZE_CHANGED")
+        assert(math.abs(onboardingFrame.points.CENTER.x*onboardingFrame:GetScale()-800)<.01)
+        Center(800,450)
+        assert(not m.isSpanned and addon:GetPlacementCheckpoint()==checkpoint)
+        m.physicalWidth,m.screenWidth=2560,1600
+        onboardingFrame:CenterInMainhand()
+        assert(not onboardingFrame.guideSide)
+        addon.db.primaryPosition="LEFT"
+        onboardingFrame:RefreshPlacementState()
+        picker.buttons[2].scripts.OnClick()
+        m.physicalWidth,m.screenWidth=5120,3200
+        Center(2400,450)
+        addon.db.primaryPosition="RIGHT"
+        assert(onboardingFrame.moveGuide:IsShown() and not onboardingFrame.nextButton.enabled)
+        onboardingFrame.moveGuide.scripts.OnClick()
+        local p = onboardingFrame.points.CENTER
+        assert(math.abs(p.x*onboardingFrame:GetScale()-800)<.01)
+        verify.scripts.OnClick()
+        assert(check.measurements.layout == "SINGLE" and math.abs(check.frame.points.CENTER.x * check.frame:GetScale()-800)<.01,
+            "the clarity check must follow the provisional guide without confirming the display")
+        check:Close()
+        local stub = addon.DisplayIdentify
+        assert(loadfile("UI/DisplayIdentify.lua"))("Offhand", addon)
+        local pending = addon.DisplayIdentify:GetRegions(m, onboardingFrame)
+        assert(#pending==1 and pending[1].unspanned and pending[1].width==1600 and pending[1].x==0,
+            "the unconfirmed regions message must stay on the guide screen")
+        assert(addon.DisplayIdentify:GetRegions(m)[1].width == UIParent:GetWidth())
+        addon.DisplayIdentify = stub
+        assert(not m.isSpanned and not m.gameWidth and addon.db.primaryPosition=="RIGHT")
+        m.physicalWidth,m.screenWidth=2560,1600
+        onboardingFrame:CenterInMainhand()
+        assert(not onboardingFrame.moveGuide:IsShown() and not onboardingFrame.guideFlipped)
+        addon.db.primaryPosition = "LEFT"
+        m.physicalWidth,m.screenWidth=5120,3200
+        Center(800,450)
+        for index, side in ipairs({"TOP","BOTTOM"}) do
+            m.physicalWidth,m.screenWidth,m.physicalHeight,m.screenHeight=2560,1600,1440,900
+            onboardingFrame:CenterInMainhand()
+            onboardingFrame:RefreshPlacementState()
+            assert(picker:IsShown())
+            picker.buttons[index+2].scripts.OnClick()
+            assert(onboardingFrame.guideSide==side and addon.db.primaryPosition=="LEFT")
+            m.physicalHeight,m.screenHeight=2880,1800
+            Center(800,side=="TOP" and 1350 or 450)
+        end
+        m.physicalHeight,m.screenHeight=1440,900
+        onboardingFrame:CenterInMainhand()
+        assert(not onboardingFrame.guideSide)
+        m.physicalWidth,m.screenWidth,m.physicalHeight,m.screenHeight=2560,1600,2880,1800
+        addon.db.primaryPosition = "TOP"
+        Center(800,1350)
+        onboardingFrame.moveGuide.scripts.OnClick()
+        Center(800,450)
+        m.companionTopology,m.isSpanned,m.gameLeft,m.gameBottom=true,true,0,900
+        m.gameRight,m.gameTop,m.gameWidth,m.gameHeight=1600,1800,1600,900
+        Center(800,1350)
+        assert(not onboardingFrame.moveGuide:IsShown())
+        addon.Viewport.GetSetupDisplaySizes,addon.db.primaryPosition,WorldFrame = prior,oldSide,world
+        addon.Viewport.GetMetrics = function() return metrics end
+        onboardingFrame:CenterInMainhand()
+    end
     assert(onboardingFrame.actionButton.enabled and not onboardingFrame.nextButton.enabled,
         "a first span must offer Reload UI without claiming that its topology is known")
     onboardingFrame.actionButton.scripts.OnClick()
@@ -4420,7 +4538,21 @@ do
         return geometry
     end
     addon.db.hudScale = 0.873
-    for _, choice in ipairs({"changed", "adjust", "use", "noHUD"}) do
+    local windows, cv = IsWindowsClient, C_CVar
+    IsWindowsClient = function() return true end
+    C_CVar = {GetCVar=function(name) return ({gxWindow="1",gxMaximize="0"})[name] end}
+    local originalMap = addon.ExpandedMap
+    for _, choice in ipairs({"changed", "adjust", "use", "map", "unavailable", "mapChanged", "noHUD"}) do
+        local preview = choice == "map" or choice == "unavailable" or choice == "mapChanged"
+        local target, opened = {}, 0
+        addon.ExpandedMap = preview and {
+            MapStartCandidate=function(_, metrics) assert(metrics); return target end,
+            OpenSetupMap=function(_, approved)
+                assert(addon.db.enabled and approved==target and not addon:IsSetupComplete())
+                opened=opened+1
+                return choice=="map"
+            end,
+        } or originalMap
         addon.Wizard:Close()
         OffhandDB.onboarding.setupComplete = false
         addon.db.firstRunComplete = false
@@ -4434,14 +4566,16 @@ do
         assert(onboardingFrame.modeIllustration.kind == "POSITION" and not addon.db.enabled)
         assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
         onboardingFrame:SetPage(4)
-        assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == addon.L.QUICK_CONFIRM)
+        assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == (preview and addon.L.START_FULL or addon.L.QUICK_CONFIRM))
+        if preview then assert(onboardingFrame.actionButton:IsShown() and onboardingFrame.actionButton:GetText()==addon.L.START_MAP_CONFIRM) end
         local art = onboardingFrame.modeIllustration
+        assert(onboardingFrame.shortRoute)
         assert(art.kind == "PREVIEW" and not art.plan.example and not addon.db.enabled
             and addon.SetupPlacement:GetStage() == "CONFIRM" and addon.db.hudScale == 0.873,
             "review must leave the real viewport, scale and confirmation checkpoint alone")
         assert(onboardingFrame.pageTitle:GetText() == addon.L.QUICK_PENDING
             and onboardingFrame.pageBody:GetText() == string.format(addon.L.QUICK_PENDING_BODY,
-                "|cffffbd0aMainhand|r", "|cff26a8c4Offhand|r"))
+                "|cffffbd0aMainhand|r", "|cff26a8c4Offhand|r") .. (preview and "\n\n"..addon.L.START_MAP_CHOICE or ""))
         assert(art.before:IsShown() and art.before:GetText() == addon.L.SETUP_VISUAL_NOW
             and art.caption:GetText() == addon.L.SETUP_VISUAL_PREVIEW
             and not art.legend:GetText():find(addon.L.SETUP_VISUAL_CONFIGURED, 1, true))
@@ -4453,6 +4587,25 @@ do
         end
         assert(art.boxes[1]:GetWidth() == art.boxes[3]:GetWidth() and art.boxes[2]:GetHeight() == art.boxes[4]:GetHeight())
         for _, bar in ipairs(art.bars) do assert(not bar:IsShown(), "no promises about HUD placement") end
+        if choice=="map" then
+            local projected={isSpanned=true,gameLeft=800,gameRight=3360,gameBottom=0,gameTop=1440,
+                workspaceLeft=0,workspaceRight=800,workspaceBottom=360,workspaceTop=1440,
+                primaryWorkspaceRegion="a",workspaceRegions={
+                    {id="b",x=3360,y=360,width=800,height=1080},{id="a",x=0,y=360,width=800,height=1080}}}
+            for _,kind in ipairs({"PREVIEW","HUD","POSITION"}) do
+                art:Update(kind,projected)
+                assert(art.boxes[5]:IsShown() and art.boxes[5].points.BOTTOMLEFT.x>art.boxes[1].points.BOTTOMLEFT.x)
+                assert(art.boxes[2].points.BOTTOMLEFT.x<art.boxes[1].points.BOTTOMLEFT.x)
+                assert(art.boxes[7]:IsShown()==(kind~="POSITION"))
+                assert(not art.boxes[6]:IsShown() and not art.boxes[8]:IsShown())
+            end
+            projected.workspaceRegions[3]={id="c",x=3360,y=1440,width=800,height=720}
+            art:Update("PREVIEW",projected)
+            assert(art.boxes[6]:IsShown() and art.boxes[8]:IsShown())
+            assert(art.boxes[6].points.BOTTOMLEFT.y>art.boxes[5].points.BOTTOMLEFT.y)
+            onboardingFrame:RefreshPlacementState()
+            for i=5,8 do assert(not art.boxes[i]:IsShown(), "clear unused workspace outlines") end
+        end
         if choice == "use" then
             local checkpoint, resume = addon:GetPlacementCheckpoint(), addon:GetOnboardingResumeStep()
             local verify = onboardingFrame.tertiaryActionButton
@@ -4469,9 +4622,11 @@ do
                 and not addon:IsSetupComplete() and reloads == before + 1,
                 "a visual result must leave confirmation, reload and saved guide progress to their existing controls")
         end
-        if choice == "changed" then
+        if choice == "changed" or choice == "mapChanged" then
             geometry.workspacePixelHeight = geometry.workspacePixelHeight - 128
-            onboardingFrame.nextButton.scripts.OnClick()
+            local confirm = preview and onboardingFrame.actionButton or onboardingFrame.nextButton
+            confirm.scripts.OnClick()
+            assert(opened==0)
             assert(not addon.db.enabled and addon.SetupPlacement:GetStage() == "SPAN"
                 and not onboardingFrame.nextButton.enabled, "reject a changed workspace on the same canvas")
             assert(art.kind == "POSITION" and not art.before:IsShown() and art.caption.points.TOP,
@@ -4482,8 +4637,33 @@ do
                 and not addon:IsSetupComplete(), "adjustment should open at the seam with scale still available")
         else
             if choice == "noHUD" then wizardFrame.pages[5] = nil end
-            onboardingFrame.nextButton.scripts.OnClick()
+            local originalTransfer = addon.HUDTransfer
+            if choice == "map" then
+                -- Live HUD bridges can only resolve the player layout after activation.
+                addon.HUDTransfer = {
+                    IsAvailable = function() return addon.db.enabled end,
+                    ShowPreview = function() error("preview requires a player choice") end,
+                    text = {setupDesc = "ELLESMERE_HUD_SETUP_DESC", stage = "SETUP_STAGE_HUD"},
+                }
+            end
+            local confirm = preview and onboardingFrame.actionButton or onboardingFrame.nextButton
+            confirm.scripts.OnClick()
+            if choice == "map" then
+                assert(wizardFrame.totalSteps == 6 and wizardFrame.pages[6]
+                    and wizardFrame.mainhandLayoutHelp:GetText():find(addon.L.ELLESMERE_HUD_SETUP_DESC, 1, true),
+                    "show the newly active HUD bridge on first confirmation, without Back and Next")
+                assert(wizardFrame.shortRoute and wizardFrame.step == 5 and not wizardFrame.progressRail.cells[4]:IsShown())
+                addon.HUDTransfer = originalTransfer
+            end
+            if preview then
+                assert(opened==1 and wizardFrame.setupMapOpened==(choice=="map") and reloads==before+1)
+            end
             assert(addon.db.enabled and addon.SetupPlacement:GetStage() == "READY")
+            if choice == "use" then
+                assert(wizardFrame.step == 5 and wizardFrame.progressRail.cells[3].state == "current"
+                    and not wizardFrame.progressRail.cells[4]:IsShown()
+                    and wizardFrame.progressText:GetText():find(string.format(addon.L.ONBOARD_PROGRESS,3,3),1,true))
+            end
             if choice == "noHUD" then
                 assert(addon:IsSetupComplete() and not wizardFrame:IsShown(), "finish on clients without HUD setup")
             else
@@ -4498,6 +4678,8 @@ do
         end
         assert(addon.db.hudScale == 0.873, "the Companion handoff must preserve the exact saved scale")
     end
+    addon.ExpandedMap = originalMap
+    IsWindowsClient, C_CVar = windows, cv
     onboardingFrame:SetPage(4)
     assert(onboardingFrame.modeIllustration.kind == "POSITION" and not onboardingFrame.modeIllustration.before:IsShown()
         and onboardingFrame.pageTitle:GetText() == addon.L.QUICK_CHECK

@@ -1025,6 +1025,147 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
     return refined
 end
 
+-- Match by system ID, since the saved row need not use preset order. Never
+-- infer a missing partner, or treat one edited anchor as a stock pair.
+local Bottom = {}
+function Bottom.Pair(layout, default)
+    local unit = Enum and Enum.EditModeSystem and Enum.EditModeSystem.UnitFrame
+    local indices = Enum and Enum.EditModeUnitFrameSystemIndices
+    if not unit or not indices or not indices.Player or not indices.Target then return end
+    local pair = {}
+    for _, entry in ipairs(layout.systems or {}) do
+        local id = entry.systemIndex
+        if entry.system == unit and (id == indices.Player or id == indices.Target) then
+            local slot = id == indices.Player and 1 or 2
+            local a = entry.anchorInfo
+            if pair[slot] or entry.anchorInfo2 or entry.isInDefaultPosition ~= default
+                or type(a) ~= "table" or a.relativeTo ~= "UIParent" or a.relativePoint ~= "BOTTOM"
+                or a.point ~= (slot == 1 and "BOTTOMRIGHT" or "BOTTOMLEFT")
+                or not PublicLayoutNumber(a.offsetX) or not PublicLayoutNumber(a.offsetY) then return end
+            pair[slot] = entry
+        end
+    end
+    if pair[1] and pair[2] then return pair end
+end
+
+function Bottom.Matches(pair, expected)
+    return pair and expected and MatchesSavedAnchor(pair[1].anchorInfo, expected[1].anchorInfo)
+        and MatchesSavedAnchor(pair[2].anchorInfo, expected[2].anchorInfo)
+end
+
+-- The replacement HUD owns the live frames. Its hidden Blizzard fallback
+-- still needs the same translation as the bottom action bar in our copy.
+function Bottom.Project(layout, source, rect)
+    if math.abs((rect.left + rect.right - UIParent:GetWidth()) / 2) < .01
+        and math.abs(rect.bottom) < .01 then return end
+    local defaults = Bottom.Pair(source, true)
+    if not defaults then return end
+    local pair = Bottom.Pair(layout, true)
+    if Bottom.Matches(pair, defaults) then
+        TransformLayout({systems=pair}, rect)
+        return pair
+    end
+end
+
+-- Blizzard reuses the same saved offsets when the addon is disabled. Only
+-- convert the distance between the two bottom centers, never Modern's own
+-- spacing. Ignore a stale observed scale if another owner changed UIParent.
+local function NativeBottomShift(rect)
+    local viewport = Offhand.Viewport
+    local original, applied = viewport and viewport.originalScale, viewport and viewport.appliedScale
+    if not PublicLayoutNumber(original) or original <= 0 or not PublicLayoutNumber(applied)
+        or applied <= 0 or not UIParent.GetScale then return end
+    local current = UIParent:GetScale()
+    if not PublicLayoutNumber(current) or math.abs(current - applied) >= .00001
+        or math.abs(current - original) < .00001 then return end
+    local ratio = current / original
+    return {x = (rect.left + rect.right - UIParent:GetWidth()) / 2 * ratio, y = rect.bottom * ratio}
+end
+
+local function BottomAnchor(entry, shift)
+    local a = DeepCopy(entry.anchorInfo)
+    a.offsetX, a.offsetY = a.offsetX + shift.x, a.offsetY + shift.y
+    return a
+end
+
+-- Only the Modern micro menu drives the snapped action bar. A detached
+-- bar, a custom menu or a menu managed by another addon stays untouched.
+local function MenuRoot(layout)
+    local systems, bars = Enum.EditModeSystem, Enum.EditModeActionBarSystemIndices
+    if not systems.MicroMenu or not bars or bars.MainBar == nil then return end
+    local menu, snapped
+    for _, entry in ipairs(layout.systems or {}) do
+        local a = entry.anchorInfo
+        if entry.system == systems.MicroMenu then
+            if menu or entry.anchorInfo2 or not a or a.relativeTo ~= "UIParent"
+                or a.relativePoint ~= "BOTTOM" or a.point ~= "BOTTOM"
+                or not PublicLayoutNumber(a.offsetX) or not PublicLayoutNumber(a.offsetY)
+                or ExternallyOwnedSystem(entry) then return end
+            menu = entry
+        elseif entry.system == systems.ActionBar and entry.systemIndex == bars.MainBar then
+            if snapped or not a or a.relativeTo ~= "MicroMenuContainer" or entry.anchorInfo2
+                or ExternallyOwnedSystem(entry) then return end
+            snapped = a
+        end
+    end
+    if snapped then return menu, snapped end
+end
+
+function Bottom.Save(layout, source, rect, alternate, previous)
+    local shift = NativeBottomShift(rect)
+    if not shift then return end
+    local pair, defaults = Bottom.Pair(layout, false), Bottom.Pair(source, true)
+    if not pair or not defaults then return end
+    local live = {x = (rect.left + rect.right - UIParent:GetWidth()) / 2, y = rect.bottom}
+    for i = 1, 2 do
+        if not MatchesSavedAnchor(pair[i].anchorInfo, BottomAnchor(defaults[i], live)) then return end
+    end
+    for i = 1, 2 do pair[i].anchorInfo = BottomAnchor(defaults[i], shift) end
+    local menu, base = MenuRoot(layout), MenuRoot(source)
+    if not alternate and menu and base and menu.isInDefaultPosition == false then
+        if MatchesSavedAnchor(menu.anchorInfo, BottomAnchor(base, live)) then
+            menu.anchorInfo = BottomAnchor(base, shift)
+            shift.menu = true
+        elseif type(previous) == "table" and previous.menu
+            and MatchesSavedAnchor(menu.anchorInfo, BottomAnchor(base, shift)) then
+            shift.menu = true
+        end
+    end
+    return shift
+end
+
+-- The layout identity still describes the live geometry. Only the verified
+-- native rows below were serialized at the pre-Offhand scale.
+function Bottom.Defaults(layout, source, shift)
+    if type(shift) ~= "table" or not PublicLayoutNumber(shift.x) or not PublicLayoutNumber(shift.y) then return end
+    local pair, defaults = Bottom.Pair(layout, false), Bottom.Pair(source, true)
+    local result = {}
+    if pair and defaults and MatchesSavedAnchor(pair[1].anchorInfo, BottomAnchor(defaults[1], shift))
+        and MatchesSavedAnchor(pair[2].anchorInfo, BottomAnchor(defaults[2], shift)) then
+        for i = 1, 2 do result[pair[i]] = defaults[i].anchorInfo end
+    end
+    if shift.menu then
+        local menu, base = MenuRoot(layout), MenuRoot(source)
+        if menu and base and menu.isInDefaultPosition == false
+            and MatchesSavedAnchor(menu.anchorInfo, BottomAnchor(base, shift)) then
+            result[menu] = base.anchorInfo
+        end
+    end
+    return result
+end
+
+function Bottom.IsProjected(layout, source, rect)
+    local defaults = Bottom.Pair(source, true)
+    if not defaults then return false end
+    local projected = DeepCopy(defaults)
+    TransformLayout({systems=projected}, rect)
+    local shift = NativeBottomShift(rect)
+    if shift then
+        for i = 1, 2 do projected[i].anchorInfo = BottomAnchor(defaults[i], shift) end
+    end
+    return Bottom.Matches(Bottom.Pair(layout, false), projected)
+end
+
 local function RepairGeneratedForeverStatus(layout, source, rect, foreverStatus)
     local systems = Enum and Enum.EditModeSystem
     local actions = Enum and Enum.EditModeActionBarSystemIndices
@@ -1688,6 +1829,282 @@ local function EnsureEditModeLoaded()
     if type(load) == "function" then pcall(load, "Blizzard_EditMode") end
 end
 
+-- Keep the entire active layout, including nested system settings. Only
+-- reselect native layouts on disable. Never submit a stale list to SaveLayouts.
+local function OriginalLayout(data, presets, name, preset)
+    if not name or IsCharacterLayoutName(name) then return end
+    local found, id
+    for index, layout in ipairs(preset and presets or data.layouts) do
+        if LayoutName(layout) == name then
+            if found then return end
+            found, id = layout, index + (preset and 0 or (Offhand.isForever and 3 or #presets))
+        end
+    end
+    return found, id
+end
+
+local function ActiveRecord(name, guid)
+    local function Matches(r)
+        return type(r) == "table" and r.generatedName == name
+            and (not r.ownerGUID or r.ownerGUID == guid)
+            and (not r.ownerName or r.ownerName == UnitName("player"))
+    end
+    if Matches(OffhandCharDB.mainhandLayout) then return OffhandCharDB.mainhandLayout end
+    if type(OffhandCharDB.mainhandLayoutsByMode) == "table" then
+        for _, r in pairs(OffhandCharDB.mainhandLayoutsByMode) do
+            if Matches(r) then return r end
+        end
+    end
+end
+
+function Mainhand:CaptureOriginalLayout()
+    if Offhand.isLegacyWrath or not C_EditMode or not C_EditMode.GetLayouts then return "unsupported" end
+    local guid = UnitGUID and UnitGUID("player")
+    if not guid or type(OffhandCharDB) ~= "table" then return "pending" end
+    local saved = OffhandCharDB.originalLayout
+    if saved then
+        if type(saved) == "table" and saved.ownerGUID == guid and saved.name
+            and (type(saved.layout) == "table" or type(saved.export) == "string") then return "saved" end
+        return "pending"
+    end
+    if Geometry.IsPlayerCombatRestricted() then return "pending" end
+    if not _G.EditModePresetLayoutManager and C_AddOns and C_AddOns.LoadAddOn then
+        pcall(C_AddOns.LoadAddOn, "Blizzard_EditMode")
+    end
+    local data, presets = EditModeData(), Presets()
+    if not data or #presets == 0 then return "pending" end
+    local layout, id, _, preset = ResolveActiveLayout(data, presets)
+    local name = LayoutName(layout)
+    if not name then return "pending" end
+    -- Upgrades may already have a generated layout active.
+    local record = ActiveRecord(name, guid)
+    if record then
+        preset = record.sourcePreset == true
+        layout, id = OriginalLayout(data, presets, record.sourceName, preset)
+        name = LayoutName(layout)
+    end
+    if not name or IsCharacterLayoutName(name) or type(layout.systems) ~= "table" then return "pending" end
+    local backup = {ownerGUID=guid, name=name, preset=preset, id=id, interfaceStyle=layout.interfaceStyle,
+        capturedAt=time and time() or nil}
+    -- Blizzard's import format is small enough for the Forever reload bridge.
+    -- Fall back to a detached system tree on clients without a converter.
+    if C_EditMode.ConvertLayoutInfoToString then
+        local ok, text = pcall(C_EditMode.ConvertLayoutInfoToString, layout)
+        if ok and type(text) == "string" and text:match("%S") then backup.export = text end
+    end
+    if not backup.export then backup.layout = DeepCopy(layout) end
+    OffhandCharDB.originalLayout = backup
+    return "saved"
+end
+
+function Mainhand:GetOriginalLayoutBackup()
+    local saved = type(OffhandCharDB) == "table" and OffhandCharDB.originalLayout
+    local guid = UnitGUID and UnitGUID("player")
+    if guid and type(saved) == "table" and saved.ownerGUID == guid and saved.name
+        and (type(saved.layout) == "table" or type(saved.export) == "string") then return saved end
+end
+
+-- Explicit restore selects only the named original. Never use the automatic
+-- disable fallback, overwrite edits, or create a new native layout here.
+local function BackupSelection(self)
+    local saved = self:GetOriginalLayoutBackup()
+    if not saved or Geometry.IsPlayerCombatRestricted() or HasExternalController()
+        or Offhand._displayGeometryTransitionActive or Offhand._loggingOut
+        or (EditModeManagerFrame and (EditModeManagerFrame.editModeActive
+            or (EditModeManagerFrame.IsShown and EditModeManagerFrame:IsShown())))
+        or not C_EditMode or not C_EditMode.SetActiveLayout then return end
+    local data, presets = EditModeData(), Presets()
+    if not data or #presets == 0 then return end
+    local active = ResolveActiveLayout(data, presets)
+    local target, id = OriginalLayout(data, presets, saved.name, saved.preset)
+    if not active or not target or target.interfaceStyle ~= active.interfaceStyle
+        or saved.interfaceStyle ~= target.interfaceStyle then return end
+    return saved, id, data.activeLayout, LayoutName(active)
+end
+
+function Mainhand:RequestOriginalHUD()
+    local saved, id, active, name = BackupSelection(self)
+    if not saved or not name then return Offhand:ShowHUDBackupHelp(true) end
+    if active == id then return Offhand:ShowHUDBackupHelp(false, true) end
+    StaticPopupDialogs["OFFHAND_CONFIRM_BACKUP"] = {
+        text=Offhand.L.HUD_BACKUP_CONFIRM, button1=Offhand.L.HUD_BACKUP_RESTORE, button2=CANCEL,
+        offhandSetupPopup=true, offhandAcceptBeforeHide=true, hideOnEscape=true, timeout=0,
+        OnAccept=function()
+            local current, target, before, from = BackupSelection(self)
+            if current == saved and target == id and before == active and from == name then
+                local ok, result = self:ActivateNativeLayout(id)
+                local confirmed = ok and result ~= false and EditModeData()
+                if confirmed and confirmed.activeLayout == id
+                    and LayoutName(ResolveActiveLayout(confirmed, Presets())) == saved.name then
+                    OffhandCharDB.temporaryHUD = nil
+                    return
+                end
+            end
+            Offhand:ShowHUDBackupHelp(true)
+        end,
+    }
+    Offhand:ShowPopup("OFFHAND_CONFIRM_BACKUP", name, saved.name)
+end
+
+function Mainhand:GetOriginalLayoutExport()
+    local backup = self:GetOriginalLayoutBackup()
+    if not backup then return end
+    if backup.export then return backup.export, backup.name end
+    if backup.layout and C_EditMode and C_EditMode.ConvertLayoutInfoToString then
+        local ok, text = pcall(C_EditMode.ConvertLayoutInfoToString, backup.layout)
+        if ok and type(text) == "string" and text ~= "" then return text, backup.name end
+    end
+end
+
+function Mainhand:RestoreOriginalLayout(preview)
+    local guid = UnitGUID and UnitGUID("player")
+    if not guid or type(OffhandCharDB) ~= "table" or not C_EditMode
+        or not C_EditMode.SetActiveLayout or HasExternalController() then return end
+    local data = EditModeData()
+    if not data then return end
+    local presets = Presets()
+    if #presets == 0 then return end
+    local active, _, _, preset = ResolveActiveLayout(data, presets)
+    local name = LayoutName(active)
+    if not name or preset then return end
+    local record = ActiveRecord(name, guid)
+    if not record then return end -- respect a manual switch
+    local manager = _G.EditModeManagerFrame
+    if Geometry.IsPlayerCombatRestricted() or (manager and (manager.editModeActive
+        or (manager.IsShown and manager:IsShown()))) then return false end
+    local saved = OffhandCharDB.originalLayout
+    local target, id
+    if type(saved) == "table" and saved.ownerGUID == guid and saved.interfaceStyle == active.interfaceStyle then
+        target, id = OriginalLayout(data, presets, saved.name, saved.preset)
+    end
+    if not target then
+        target, id = OriginalLayout(data, presets, record.sourceName, record.sourcePreset)
+    end
+    -- A deleted custom source must not strand a generated HUD off screen.
+    -- Only use a built-in preset for the same input style.
+    if not target and Offhand.isForever then
+        for index, candidate in ipairs(presets) do
+            if candidate.interfaceStyle == active.interfaceStyle then
+                target, id = candidate, index
+                break
+            end
+        end
+    end
+    if not target or target == active or target.interfaceStyle ~= active.interfaceStyle then return false end
+    if preview then return LayoutName(target), id, record end
+    local ok, result = self:ActivateNativeLayout(id)
+    local confirmed = ok and result ~= false and EditModeData()
+    if not confirmed or tonumber(confirmed.activeLayout) ~= id then return false end
+    local selected = ResolveActiveLayout(confirmed, presets)
+    if LayoutName(selected) ~= LayoutName(target) then return false end
+    if Offhand.isForever then
+        -- SaveAddOns and the in-game toggle both pass here. Only a confirmed
+        -- switch away from our own span should cause an offer on re-enable.
+        if not record.activationPending and record.ownerGUID == guid and IsCharacterLayoutName(name)
+            and type(record.geometrySignature) == "string" and record.geometrySignature:match(":1$") then
+            OffhandCharDB.temporaryHUD = {ownerGUID=guid, owners=LayoutOwnershipSignature(),
+                original=LayoutName(selected), preset=id <= #presets, span=name, geometry=record.geometrySignature}
+        end
+    else
+        OffhandCharDB.mainhandWindowedLayout = {generatedName=name,
+            windowedName=LayoutName(target), windowedPreset=id <= #presets}
+    end
+    return true
+end
+
+-- Edit Mode uses UI units, so a uniform UI scale change resizes every
+-- coordinate. Compare the whole canvas and game rectangle at one scale.
+-- This is only for reselecting a layout, never for editing saved offsets.
+local function SameHUDSpan(saved, current)
+    if GeometrySignaturesMatch(saved, current) then return true end
+    if not Geometry.ParseSignature then return false end
+    local l,b,r,t,w,h,span = Geometry.ParseSignature(saved)
+    local x,y,u,v,width,height,active = Geometry.ParseSignature(current)
+    if not span or not active or not h or h <= 0 or not height or height <= 0 then return false end
+    local scale = height/h
+    return math.abs(w*scale-width) <= 2 and math.abs(l*scale-x) <= 2
+        and math.abs(b*scale-y) <= 2 and math.abs(r*scale-u) <= 2 and math.abs(t*scale-v) <= 2
+end
+
+-- Only a character-owned generated HUD can open this round trip.
+-- Re-resolve both names at click time, since Edit Mode can reorder rows.
+function Mainhand:TemporaryHUDChoice(metrics)
+    local db = OffhandCharDB
+    local guid = UnitGUID and UnitGUID("player")
+    if not Offhand.isForever or not guid or not db or not metrics or not Offhand.db or not Offhand.db.enabled
+        or Offhand._displayGeometryTransitionActive or Offhand._loggingOut or Geometry.IsPlayerCombatRestricted()
+        or HasExternalController() or (NativeGamepadInterface and NativeGamepadInterface())
+        or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
+    local data, presets = EditModeData(), Presets()
+    if not data or #presets == 0 then return end
+    local active, id, _, preset = ResolveActiveLayout(data, presets)
+    local name = LayoutName(active)
+    if not name then return end
+    local ticket = db.temporaryHUD
+    if ticket then
+        if type(ticket) ~= "table" or not ticket.owners or ticket.ownerGUID ~= guid or ticket.original ~= name
+            or ticket.preset ~= (preset == true) then
+            db.temporaryHUD = nil
+            return -- the player selected another HUD
+        end
+        local record = ActiveRecord(ticket.span, guid)
+        if not record or record.geometrySignature ~= ticket.geometry then db.temporaryHUD = nil; return end
+        if not metrics.isSpanned or metrics.topologyStatus ~= "READY" or not metrics.companionTopology
+            or not SameHUDSpan(ticket.geometry, self:GetGeometrySignature())
+            or ticket.owners ~= LayoutOwnershipSignature() then return false end
+        local target, targetID = FindNamedLayout(data, presets, ticket.span)
+        if not target or LayoutName(target) ~= ticket.span or target.interfaceStyle ~= active.interfaceStyle then return false end
+        return {temporary=true, kind="restore", from=name, to=ticket.span, id=targetID, ticket=ticket}
+    end
+    if preset or (metrics.topologyStatus ~= "MISMATCH" and metrics.topologyStatus ~= "RESTORED"
+        and metrics.topologyStatus ~= "READY") then return end
+    local record = ActiveRecord(name, guid)
+    if not record or record.controllerLayout or record.activationPending or record.ownerGUID ~= guid
+        or not IsCharacterLayoutName(name) or type(record.geometrySignature) ~= "string"
+        or not record.geometrySignature:match(":1$") then return end
+    if metrics.isSpanned and (not metrics.companionTopology
+        or SameHUDSpan(record.geometrySignature, self:GetGeometrySignature())) then return end
+    local original, target = self:RestoreOriginalLayout(true)
+    if not original then return end
+    return {temporary=true, kind="fallback", from=name, to=original, id=target,
+        ticket={ownerGUID=guid, owners=LayoutOwnershipSignature(), original=original, preset=target <= #presets, span=name, geometry=record.geometrySignature}}
+end
+
+function Mainhand:ApplyTemporaryHUD(offer, metrics)
+    local choice = self:TemporaryHUDChoice(metrics)
+    if not choice or choice.from ~= offer.from or choice.to ~= offer.to or choice.kind ~= offer.kind
+        or choice.ticket.geometry ~= offer.ticket.geometry or choice.ticket.owners ~= offer.ticket.owners then return false end
+    local ok, result = self:ActivateNativeLayout(choice.id)
+    local data = ok and result ~= false and EditModeData()
+    if not data or tonumber(data.activeLayout) ~= choice.id
+        or LayoutName(ResolveActiveLayout(data, Presets())) ~= choice.to then return false end
+    local fallback = choice.kind == "fallback"
+    OffhandCharDB.temporaryHUD = fallback and choice.ticket or nil
+    if Offhand.UpdateProviderChatPosition then Offhand.UpdateProviderChatPosition(fallback) end
+    return true
+end
+
+function Offhand:RestoreLayoutBeforeDisable()
+    if self.UpdateProviderChatPosition then self.UpdateProviderChatPosition(true) end
+    if Mainhand:RestoreOriginalLayout() == false then self:Print(self.L["LAYOUT_RESTORE_FAILED"]) end
+end
+
+-- Blizzard's AddonList saves on OK before ReloadUI, and resets on Cancel.
+-- A logout callback is too late for Forever's click-bound selection.
+function Mainhand:InitializeLayoutBackup()
+    self:CaptureOriginalLayout()
+    if self.disableHook or not hooksecurefunc or not C_AddOns
+        or not C_AddOns.SaveAddOns or not C_AddOns.GetAddOnEnableState then return end
+    self.disableHook = true
+    hooksecurefunc(C_AddOns, "SaveAddOns", function()
+        if Offhand._loggingOut or not Offhand.db or not Offhand.db.enabled then return end
+        local guid = UnitGUID("player")
+        if guid and C_AddOns.GetAddOnEnableState("Offhand", guid) == 0 then
+            Offhand:RestoreLayoutBeforeDisable()
+        end
+    end)
+end
+
 function Mainhand:RestoreForeverGamepadPreset()
     -- Forever's Gamepad preset feeds Blizzard's protected Edit Mode and compact
     -- unit-frame refresh paths. Even an out-of-combat manager refresh can taint
@@ -1938,10 +2355,150 @@ local function RecoverTransferSource(record, active, geometry, guid)
     if LayoutExport(row) == backup.original then return row end
 end
 
+-- Snapshot before the native write, including saves that error or whose
+-- updated row only becomes readable on a later UI turn.
+local function BackupGeneratedLayout(layout, record, guid)
+    if type(OffhandCharDB.mainhandLayoutBackups) ~= "table" then OffhandCharDB.mainhandLayoutBackups = {} end
+    local backups = OffhandCharDB.mainhandLayoutBackups
+    local key = layout.layoutName
+    local prior = backups[key]
+    local priorOwner = type(prior) == "table" and type(prior.record) == "table" and prior.record.ownerGUID
+    if prior and guid and priorOwner ~= guid then key = key .. "@" .. guid end
+    if not backups[key] then backups[key] = {layout = DeepCopy(layout), record = DeepCopy(record)} end
+end
+
+local function OwnsModernCopy(record, id, guid)
+    return record.version == 1 and record.sourcePreset and record.sourceID == 1
+        and record.generatedID == id and not record.controllerLayout and not record.activationPending
+        and guid and record.ownerGUID == guid
+end
+
+-- Setup guidance is about the HUD in use, even if another copy is
+-- preferred. A matching name alone is insufficient after a slot reorder.
+function Mainhand:HasActiveMainhandHUD(data)
+    local id = data and tonumber(data.activeLayout)
+    local row = id and data.layouts and data.layouts[id - 3]
+    local guid = UnitGUID and UnitGUID("player")
+    if not Offhand.isForever or not guid or type(OffhandCharDB) ~= "table"
+        or not row or not row.layoutType or row.layoutType ~= ForeverCharacterLayoutType()
+        or not IsNamedForPlayer(row.layoutName, UnitName("player"), false) then return false end
+    local record = ActiveRecord(row.layoutName, guid)
+    return record and OwnsModernCopy(record, id, guid) and record.modernProjection == 1
+        and type(record.geometrySignature) == "string" and record.geometrySignature:match(":1$")
+        and SameHUDSpan(record.geometrySignature, self:GetGeometrySignature()) or false
+end
+
+-- A scale notification can remain pending throughout login. Accept the
+-- existing span only when the physical client, UIParent, saved Companion
+-- plan and current game rect all agree. READY alone can be a stale reading.
+function Bottom.ExactSpan(rect)
+    local plan = _G.OffhandCompanionTopology
+    if type(plan) ~= "table" or not GetPhysicalScreenSize then return false end
+    local w, h = GetPhysicalScreenSize()
+    if not w or not h or h <= 0 or w <= 0 or plan.physicalWidth ~= w or plan.physicalHeight ~= h
+        or math.abs(UIParent:GetWidth()/UIParent:GetHeight() - w/h) > .001 then return false end
+    local current, metrics = Geometry.GetCurrentRect()
+    return current.isSpanned and metrics.companionTopology and metrics.topologyStatus == "READY"
+        and not metrics.companionFallbackFromManual and current.left == rect.left and current.right == rect.right
+        and current.bottom == rect.bottom and current.top == rect.top
+end
+
+-- FinishDisplay clears its timer before applying the final layout and
+-- clears the transition flag afterwards. Recheck an unconfirmed span on
+-- the next frame, but never carry a correction into another generation.
+function Bottom.Ready(rect)
+    if not Offhand._displayGeometryTransitionActive or Bottom.ExactSpan(rect) then return true end
+    local generation = Offhand._displayGeometryGeneration
+    if generation and not Offhand._displayDebounceTimer and Bottom.pending ~= generation
+        and C_Timer and C_Timer.After then
+        Bottom.pending = generation
+        C_Timer.After(0, function()
+            if Bottom.pending ~= generation then return end
+            Bottom.pending = nil
+            if not Offhand._loggingOut and not Offhand._displayGeometryTransitionActive
+                and Offhand._displayGeometryGeneration == generation then
+                Mainhand:RefreshModernRoots()
+            end
+        end)
+    end
+    return false
+end
+
+-- A profile restore can leave a generated character row without its
+-- scale record. Recognize only the complete native-scale Modern group.
+-- This is evidence for live positioning, never for ownership or saving.
+function Bottom.Recover(layout, modern, rect, id, shift)
+    local manager = _G.EditModeManagerFrame
+    local player, guid = UnitName and UnitName("player"), UnitGUID and UnitGUID("player")
+    local gamepad = Enum.InputDeviceInterfaceType and Enum.InputDeviceInterfaceType.Gamepad
+    if not shift or not rect.isSpanned or not player or not guid or not modern or not layout
+        or rect.left < -.1 or rect.bottom < -.1 or rect.left >= rect.right or rect.bottom >= rect.top
+        or rect.right > UIParent:GetWidth()+.1 or rect.top > UIParent:GetHeight()+.1
+        or not manager or not manager.GetRegisteredSystemFrame or manager.editModeActive
+        or (manager.IsShown and manager:IsShown())
+        or (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider())
+        or not ForeverCharacterLayoutType() or layout.layoutType ~= ForeverCharacterLayoutType()
+        or (gamepad and layout.interfaceStyle == gamepad)
+        or not IsNamedForPlayer(layout.layoutName, player, false)
+        or IsManualLayoutName(layout.layoutName) ~= IsManualSpannedGeometry() then return end
+    local function conflicts(row)
+        return type(row) == "table" and row.generatedName == layout.layoutName
+            and (row.nativeBottomShift ~= nil or not OwnsModernCopy(row, id, guid)
+                or (row.ownerName and row.ownerName ~= player))
+    end
+    if type(OffhandCharDB) == "table" then
+        if conflicts(OffhandCharDB.mainhandLayout) then return end
+        local modes = OffhandCharDB.mainhandLayoutsByMode
+        if type(modes) == "table" then
+            for _, row in pairs(modes) do if conflicts(row) then return end end
+        end
+    end
+    local menu, bar = MenuRoot(layout)
+    local _, baseBar = MenuRoot(modern)
+    -- The preset can contain stack hints absent from Blizzard's saved row.
+    if not menu or not bar or not baseBar or not AnchorInfoMatches(bar, baseBar) then return end
+    shift.menu = true
+    local anchors = Bottom.Defaults(layout, modern, shift)
+    local pair = Bottom.Pair(layout, false)
+    if pair and anchors and anchors[menu] and anchors[pair[1]] and anchors[pair[2]]
+        and not ExternallyOwnedSystem(pair[1]) and not ExternallyOwnedSystem(pair[2]) and Bottom.Ready(rect) then
+        return anchors
+    end
+end
+
+-- A different character copy is preferred. Only repair the two proven
+-- defaults in the active row. Do not run a full refit or change preferences.
+local function RefreshAlternateUnitPair(data, index, record, source, rect)
+    local writeData = DeepCopy(data)
+    local layout = writeData.layouts[index]
+    local pair = Bottom.Project(layout, source, rect)
+    if not pair then
+        if Bottom.IsProjected(layout, source, rect) then return true, record.generatedName, 0, "applied" end
+        return false, "stale"
+    end
+    local native = Bottom.Save(layout, source, rect, true)
+    BackupGeneratedLayout(data.layouts[index], record, record.ownerGUID)
+    local ok, result = pcall(C_EditMode.SaveLayouts, writeData)
+    if not ok or result == false then return false, "save" end
+    local current = EditModeData()
+    local saved = current and current.layouts[index]
+    if not saved or current.activeLayout ~= data.activeLayout or saved.layoutName ~= record.generatedName
+        or saved.layoutType ~= layout.layoutType or not Bottom.Matches(Bottom.Pair(saved, false), pair) then
+        return false, "save"
+    end
+    record.nativeBottomShift = native
+    return true, record.generatedName, 2, "active"
+end
+
 function Mainhand:CreateOrUpdateEditModeLayout(options)
     options = type(options) == "table" and options or nil
     local repairFrameName = options and options.repairFrameName or nil
     local repairSystems = options and options.repairSystems
+    -- The loss-of-control preview has no selective rebuild. In particular,
+    -- never regenerate an inactive character copy from an unrelated preset.
+    if Offhand.isForever and repairFrameName == "LossOfControlFrame" then
+        return false, "repair-system"
+    end
     if InCombatLockdown and InCombatLockdown() then return false, "combat" end
     if not Offhand.db or not Offhand.db.enabled then return false, "disabled" end
     if Offhand._displayGeometryTransitionActive then return false, "span" end
@@ -1993,6 +2550,24 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     local source, sourceID, sourceIndex, sourcePreset
     local activeSource, activeSourceID, activeSourceIndex, activeSourcePreset = ResolveActiveLayout(data, presets)
     local activeName = activeSource and LayoutName(activeSource, "")
+    -- The active character copy can differ from the preferred copy. Never
+    -- rebuild the preferred row from an alternate layout's live frames.
+    if characterType and matchingRecord and activeName and activeName ~= matchingRecord.generatedName
+        and activeSource.layoutType == characterType and IsCurrentCharacterLayoutName(activeName, controllerLayout) then
+        local records = OffhandCharDB.mainhandLayoutsByMode
+        local key = LayoutModeKey(controllerLayout, IsManualSpannedGeometry()) .. ":" .. activeName
+        local alternate = type(records) == "table" and records[key]
+        if type(alternate) == "table" then
+            if not (options and options.refreshModern) and not controllerLayout and not repairFrameName and not repairSystems
+                and alternate.generatedName == activeName and OwnsModernCopy(alternate, activeSourceID, playerGUID)
+                and (not alternate.ownerName or alternate.ownerName == playerName)
+                and alternate.geometrySignature == self:GetGeometrySignature()
+                and IsNamedForPlayer(activeName, playerName, false) then
+                return RefreshAlternateUnitPair(data, activeSourceIndex, alternate, presets[1], rect)
+            end
+            return false, "stale"
+        end
+    end
     local refresh = options and options.refreshModern
     if refresh then
         if type(refresh) ~= "table" or not matchingRecord or matchingRecord.generatedName ~= refresh.name
@@ -2243,6 +2818,15 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     end
     local layout = DeepCopy(legacyLayout or selectiveSource or encounterSource or (preserveGenerated and generated)
         or (targeted and (generated or previousAccountLayout or source) or source))
+    -- Prepare the native fallback before taking external ownership snapshots.
+    -- Both rows are now non-default, so normal projection cannot move them twice.
+    local projectedPair
+    if characterType and not controllerLayout and not repairFrameName and not repairSystems
+        and not recoveredSource and not legacyLayout and sourcePreset and sourceID == 1
+        and (not preserveGenerated or (generated.layoutType == characterType
+            and OwnsModernCopy(matchingRecord, refresh and refresh.id or activeSourceID, playerGUID))) then
+        projectedPair = Bottom.Project(layout, source, rect)
+    end
     local sourceDefaults = {}
     local externallyOwned = {}
     for index, entry in ipairs(layout.systems or {}) do
@@ -2345,6 +2929,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     -- Refinement can inspect neighbouring native systems. Restore external
     -- entries byte-for-byte even if a requested repair traversed that group.
     for index, entry in pairs(externallyOwned) do layout.systems[index] = entry end
+    if projectedPair then moved = moved + 2 end
     local fitMoved, fitSkipped, fitStatus = 0, 0, "not-requested"
     -- The verified transfer export already contains the user's edits for
     -- this geometry. Fitting against the active fallback can shift them.
@@ -2353,6 +2938,12 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
         moved = moved + fitMoved
     end
     CenterForeverStatus(layout, rect, foreverStatus)
+    local nativeBottomShift = generated and generated == activeSource and matchingRecord
+        and matchingRecord.nativeBottomShift or nil
+    if projectedPair then
+        nativeBottomShift = Bottom.Save(layout, source, rect, false, nativeBottomShift)
+        projectedPair = Bottom.Pair(layout, false)
+    end
     -- A reported preview can outlive a layout that already contains the same
     -- repair. Saving that active layout again cannot justify another reload.
     if repairFrameName and generated and generated == activeSource
@@ -2385,6 +2976,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
 
     local generatedRecord = {
         version = 1,
+        nativeBottomShift = nativeBottomShift,
         modernProjection = modern and 1 or ((targeted or selective) and generated == activeSource
             and matchingRecord and matchingRecord.modernProjection or nil),
         sourceName = LayoutName(source, sourcePreset and ("Preset " .. tostring(sourceID)) or "Layout"),
@@ -2405,18 +2997,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     local called, result
     if not (characterType and generated and SameLayoutData(generated.systems, layout.systems)
         and generated.interfaceStyle == layout.interfaceStyle) then
-        if generated then
-            -- Snapshot before the native write, including saves that error or
-            -- whose updated row only becomes readable on a later UI turn.
-            if type(OffhandCharDB.mainhandLayoutBackups) ~= "table" then OffhandCharDB.mainhandLayoutBackups = {} end
-            local backupKey = generatedName
-            local prior = OffhandCharDB.mainhandLayoutBackups[backupKey]
-            local priorOwner = type(prior) == "table" and type(prior.record) == "table" and prior.record.ownerGUID
-            if prior and playerGUID and priorOwner ~= playerGUID then backupKey = backupKey .. "@" .. playerGUID end
-            if not OffhandCharDB.mainhandLayoutBackups[backupKey] then
-                OffhandCharDB.mainhandLayoutBackups[backupKey] = {layout = DeepCopy(generated), record = DeepCopy(matchingRecord)}
-            end
-        end
+        if generated then BackupGeneratedLayout(generated, matchingRecord, playerGUID) end
         local writeData = DeepCopy(data)
         if generated then
             writeData.layouts[targetIndex] = layout
@@ -2432,12 +3013,13 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
         local current = EditModeData()
         local saved, id
         if current then saved, id = FindNamedLayout(current, presets, generatedName) end
-        if not saved or saved.layoutType ~= characterType then
+        if not saved or saved.layoutType ~= characterType
+            or (projectedPair and not Bottom.Matches(Bottom.Pair(saved, false), projectedPair)) then
             -- The native save was accepted but the row may arrive later.
             -- Remember the requested name for the next attempt without
             -- claiming it as the active layout.
             if separateSpan then RememberCharacterLayout(controllerLayout, matchingRecord, false) end
-            RememberCharacterLayout(controllerLayout, generatedRecord)
+            if not generated then RememberCharacterLayout(controllerLayout, generatedRecord) end
             return false, "save"
         end
         targetID = id
@@ -2626,7 +3208,7 @@ end
 -- When a HUD suite goes away the active copy may still have native
 -- single-screen defaults for the systems it used to own. Until Refresh,
 -- constrain only verified Modern defaults. Never rewrite the saved copy.
-local function ReturningModernDefaults(active, modern, rect, preset, signature, reservePlayer)
+local function ReturningModernDefaults(active, modern, rect, preset, signature, reservePlayer, nativeShift)
     local manager = _G.EditModeManagerFrame
     if not manager or not manager.GetRegisteredSystemFrame then return end
     local prior, canvas
@@ -2649,6 +3231,7 @@ local function ReturningModernDefaults(active, modern, rect, preset, signature, 
         BuffFrame=true, DebuffFrame=true, GameTooltipDefaultContainer=true,
         MultiBarRight=true, MultiBarLeft=true, MicroMenuContainer=true,
         BuffBarCooldownViewer=true, DamageMeter=true, RaidWarningFrame=true,
+        LossOfControlFrame=true,
     }
     local db = Offhand.db
     -- CanvasChat handles the actual preset outside the editor. Also cover
@@ -2657,6 +3240,7 @@ local function ReturningModernDefaults(active, modern, rect, preset, signature, 
         supported.PersonalResourceDisplayFrame, supported.ExternalDefensivesFrame = true, true
     elseif db.chatPosition == "GAME" and db.dockChat ~= false
         and not (db.savedWorkspacePositions or {}).ChatFrame1 then supported.ChatFrame1 = true end
+    local native = nativeShift and Bottom.Defaults(active, modern, nativeShift)
     local stock, defaults = {}, {}
     for _, entry in ipairs(modern.systems) do
         local group = stock[entry.system] or {}
@@ -2674,7 +3258,11 @@ local function ReturningModernDefaults(active, modern, rect, preset, signature, 
             if ok and frame and frame.GetName and not (frame.IsForbidden and frame:IsForbidden()) then
                 local name = frame:GetName()
                 if supported[name] and frame == _G[name] then
-                    if prior then
+                    if native and native[entry] then
+                        local adjusted = DeepCopy(native[entry])
+                        adjusted.saved = entry.anchorInfo
+                        defaults[frame] = adjusted
+                    elseif prior then
                         defaults[frame] = ProjectedDefault(entry, anchor, prior, canvas, name, reservePlayer)
                     else defaults[frame] = anchor end
                 end
@@ -2685,6 +3273,56 @@ local function ReturningModernDefaults(active, modern, rect, preset, signature, 
 end
 
 local modernResources = {"PersonalResourceDisplayFrame", "ExternalDefensivesFrame"}
+
+-- Forever's stock Gamepad row is independent of Modern. Only translate
+-- registered defaults while that preset is active. A saved Gamepad copy
+-- has its own anchors, even if its name or coordinates match the preset.
+local function GamepadPresetDefaults()
+    local manager = _G.EditModeManagerFrame
+    local preset = Enum and Enum.EditModePresetLayouts and Enum.EditModePresetLayouts.Gamepad
+    if not preset or not manager or manager.editModeActive or not manager.GetRegisteredSystemFrame
+        or not manager.IsActiveLayoutPreset or not manager:IsActiveLayoutPreset()
+        or not manager.GetActiveLayoutInfo or (manager.IsShown and manager:IsShown()) then return end
+    local active = manager:GetActiveLayoutInfo()
+    if not active or active.layoutIndex ~= preset
+        or active.interfaceStyle ~= Enum.InputDeviceInterfaceType.Gamepad then return end
+    local rect, m = Geometry.GetCurrentRect()
+    if not rect.isSpanned or not m.companionTopology or m.topologyStatus ~= "READY"
+        or rect.left < -.1 or rect.bottom < -.1 or rect.right > rect.screenWidth+.1
+        or rect.top > rect.screenHeight+.1 then return end
+    local source, id = FindGamepadPreset(Presets())
+    if not source or source.layoutIndex ~= preset or source.interfaceStyle ~= active.interfaceStyle then return end
+    local db = Offhand.db
+    local native = {
+        GamepadMainActionBarFrame=true, PlayerFrame=true, TargetFrame=true, FocusFrame=true,
+        MinimapCluster=true, BuffFrame=true, DebuffFrame=true, BuffBarCooldownViewer=true,
+        MicroMenuContainer=true, RaidWarningFrame=true,
+        ChatFrame1=db.chatPosition == "GAME" and db.dockChat ~= false
+            and not (db.savedWorkspacePositions or {}).ChatFrame1,
+    }
+    local defaults = {}
+    for _, entry in ipairs(source.systems or {}) do
+        local a = entry.anchorInfo
+        if a and entry.isInDefaultPosition == true and not entry.anchorInfo2
+            and (a.relativeTo == "UIParent" or a.relativeTo == "StatusTrackingBarManager")
+            and not ExternallyOwnedSystem(entry) then
+            local ok, frame = pcall(manager.GetRegisteredSystemFrame, manager, entry.system, entry.systemIndex)
+            if ok and frame and not frame:IsForbidden() then
+                local name = frame:GetName()
+                if a.relativeTo == "UIParent" and native[name] and frame == _G[name] then
+                    defaults[frame] = a
+                elseif frame == _G.MainStatusTrackingBarContainer and a.relativeTo == "StatusTrackingBarManager"
+                    and a.point == "BOTTOM" and a.relativePoint == "BOTTOM" and a.offsetX == 0 and a.offsetY == 0
+                    and _G.StatusTrackingBarManager and frame:GetParent() == _G.StatusTrackingBarManager then
+                    -- Both XP and reputation follow this one root. Leave
+                    -- the children and their native stacking untouched.
+                    defaults[_G.StatusTrackingBarManager] = a
+                end
+            end
+        end
+    end
+    return rect, defaults, id
+end
 
 -- On a fresh login WoW can load a previous suite's generated layout
 -- before the preferred layout is selected. Fit the actual active copy
@@ -2707,11 +3345,11 @@ end
 function Mainhand:RefreshModernRoots()
     if not Offhand.isForever or not self.UpdateModernRoots or (InCombatLockdown and InCombatLockdown()) then return end
     local record = type(OffhandCharDB) == "table" and OffhandCharDB.mainhandLayout
-    local rect, defaults, layoutID, ownedRoots
+    local rect, defaults, layoutID, ownedRoots, data, presets
     if Offhand.db and Offhand.db.enabled and record and record.modernProjection == 1
         and not record.controllerLayout and not NativeGamepadInterface() and not HasExternalController() then
         local signature = self:GetGeometrySignature()
-        local data, presets = EditModeData(), Presets()
+        data, presets = EditModeData(), Presets()
         layoutID = data and data.activeLayout
         local active = data and ResolveActiveLayout(data, presets)
         record = ActiveModernRecord(record, active, layoutID)
@@ -2726,8 +3364,9 @@ function Mainhand:RefreshModernRoots()
             if current or owned then rect = self:GetRect() end
             local reserve = owned and Offhand.Bridges and Offhand.Bridges.HasRole
                 and Offhand.Bridges:HasRole("hud.classicPlayerOverlap")
-            if owned and record.geometrySignature and (reserve or record.geometrySignature ~= signature) then
-                defaults = ReturningModernDefaults(active, presets[1], rect, false, record.geometrySignature, reserve)
+            if owned and record.geometrySignature and (reserve or record.nativeBottomShift or record.geometrySignature ~= signature) then
+                defaults = ReturningModernDefaults(active, presets[1], rect, false, record.geometrySignature, reserve,
+                    record.nativeBottomShift)
             end
             -- Systems handed back by a disabled suite still use the stock
             -- preset, independent of the scale or side of the saved span.
@@ -2760,7 +3399,11 @@ function Mainhand:RefreshModernRoots()
             pending = true
         elseif manager and manager.IsActiveLayoutPreset and manager:IsActiveLayoutPreset()
             and Offhand.HUDCompatibility and Offhand.HUDCompatibility.HasCustomActionBarAddon
-            and not Offhand.HUDCompatibility.HasCustomActionBarAddon() then
+            -- An opted-in provider replaces the bars but leaves Blizzard's
+            -- other systems on the preset. ReturningModernDefaults still
+            -- checks each system's ownership and original point.
+            and (not Offhand.HUDCompatibility.HasCustomActionBarAddon()
+                or (bridges and bridges.HasRole and bridges:HasRole("hud.modernPreset"))) then
             local layout = manager:GetActiveLayoutInfo()
             pending = layout and layout.layoutIndex == Enum.EditModePresetLayouts.Modern
             stock = pending
@@ -2776,9 +3419,45 @@ function Mainhand:RefreshModernRoots()
         layoutID = 1
         local modern = Presets()[1]
         defaults = ReturningModernDefaults(modern, modern, rect, true)
+        -- A refresh while looting must not release a fit established by LOOT_OPENED.
+        if defaults and _G.LootFrame and returningPoints[_G.LootFrame] then
+            local ok, anchor = pcall(self.ModernLootAnchor, self)
+            if ok and anchor then defaults[_G.LootFrame] = anchor end
+        end
+    elseif not rect and Offhand.db and Offhand.db.enabled and NativeGamepadInterface()
+        and not HasExternalController() and not Geometry.IsPlayerCombatRestricted() and not Offhand._loggingOut then
+        rect, defaults, layoutID = GamepadPresetDefaults()
     end
     self:UpdateModernRoots(rect, (provider and not ownedRoots) or (pending and not stock))
     if Geometry.IsPlayerCombatRestricted() or Offhand._loggingOut then return end
+    -- Missing metadata must not confer ownership of the managed columns
+    -- or grant permission to project the rest of the active layout.
+    if not stock and not provider and Offhand.db and Offhand.db.enabled and self.rect and self.rect.isSpanned
+        and not NativeGamepadInterface() and not HasExternalController() then
+        local shift = NativeBottomShift(self.rect)
+        if shift then
+            data = data or EditModeData()
+            layoutID = data and data.activeLayout
+            local active = layoutID and data.layouts[layoutID-3]
+            if active and not (record and record.generatedName == active.layoutName and record.nativeBottomShift) then
+                local anchors = Bottom.Recover(active, (presets or Presets())[1], self.rect, layoutID, shift)
+                if anchors then
+                    rect, defaults = self.rect, defaults or {}
+                    local manager = _G.EditModeManagerFrame
+                    for entry, base in pairs(anchors) do
+                        local name = entry.system == Enum.EditModeSystem.MicroMenu and "MicroMenuContainer"
+                            or entry.systemIndex == Enum.EditModeUnitFrameSystemIndices.Player and "PlayerFrame" or "TargetFrame"
+                        local ok, frame = pcall(manager.GetRegisteredSystemFrame, manager, entry.system, entry.systemIndex)
+                        if ok and frame and frame == _G[name] then
+                            local anchor = DeepCopy(base)
+                            anchor.saved = entry.anchorInfo
+                            defaults[frame] = anchor
+                        end
+                    end
+                end
+            end
+        end
+    end
     -- Selecting the preset resets these independent points even when the
     -- monitor geometry is unchanged. Keep one owner for their restoration.
     if stock and defaults and Offhand.HUD and Offhand.HUD.PositionForeverCenteredRoots then
@@ -2795,6 +3474,46 @@ function Mainhand:RefreshModernRoots()
         local screen = {left=0, bottom=0, right=UIParent:GetWidth(), top=UIParent:GetHeight()}
         for frame, anchor in pairs(defaults) do
             pcall(UpdateReturningPoint, frame, anchor, rect, screen, layoutID)
+        end
+    end
+end
+
+-- Forever reapplies the native loot point every time a keyboard loot
+-- window opens. Its Edit Mode preview can instead be centred or user-placed.
+-- Only translate Blizzard's untouched Modern point on an actual open.
+function Mainhand:FitModernLoot()
+    local anchor, rect = self:ModernLootAnchor()
+    if anchor then
+        local screen = {left=0, bottom=0, right=UIParent:GetWidth(), top=UIParent:GetHeight()}
+        UpdateReturningPoint(_G.LootFrame, anchor, rect, screen, 1)
+    end
+end
+
+function Mainhand:ModernLootAnchor()
+    local read = C_CVar and C_CVar.GetCVarBool or GetCVarBool
+    local frame, native, manager = _G.LootFrame, _G.LootFrameMixin, _G.EditModeManagerFrame
+    if not Offhand.isForever or not Offhand.db or not Offhand.db.enabled or Offhand._loggingOut
+        or Geometry.IsPlayerCombatRestricted() or NativeGamepadInterface() or HasExternalController()
+        or Offhand._displayGeometryTransitionActive or not frame or frame:IsForbidden() or frame:IsProtected()
+        or not frame:IsShown() or frame.isOpen ~= true or not native or not native.Open or frame.Open ~= native.Open
+        or not read or read("lootUnderMouse") ~= false or not manager or manager.editModeActive
+        or not manager.IsActiveLayoutPreset or not manager:IsActiveLayoutPreset()
+        or not manager.GetRegisteredSystemFrame or not manager.GetActiveLayoutInfo
+        or (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider()) then return end
+    local active = manager:GetActiveLayoutInfo()
+    if not active or active.layoutIndex ~= Enum.EditModePresetLayouts.Modern then return end
+    local rect, metrics = Geometry.GetCurrentRect()
+    if not metrics or metrics.topologyStatus ~= "READY" or not ModernSpan(active, rect) then return end
+    for _, entry in ipairs(active.systems) do
+        if entry.system == Enum.EditModeSystem.LootFrame and entry.isInDefaultPosition == true
+            and not entry.anchorInfo2 and not ExternallyOwnedSystem(entry)
+            and manager:GetRegisteredSystemFrame(entry.system, entry.systemIndex) == frame then
+            local a = entry.anchorInfo
+            if a and a.relativeTo == "UIParent" and a.point == "TOPLEFT" and a.relativePoint == "TOPLEFT"
+                and a.offsetX == 16 and a.offsetY == -116 then
+                return a, rect
+            end
+            return
         end
     end
 end

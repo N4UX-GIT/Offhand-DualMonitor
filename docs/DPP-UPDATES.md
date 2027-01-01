@@ -102,8 +102,9 @@ Check the preview before creating the new profile.
 
 The [adapter](../Bridges/DefaultUIPlusPlus/Layout.lua) checks the DPP
 version, enabled module versions, profile export and required methods.
-The candidate recognizes stock 0.8.2, 0.8.4 and 0.8.5. Each module and
-the exported profile must match the running core. Other versions need review.
+Profile transfer recognizes stock 0.8.2, 0.8.4, 0.8.5, 0.8.7 and 0.8.8.
+The automatic layout path covers 0.8.5, 0.8.7 and 0.8.8. Each enabled
+module used for placement must match the running core. Other versions need review.
 On a shorter Mainhand below the top of the canvas, Fit offers to center
 the default top info bar at the top of Mainhand. Its preview size is an
 estimate because the bar grows with its feeds. A custom placement or a
@@ -173,15 +174,21 @@ See the [live findings](BETA52-LAYOUTS.md#combined-forever-run-on-17-december-20
 
 ## Reviewing an update
 
-1. [CI](../.github/workflows/ci.yml) checks the [publisher](https://www.defaultui.dev/)
-   version on ordinary CI runs and warns on a mismatch or unavailable metadata.
-   Run `python scripts/check-dpp-release.py` for a strict comparison. This
-   checks metadata only. Confirm the [release files](https://www.curseforge.com/wow/addons/defaultui/files/all)
-   and inspect source changes, including same-version repacks.
+1. [CI](../.github/workflows/ci.yml) checks the stable Forever file on
+   [CurseForge](https://www.curseforge.com/wow/addons/defaultui/files/all)
+   and warns on ordinary runs. Release-candidate promotion to main checks
+   the file ID, verifies the ZIP SHA-256 and replays the pinned stock solver.
+   Run `python scripts/check-dpp-release.py --replay` to repeat that gate.
+   A new version, different file ID or changed ZIP needs a new review.
 2. Compare the stock solver, presets, frame registration, module versions,
    status kits, profile schema, codec and import methods in isolation.
-   Update the adapter and reviewed test inputs together. Keep unreviewed
-   provider code out of the test runner and addon package.
+   Run `python scripts/check-dpp-release.py --compare <candidate.zip>` to
+   list changed Lua, XML and TOC files against the current reviewed archive.
+   Use `--baseline 0.8.7` to compare against that older release. The comparison
+   reads the candidate as data. Review module changes even if the core
+   solver matches. Update the bridge version guards, the pinned release
+   and the relevant replay inputs together. Keep provider code out of the
+   addon package.
 3. With a reviewed stock folder, run
    `python scripts/dpp-mainhand-qa/stock.py <DefaultUIPlusPlus-folder>`.
    For the QA installation, append `--originals <trial-3-backup>` to substitute
@@ -191,9 +198,24 @@ See the [live findings](BETA52-LAYOUTS.md#combined-forever-run-on-17-december-20
    Run `python scripts/test-hud-profile-providers.py <Forever-AddOns-folder>`
    for the separate pinned transfer replay. Run the project compatibility
    and bridge checks. The patched replay cannot qualify stock DPP.
-4. On stock DPP compare all nine presets on clean and customized profiles.
-   Check hidden units, Player and Target, stance and XP clearance, left
-   and right displays, UI scales, cancellation, application, reload, combat
-   and unspan. Verify the original profile remains usable. Record simulation,
-   reporter and client evidence separately. Ship reviewed compatibility
-   changes with ordinary Offhand releases.
+4. Before live testing, run `python scripts/check-dpp-release.py --installed <Forever-AddOns-folder>`.
+   This compares the installed suite's Lua, XML and TOCs to the pinned ZIP
+   for its version and reports modified, missing or additional files.
+   Check Action Bar 1 position after a cold span, reload, restore and
+   re-span. Check that stored manual positions remain intact. Extend the
+   live retest to the affected modules, presets, input modes and display
+   shapes. For profile changes, verify preview, cancel, import and switching
+   back to the original profile. Combat entry and exit require live checks
+   when the changed code touches protected frames or deferred placement.
+   Record simulation, reporter and client evidence separately.
+
+## Provider contract
+
+OpenMap publishes a versioned integration API. DefaultUI++ provides
+OptionsAPI for its UI and profile operations, while the current placement
+bridge also depends on specific holder anchors and placement timing.
+Method presence alone cannot qualify a future version for automatic
+movement. A vendor-supported contract for the Mainhand rectangle,
+layout-settled events and the action-bar group bounds would let Offhand
+check those capabilities directly. Until then, unknown layouts stay under
+DefaultUI++ ownership and manual placement remains available.

@@ -290,6 +290,14 @@ function Persistence.InstallDrag(Canvas, services)
             pcall(function() frame:StopMovingOrSizing() end)
         end
         local name = frame.GetName and frame:GetName()
+        local zones = Offhand.WorkspaceZones
+        if zones and zones:HasPanel(name) then
+            SetPanelDragging(frame, false)
+            if zones:Restore(frame, name) then
+                if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:PanelSnap(frame) end
+                return
+            end
+        end
         local wasShown = not frame.IsShown or frame:IsShown()
 
         -- Capture the hardware drag result before changing Blizzard's user-placed
@@ -654,6 +662,9 @@ function Persistence.InstallDrag(Canvas, services)
 
         SaveForeverPanelOwnership()
         SetPanelDragging(frame, false)
+        if frame == WorldMapFrame and Offhand.MapScale and Offhand.MapScale.OnMapDrop then
+            Offhand.MapScale:OnMapDrop()
+        end
     end
     return OnPanelDragStop
 end
@@ -764,6 +775,25 @@ function Persistence.InstallRestore(Canvas, services)
             return
         end
 
+        local zones = Offhand.WorkspaceZones
+        if zones and name ~= "ContainerFrameCombinedBags" then
+            -- Bag persistence also restores ordinary workspace positions on
+            -- reload and panel transitions. A fitting zone takes precedence.
+            if zones:RestoreExternalBackpack(frame) then return true end
+            local placed, reason = zones:Restore(frame, name, m)
+            if placed then
+                if Offhand.db.independentWorkspacePanels or frame == WorldMapFrame then
+                    DemodalizePanel(frame)
+                    EvictWorkspacePanelSlot(frame)
+                    zones:Restore(frame, name, m)
+                end
+                return true
+            elseif reason == "WORKSPACE_ZONES_TOO_SMALL" then
+                RemodalizePanel(frame)
+                if frame == WorldMapFrame then Canvas:ConfigureWorldMap("MAINHAND") end
+                return Canvas:PlacePanelOnMainhand(frame, m)
+            end
+        end
         local route = Offhand.WorkspaceRouting and Offhand.WorkspaceRouting:Resolve(frame,m)
         if route=="MAINHAND" then
             Persistence.FitPlayerSpellsToWorkspace(frame,m,false)

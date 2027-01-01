@@ -2379,6 +2379,30 @@ do
     addon.HUD.editModeGuidanceShown = nil
 end
 
+-- An actionable restore prompt or a verified alternate character layout
+-- takes precedence over the three-second generic setup message.
+do
+    local main, prompt = addon.Mainhand, addon.HUD.foreverRecoveryPromptShown
+    local function check(offer, active)
+        addon.HUD.editModeGuidanceShown, addon.HUD.editModeLoadScheduled = nil, nil
+        addon.HUD:HookFrames()
+        addon.HUD.foreverRecoveryPromptShown = offer
+        addon.Mainhand = {HasActiveMainhandHUD=function(_,data)
+            return active and data.activeLayout == 4
+        end}
+        flushTimers()
+        addon.Mainhand = main
+        return addon.HUD.editModeGuidanceShown
+    end
+    layoutData.activeLayout = 4
+    assert(not check("restore", false), "do not contradict the restore offer")
+    assert(not check(nil, true), "an active alternate HUD needs no setup")
+    assert(check(nil, false), "unrelated HUDs must still get setup guidance")
+    addon.HUD.foreverRecoveryPromptShown = prompt
+    addon.HUD.editModeGuidanceShown = nil
+    layoutData.activeLayout = 6
+end
+
 -- Even after the player has configured the layout, Forever must leave profile
 -- selection to Blizzard Edit Mode. A delayed switch can move or hide bars.
 layoutData.layouts[3].systems[1].isInDefaultPosition = false
@@ -2629,6 +2653,22 @@ do
     local oldRetail, oldForever = addon.isRetail, addon.isForever
     addon.isRetail, addon.isForever = true, false
     local single = { topologyStatus = "MISMATCH", isSpanned = false }
+    assert(addon.CanvasPanelRegistry.RequiresNativePanelRegistration("CharacterFrame"))
+    local sheet = makeMockFrame("CharacterFrame", 400, 424)
+    sheet:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 508, -116)
+    local native = sheet.points[1]
+    assert(not addon.Canvas:PlaceForSingleScreenRecovery(sheet, single)
+        and sheet.points[1] == native and #sheet.points == 1,
+        "Retail currency transfer must retain the native adjacent character slot")
+    local oldLibrary, oldReachable = addon.EditModeLibrary, addon.IsWindowReachable
+    local positions = {CharacterFrame = {x=176, y=805}}
+    addon.EditModeLibrary = {SinglePanelPositions=function() return positions end}
+    addon.IsWindowReachable = function() return true end
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(sheet, single))
+    local custom = sheet.points[#sheet.points]
+    assert(custom[4] == 176 and custom[5] == 805,
+        "Retail must still honor an explicit single-screen Character placement")
+    addon.EditModeLibrary, addon.IsWindowReachable = oldLibrary, oldReachable
     for _, name in ipairs({"ContainerFrameCombinedBags", "ContainerFrame6", "ContainerFrame1"}) do
         local saved = addon.db.savedWorkspacePositions[name]
         local position = {x = 12, y = 900}

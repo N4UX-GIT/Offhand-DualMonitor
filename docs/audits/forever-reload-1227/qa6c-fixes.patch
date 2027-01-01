@@ -1,0 +1,123 @@
+diff --git a/Bridges/EllesmereUI/Scale.lua b/Bridges/EllesmereUI/Scale.lua
+--- a/Bridges/EllesmereUI/Scale.lua
++++ b/Bridges/EllesmereUI/Scale.lua
+@@ -125,15 +125,16 @@
+     Compatibility:Refresh()
+ end
+ 
+--- 10.2.2 ApplyFontsForBar also changes bindings, anchors and visibility.
++-- Both reviewed versions of ApplyFontsForBar also change bindings, anchors and visibility.
+ -- Only expose the suite's own numbered action buttons, never pet/stance.
+ function bridge:VisitResizeFonts(visit)
+     local modules = _G.EllesmereUI and EllesmereUI._ModuleNS
+     local bars = modules and modules.EllesmereUIActionBars
+     local db = bars and bars.EAB and bars.EAB.db
+     local settings = db and db.profile and db.profile.bars
+-    if not settings or not bars.barButtons or not C_AddOns or not C_AddOns.GetAddOnMetadata
+-        or C_AddOns.GetAddOnMetadata("EllesmereUIActionBars", "Version") ~= "10.2.2" then return end
++    if not settings or not bars.barButtons or not C_AddOns or not C_AddOns.GetAddOnMetadata then return end
++    local version = C_AddOns.GetAddOnMetadata("EllesmereUIActionBars", "Version")
++    if version ~= "10.2.2" and version ~= "10.2.5" then return end
+     for id = 1, 10 do
+         local key = id == 1 and "MainBar" or "Bar" .. id
+         local buttons, style = bars.barButtons[key], settings[key]
+diff --git a/Core/Canvas.lua b/Core/Canvas.lua
+--- a/Core/Canvas.lua
++++ b/Core/Canvas.lua
+@@ -992,7 +992,16 @@
+             local ok = pcall(ToggleCharacter, "PaperDollFrame", true)
+             opened = ok and frame.IsShown and frame:IsShown()
+         end
+-        if not opened and retailStandalone and db.independentWorkspacePanels and frame.Show then
++        -- On Forever, requesting a native slot for either saved menu can
++        -- dismiss the independent map restored earlier in this same pass.
++        -- Recheck its live position here. The user may have moved or closed it.
++        local keepWorkspaceMap = Offhand.isForever and db.independentWorkspacePanels
++            and ((name == "CharacterFrame" and frame == _G.CharacterFrame)
++                or (name == "LFGParentFrame" and frame == _G.LFGParentFrame))
++            and db.openWorkspacePanels.WorldMapFrame
++            and FrameState.ReadForTransition(WorldMapFrame, "IsShown")
++            and FrameState.ReadForTransition(WorldMapFrame, Canvas.IsFrameOnWorkspace)
++        if not opened and (retailStandalone or keepWorkspaceMap) and db.independentWorkspacePanels and frame.Show then
+             -- These standalone menus finish initialization when their addon loads.
+             -- Open the saved workspace menu without allocating a shared native
+             -- panel slot, which would close a previously restored workspace peer.
+diff --git a/tests/forever-resize-fonts.lua b/tests/forever-resize-fonts.lua
+--- a/tests/forever-resize-fonts.lua
++++ b/tests/forever-resize-fonts.lua
+@@ -273,7 +273,23 @@
+ eab.Name.file, barStyle.countFontSize = "new skin", 13
+ resize()
+ assert(eab.HotKey.height == 12 and eab.Name.height == 12/r and eab.Count.height == 12/r)
+-EllesmereUI = nil
++-- On 71619 the 10.2.5 labels followed both accessibility fonts from
++-- 12 to 21.731674... without a change to the configured font sizes.
++for _, version in ipairs({"10.2.5", "unreviewed"}) do
++    versions.EllesmereUIActionBars = version
++    width, normal.height, highlight.height = 2405, 12, 12
++    barStyle.keybindFontSize, barStyle.macroFontSize, barStyle.countFontSize = 12, 10, 14
++    eab.HotKey.height, eab.Name.height, eab.Count.height = 12, 10, 14
++    addon.Viewport:RememberForeverFonts()
++    local factor = 21.731674194336/12
++    width, normal.height, highlight.height = 5120, 12*factor, 12*factor
++    eab.HotKey.height, eab.Name.height, eab.Count.height = 12*factor, 10*factor, 14*factor
++    resize()
++    local expected = version == "10.2.5" and 1 or factor
++    assert(eab.HotKey.height == 12*expected and eab.Name.height == 10*expected
++        and eab.Count.height == 14*expected, "EllesmereUI label resize " .. version)
++end
++EllesmereUI, width = nil, 2530
+ local elv = suiteButton("ElvUI_Bar1Button1", 10)
+ ElvUI_Bar1 = {buttons = {elv}, IsForbidden = no}
+ elv.GetParent = function() return ElvUI_Bar1 end
+diff --git a/tests/forever-workspace-restart.lua b/tests/forever-workspace-restart.lua
+--- a/tests/forever-workspace-restart.lua
++++ b/tests/forever-workspace-restart.lua
+@@ -122,6 +122,47 @@
+     restartWith(spanned, false, false, false)
+     restartWith(spanned, true, false, true)
+     restartWith(spanned, false, true, false)
++end
++
++-- On Forever 71619 the panel manager hid the already restored workspace
++-- map when either of these saved windows requested its native slot.
++do
++    local function withMap(name, scenario)
++        local oldShow = ShowUIPanel
++        local oldGroup = UIPanelWindows.LFGParentFrame
++        UIPanelWindows.LFGParentFrame = {}
++        OffhandDB = {enabled=true, independentWorkspacePanels=scenario~="shared",
++            savedMainPositions={}, savedWorkspacePositions={[name]={x=80,y=400}},
++            openWorkspacePanels={WorldMapFrame=true,[name]=true}}
++        local _, settle, _, addon = startSession(true)
++        LFGParentFrame = panel("LFGParentFrame")
++        local f = _G[name]
++        if scenario ~= "closed" then WorldMapFrame:Show() end
++        addon.Canvas.IsFrameOnWorkspace = function(map)
++            if scenario == "unknown" then error("transition") end
++            return map == WorldMapFrame and scenario ~= "main"
++        end
++        local native = 0
++        ShowUIPanel = function(target)
++            native = native + 1
++            WorldMapFrame:Hide()
++            target:Show()
++        end
++        assert(addon.Canvas:QueuePersistentPanelRestore(f, name))
++        settle()
++        assert(f.opens == 1)
++        if scenario == "workspace" then
++            assert(native == 0 and WorldMapFrame:IsShown() and WorldMapFrame.opens == 1, name)
++        else
++            assert(native == 1, scenario)
++        end
++        ShowUIPanel, LFGParentFrame, UIPanelWindows.LFGParentFrame = oldShow, nil, oldGroup
++    end
++    for _, name in ipairs({"CharacterFrame","LFGParentFrame"}) do
++        for _, scenario in ipairs({"workspace","shared","main","closed","unknown"}) do
++            withMap(name,scenario)
++        end
++    end
+ end
+ 
+ -- Only an actual reopen during the first reload pass may defer custom art.

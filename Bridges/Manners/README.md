@@ -6,8 +6,7 @@ is the seam between monitors or the far monitor. The bridge moves them to the ga
 is inert (no frame, hook or timer) unless Manners (folder `Manners`, `Manners_Camelot.toc`) is
 loaded on the Forever client.
 
-**Untested in game.** This bridge was written from Manners' source and has only run against
-Offhand's mock client. The parts most at risk:
+The remaining areas of risk include the following.
 
 - The combat cards and fight buttons of Manners: Combat (and a consumables button attached to
   the prompt) are not moved with the prompt; see below. Until the end of the first fight after
@@ -28,7 +27,8 @@ Offhand's mock client. The parts most at risk:
 - `MannersSupplies`, the consumables button of Manners: My Buffs while it is not attached to the
   prompt (`BOTTOM -170,300`).
 - `MannersCombatPromptMover`, the move bar (`TOP 0,-14`), and its unnamed toast (`BOTTOM 0,36`).
-- `MannersLedger` (`LEFT 40,40`, 40 from the left edge of the whole span), `MannersGivenBox`
+- `MannersLedger` (the default `LEFT 40,40` divided by the ledger scale, provided
+  the character has no saved ledger window), `MannersGivenBox`
   (`TOP 0,-120`), `MannersAuthorSeal` (`CENTER 0,170`), `MannersOptions`, `MannersBugReport` and
   `MannersLinks` (`CENTER 0,0`).
 - Each moves to the same spot of the game rectangle while still at the addon's default (or where
@@ -42,7 +42,12 @@ Offhand's mock client. The parts most at risk:
 
 ## What it leaves alone
 
-- A prompt, button or window the player placed: other offsets or another point pair.
+- Custom placements remain authoritative. With Align Gamepad Aim and adjacent full-height
+  displays, a saved CENTER prompt can fall entirely in invisible padding. If the same offset
+  fits on the visible span, Offhand applies a temporary screen clamp outside combat. The
+  anchor and saved offsets are unchanged. The editor follows the displayed prompt. Enter,
+  Set or a nudge in Manners can explicitly save both displayed coordinates, even when
+  editing one axis. A pre-existing custom clamp takes precedence.
 - `MannersPromptSpot`, the frame the combat cards, the fight buttons and an attached consumables
   button hang on. Manners puts it on the prompt's centre in absolute coordinates whenever the
   prompt's style is applied and at the end of every fight. It has no fixed default the shared
@@ -72,4 +77,7 @@ MannersPromptCentre=<moved>/1`.
 - Read from source against github.com/fpsacha/Manners commit 81b3d8b (toc version 1.15.25,
   `Manners_Camelot.toc`, Interface 16001; the module folders `Manners_Combat`, `Manners_MyBuffs`,
   `Manners_Pets`, `Manners_Services` and `Manners_Achievements`). Not run in a live client.
-- Automated tests pass (tests/bridge-manners.lua). Live Forever QA is pending.
+- See `tests/bridge-manners.lua`. On Forever 1.60.1.71619 with Manners 1.17.3, the
+  options window, default ledger and prompt editor were checked out of combat on
+  both Mainhand sides with Align Gamepad Aim on and off. Combat and physical resizing
+  were outside this check.

@@ -82,9 +82,30 @@ $rootDir = $PSScriptRoot
 $distDir = Join-Path $rootDir "dist"
 $addonArtifactVersion = $Version
 if ($CandidateId) {
-    if (-not $AddonOnly) { throw '-CandidateId requires -AddonOnly.' }
-    $distDir = Join-Path $distDir $CandidateId
+    if ($AddonOnly) {
+        $distDir = Join-Path $distDir $CandidateId
+    } else {
+        if (!$CompanionChanged -or !$UseExistingCompanion -or !$CompanionVersion -or !$CompanionBinaryPath -or
+                $ExistingCompanionArchivePath -or $Version -notmatch '^\d+\.\d+\.\d+(?:-beta\.\d+)?$') {
+            throw 'Paired QA requires an explicit versioned, prebuilt Companion and a fresh portable archive.'
+        }
+        # Never overwrite an addon-only test run, its receipts or a public bundle.
+        $distDir = Join-Path $distDir "paired-$CandidateId"
+        if (Test-Path -LiteralPath $distDir) { throw "Choose a fresh paired QA directory. $distDir already exists." }
+    }
     $addonArtifactVersion = "$Version-$CandidateId"
+}
+if ($Version -eq '2.1.5-beta.56') {
+    $paired = '2.1.9-beta.11'
+    foreach ($name in 'Offhand','Offhand_Classic','Offhand_Forever','Offhand_Mainline','Offhand_Vanilla','Offhand_Wrath335a') {
+        $toc = Get-Content -LiteralPath (Join-Path $rootDir "$name.toc") -Raw -ErrorAction Stop
+        $base = [regex]::Match($toc, '(?m)^## X-Offhand-Companion-Version:[ \t]*(\S+)').Groups[1].Value
+        $channel = [regex]::Match($toc, '(?m)^## X-Offhand-Companion-Release:[ \t]*(\S+)').Groups[1].Value
+        if ("$base-$channel" -cne $paired) { throw "$name.toc must pair with Companion $paired." }
+    }
+    if (!$AddonOnly -and $CompanionVersion -cne $paired) {
+        throw "Beta 56 requires Companion $paired."
+    }
 }
 $tempDir = Join-Path ([IO.Path]::GetTempPath()) ("Offhand-package-" + [guid]::NewGuid().ToString())
 $stepTotal = 5
@@ -143,6 +164,12 @@ if ($CompanionVersion) {
     if ($productVersion -cne $CompanionVersion) {
         throw "Companion product version $productVersion does not match $CompanionVersion."
     }
+}
+
+if ($CompanionVersion -and $Version -match '^(\d+\.\d+\.\d+)-beta\.(\d+)$') {
+    $expectedHeading = "# Offhand $($Matches[1]) Beta $($Matches[2])"
+    $heading = Get-Content -LiteralPath (Join-Path $rootDir 'RELEASE_NOTES.md') -Encoding UTF8 -TotalCount 1
+    if ($heading -cne $expectedHeading) { throw "Bundle release notes must start with $expectedHeading." }
 }
 
 if (-not $AddonOnly -and -not [string]::IsNullOrWhiteSpace($ExpectedCompanionSha256)) {
@@ -271,6 +298,11 @@ if ($AddonOnly) {
 # and checksums remain attributable after later addon-only releases.
 $portableVersion = if ($CompanionVersion) { $CompanionVersion } else { $Version }
 $companionArchiveName = "Offhand-Companion-v$portableVersion.zip"
+$portableLabel = $portableVersion
+if ($CandidateId) {
+    $companionArchiveName = "Offhand-Companion-v$portableVersion-$CandidateId.zip"
+    $portableLabel = "$portableVersion (private QA $CandidateId)"
+}
 $compZip = Join-Path $distDir $companionArchiveName
 $standaloneExe = Join-Path $distDir "Offhand.exe"
 if ($CompanionChanged) {
@@ -299,9 +331,9 @@ if ($CompanionChanged) {
             (Join-Path $compStaging "LICENSE"),
             $licenseText,
             (New-Object Text.UTF8Encoding($true)))
-        $portableReadmeTemplate = Get-Content -LiteralPath (Join-Path $rootDir "Companion\PORTABLE-README.txt") -Raw
+        $portableReadmeTemplate = Get-Content -LiteralPath (Join-Path $rootDir "Companion\PORTABLE-README.txt") -Raw -Encoding UTF8
         $candidateCompanionHash = (Get-FileHash -LiteralPath $companionExe -Algorithm SHA256).Hash
-        $portableReadme = $portableReadmeTemplate.Replace('{{VERSION}}', $portableVersion).Replace(
+        $portableReadme = $portableReadmeTemplate.Replace('{{VERSION}}', $portableLabel).Replace(
             '{{EXE_SHA256}}', $candidateCompanionHash)
         [IO.File]::WriteAllText(
             (Join-Path $compStaging "README.txt"),
@@ -338,7 +370,7 @@ if ($CompanionChanged) {
 
 
 # 5. Package Complete Bundle for GitHub Releases (Addon + Companion)
-Write-Host "\n[5/5] Packaging Complete Bundle (Offhand-Complete-v$Version.zip)..." -ForegroundColor Yellow
+Write-Host "\n[5/5] Packaging Complete Bundle (Offhand-Complete-v$addonArtifactVersion.zip)..." -ForegroundColor Yellow
 $bundleStaging = Join-Path $tempDir "Offhand-Bundle"
 New-Item -ItemType Directory -Path $bundleStaging -Force | Out-Null
 
@@ -350,7 +382,16 @@ $bundleCompanionDocs = Join-Path $bundleStaging "Companion"
 New-Item -ItemType Directory -Path $bundleCompanionDocs -Force | Out-Null
 Copy-Item (Join-Path $rootDir "Companion\Linux.md") -Destination $bundleCompanionDocs
 if ($CompanionVersion) {
-    Copy-Item -LiteralPath (Join-Path $rootDir 'RELEASE_NOTES.md') -Destination $bundleStaging
+    $notes = Join-Path $rootDir 'RELEASE_NOTES.md'
+    if ($CandidateId) {
+        $warning = "> Private QA $CandidateId | Addon $Version | Companion $CompanionVersion. Use the included Offhand.exe. Do not distribute."
+        foreach ($file in 'README.md', 'RELEASE_NOTES.md') {
+            $text = [IO.File]::ReadAllText((Join-Path $rootDir $file))
+            [IO.File]::WriteAllText((Join-Path $bundleStaging $file), "$warning`n`n$text", $utf8)
+        }
+    } else {
+        Copy-Item -LiteralPath $notes -Destination $bundleStaging
+    }
     $portableArchive = [IO.Compression.ZipFile]::OpenRead($compZip)
     try {
         foreach ($name in @('LICENSE', 'README.txt')) {
@@ -362,7 +403,7 @@ if ($CompanionVersion) {
     }
 }
 
-$bundleZip = Join-Path $distDir "Offhand-Complete-v$Version.zip"
+$bundleZip = Join-Path $distDir "Offhand-Complete-v$addonArtifactVersion.zip"
 New-PortableZip -SourceDirectory $bundleStaging -DestinationPath $bundleZip
 Write-Host "  -> Created: $bundleZip" -ForegroundColor Green
 
@@ -423,8 +464,11 @@ if (-not $CompanionChanged) {
     Write-Host "  Companion policy: frozen at $frozenCompanionTag" -ForegroundColor White
 }
 
-Write-Host "
-Release Artifacts Ready in dist/:" -ForegroundColor Cyan
+if ($CandidateId) {
+    Write-Host "Private QA artifacts in $distDir" -ForegroundColor Cyan
+} else {
+    Write-Host "Release Artifacts Ready in dist/:" -ForegroundColor Cyan
+}
 foreach ($line in $checksumLines) {
     Write-Host "  $line" -ForegroundColor White
 }

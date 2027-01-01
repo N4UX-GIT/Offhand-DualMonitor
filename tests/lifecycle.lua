@@ -169,6 +169,27 @@ safePrompt.cancel.scripts.OnClick()
 assert(safeCancelled == 1 and safeHidden == 2 and staticHides == 0,
     "cancelling a Gamepad-safe dialog must remain outside Blizzard's focus stack")
 StaticPopupDialogs.OFFHAND_GAMEPAD_SAFE_TEST = nil
+do
+    local old=addon.Mainhand
+    local code=string.rep("123 ",900)
+    local selected,focused=false,false
+    function safePrompt.EditBox:SetFocus() focused=true end
+    function safePrompt.EditBox:HighlightText() selected=true end
+    addon.Mainhand={GetOriginalLayoutExport=function() return code,"Modern" end}
+    addon.L.HUD_BACKUP_TITLE="HUD Backup"
+    addon.L.HUD_BACKUP_COPY="Copy"
+    addon.L.HUD_BACKUP_IMPORT="Import"
+    addon.L.HUD_BACKUP_SCOPE="Edit Mode only"
+    addon.L.HUD_BACKUP_SELECT="Select All"
+    addon:ShowHUDBackup()
+    assert(safePrompt.shown and safePrompt.EditBox.text==code and safePrompt.text.text:find("Modern"))
+    safePrompt.EditBox.text="accidental edit"
+    safePrompt.accept.scripts.OnClick()
+    assert(safePrompt.shown and safePrompt.EditBox.text==code and focused and selected)
+    safePrompt.cancel.scripts.OnClick()
+    assert(not safePrompt.shown)
+    addon.Mainhand=old
+end
 
 do
     local previousText = addon.L["FOREVER_GAMEPAD_SINGLE_SCREEN_LAYOUT_TEXT"]
@@ -340,6 +361,32 @@ do
     addon:ShowPopup(key, "One screen", nil, request)
     addon:HidePopup(key)
     assert(not offer.shown and staticHides == 0 and staticShows == 0)
+    do
+        local recovery = "OFFHAND_CONFIRM_RECOVERY"
+        local previous = StaticPopupDialogs[recovery]
+        local moved = 0
+        StaticPopupDialogs[recovery] = {
+            text = "%s", button1 = "Accept", button2 = "Cancel", hideOnEscape = true,
+            OnAccept = function() moved = moved + 1 end,
+        }
+        local prompt = addon:ShowPopup(recovery, "Recover two windows?")
+        assert(prompt == safePrompt and UISpecialFrames[2] == prompt.name,
+            "keyboard recovery must receive Escape before the game menu")
+        prompt:Hide()
+        assert(#UISpecialFrames == 1 and not prompt.popupKey and moved == 0,
+            "Escape must release the recovery preview without applying it")
+        addon:ShowPopup(recovery, "Recover?").cancel.scripts.OnClick()
+        assert(#UISpecialFrames == 1 and moved == 0)
+        addon:ShowPopup(recovery, "Recover?").accept.scripts.OnClick()
+        assert(#UISpecialFrames == 1 and moved == 1)
+        local style = addon.IsGamepadUIEnabled
+        addon.IsGamepadUIEnabled = function() return true end
+        addon:ShowPopup(recovery, "Recover?")
+        assert(#UISpecialFrames == 1, "gamepad recovery must keep its native input path")
+        addon:HidePopup(recovery)
+        addon.IsGamepadUIEnabled = style
+        StaticPopupDialogs[recovery] = previous
+    end
     for _, event in ipairs({"PLAYER_CAMPING", "PLAYER_QUITING"}) do
         addon.WhatsNew = {afterRecovery = function() error("guide during countdown") end}
         addon:ShowPopup(key, "One screen", nil, request)
@@ -1266,6 +1313,33 @@ do
     addon.db.restoreWorkspaceOnReload = false
     Enter(true, true, false)
     assert(not addon.Canvas.workspaceRestorePending, "disabled restoration must not arm a login request")
+
+    local previousRestore, previousApply, previousMetrics = addon.db.restoreWorkspaceOnReload, addon.ApplyFullLayout, addon.Viewport.GetMetrics
+    -- A reload can enter the world while size and scale events are still
+    -- settling. The display pass must restore saved visibility exactly once.
+    addon.db.restoreWorkspaceOnReload = true
+    addon.Viewport.GetMetrics = function() return {isSpanned = true} end
+    local applies = 0
+    addon.ApplyFullLayout = function() applies = applies + 1 end
+    initOnEvent(nil, "DISPLAY_SIZE_CHANGED")
+    Enter(true, false, true)
+    assert(applies == 0 and #restores == 3 and addon.Canvas.workspaceRestorePending,
+        "entry opened saved panels during a pending display transition")
+
+    local superseded = displayTimers[#displayTimers]
+    addon.ApplyFullLayout = function()
+        applies = applies + 1
+        initOnEvent(nil, "UI_SCALE_CHANGED")
+    end
+    superseded.fn()
+    assert(applies == 1 and #restores == 3 and addon.Canvas.workspaceRestorePending,
+        "a new scale event during layout must keep saved visibility pending")
+
+    addon.ApplyFullLayout = function() applies = applies + 1 end
+    displayTimers[#displayTimers].fn()
+    assert(applies == 2 and #restores == 4 and restores[4] == "reopen",
+        "the final display generation must consume saved visibility once")
+    addon.db.restoreWorkspaceOnReload, addon.ApplyFullLayout, addon.Viewport.GetMetrics = previousRestore, previousApply, previousMetrics
 end
 -- Exercise Init's actual timer ordering. On 71542 the map can be shown
 -- throughout the port, but only visible on the workspace after restoration.

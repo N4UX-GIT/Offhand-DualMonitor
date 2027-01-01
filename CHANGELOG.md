@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.1.5-beta.56]
+
+### First setup and recovery
+
+- Start with `/offhand guide`, check your backup and choose a placement method. The guide stays on Mainhand as WoW spans. Short illustrated steps repeat automatically. Turn on Reduce Motion in Appearance for still previews.
+- On fresh Forever setups, try the map on Offhand at confirmation when offered, or continue directly to HUD setup.
+- Preview missing windows before recovery. Offhand looks for room to keep recovered windows of the same size visible together.
+- Keep the selected Forever workspace layout when stale recovery data from another profile exists. Improve EllesmereUI import and rollback.
+
+### Titan Panel
+
+- Prevent an auto-hide row from staying open after a reload with the pointer on the Offhand edge.
+- Fit both top and bottom rows and their auto-hide areas to Mainhand at your Titan scale. Disable Titan Panel Offhand and reload to use the built-in support.
+- Keep custom short bars in place when Titan temporarily moves them to a smaller screen edge during login or reload. If an earlier version already saved a displaced bar, move it back once.
+
+### Attune on Forever
+
+- Return the Attune tracker to Mainhand when its saved position is completely offscreen. Trackers that are even partly visible on Offhand stay where you put them.
+
+### DefaultUI++ 0.8.8 on Forever
+
+- Center the stock DefaultUI++ action bar on Mainhand when spanning two displays.
+- Preserve manually positioned DefaultUI++ bars through a reload, Restore Window and re-span.
+- Check the reviewed DefaultUI++ release in CI so a provider update triggers compatibility review.
+
+### Forever Dungeon Routes 1.8.0
+
+- Keep the boss explanation pop-up on Mainhand. Thanks to Kintrok.
+
 ## [2.1.5-beta.55]
 
 ### Recovering your Forever HUD after Beta 54

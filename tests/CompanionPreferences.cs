@@ -242,11 +242,13 @@ namespace Offhand.Companion {
             CheckCoACanvas();
             CheckWrathExecutableIdentity();
             CheckCompanionInstanceGuard();
-            Check(CompanionForm.FullVersion == "2.1.9-beta.9");
+            Check(CompanionForm.FullVersion == "2.1.9-beta.11");
             var assembly = System.Reflection.Assembly.GetExecutingAssembly();
             Check(assembly.GetName().Version == new Version(2,1,9,0));
+            Check(((System.Reflection.AssemblyFileVersionAttribute)Attribute.GetCustomAttribute(
+                assembly, typeof(System.Reflection.AssemblyFileVersionAttribute))).Version == "2.1.9.11");
             Check(((System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
-                assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute))).InformationalVersion == "2.1.9-beta.9");
+                assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute))).InformationalVersion == "2.1.9-beta.11");
             Check(CompanionDistribution.UpdateButtonText(true) == "Store Updates");
             Check(CompanionDistribution.UpdateButtonText(false) == "Check for Updates");
             Check(CompanionDistribution.UpdateMenuText(true).Contains("Microsoft Store"));
@@ -564,7 +566,7 @@ namespace Offhand.Companion {
                 Check(CompanionTopologyBridge.TryWrite(wow, plan, displays, out topologyMessage, out writtenTopology));
                 Check(SpanRollback.SameBytes(writtenTopology, File.ReadAllBytes(Path.Combine(core, "CompanionTopology.lua"))));
                 string topology = File.ReadAllText(Path.Combine(core, "CompanionTopology.lua"));
-                Check(topology.Contains("mode = \"DUAL_DISPLAY\"") && topology.Contains("companionVersion = \"2.1.9-beta.9\"") && topology.Contains("width = 3440") &&
+                Check(topology.Contains("mode = \"DUAL_DISPLAY\"") && topology.Contains("companionVersion = \"2.1.9-beta.11\"") && topology.Contains("width = 3440") &&
                     topology.Contains("height = 1080") && topology.Contains("y = 0"));
                 Check(CompanionTopologyBridge.IsCurrent(wow, plan, displays));
                 var oppositeSplit = MonitorSelection.CreatePlan(@"MONITOR\MAIN\A", null, null,

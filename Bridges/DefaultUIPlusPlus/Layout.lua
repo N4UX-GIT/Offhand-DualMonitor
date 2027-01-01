@@ -3,19 +3,23 @@ local API = Offhand.API
 if not API or API.BRIDGE_CONTRACT ~= 1 or not API.IsForeverClient() then return end
 local HUD = API.GetBridgeNamespace("HUD")
 
--- DefaultUI++ 0.8.2, 0.8.4, 0.8.5 and 0.8.7. Limit placement writes to names and roots that can be
+-- DefaultUI++ 0.8.2, 0.8.4, 0.8.5, 0.8.7 and 0.8.8. Limit placement writes to names and roots that can be
 -- matched through both OptionsAPI and the reviewed frame hierarchy.
-local transfer = {id = "DefaultUIPlusPlus", addon = "DefaultUIPlusPlus", name = "DefaultUI++", version = "0.8.7"}
-transfer.previousVersions = {["0.8.2"] = true, ["0.8.4"] = true, ["0.8.5"] = true}
+local transfer = {id = "DefaultUIPlusPlus", addon = "DefaultUIPlusPlus", name = "DefaultUI++", version = "0.8.8"}
+transfer.previousVersions = {["0.8.2"] = true, ["0.8.4"] = true, ["0.8.5"] = true, ["0.8.7"] = true}
 
 local function Version(folder)
     local value = C_AddOns.GetAddOnMetadata(folder, "Version")
     return type(value) == "string" and value:gsub("^v", "") or nil
 end
 
+local function HasDeferredLayout(version)
+    return version == "0.8.7" or version == "0.8.8"
+end
+
 -- These packages share the same solver, holder hierarchy and mover.
 local function ReviewedLayout(version)
-    return version == "0.8.5" or version == "0.8.7"
+    return version == "0.8.5" or HasDeferredLayout(version)
 end
 
 local maps = {}
@@ -90,6 +94,8 @@ local function Options()
 end
 
 function transfer:Ready()
+    -- The suite chooser also queries unavailable optional providers.
+    if not _G.DefaultUIPlusPlus then return false end
     return API.HasBridgeMethods("DefaultUIPlusPlus", "profile", Options(), "Modules", "Elements", "Choice",
         "Profiles", "ProfileName", "Trying", "Unsaved", "ImportProfile", "ExportProfile",
         "CheckImport", "FreeProfileName", "Screen", "Size", "Values", "Revealed")
@@ -1765,7 +1771,7 @@ local function CooldownRow(state, r, key)
     local point = stack and "TOP" or "BOTTOM"
     local viewer = _G[stack and "BuffIconCooldownViewer" or "BuffBarCooldownViewer"]
     local holder = CooldownPiece(viewer, point)
-    if stack and not holder and Version(transfer.addon) == "0.8.7" then
+    if stack and not holder and HasDeferredLayout(Version(transfer.addon)) then
         holder = CooldownPiece(_G.EssentialCooldownViewer, point) or CooldownPiece(_G.UtilityCooldownViewer, point)
     end
     if not holder then return end
@@ -2063,12 +2069,12 @@ local function ApplyRow(row, displaySettled)
     end
     local dx, dy = target.left - current.left, target.bottom - current.bottom
     local tx, ty = x + dx / scale, y + dy / scale
-    if row.map.key == "bar.main" and Version(transfer.addon) == "0.8.7" then
+    if row.map.key == "bar.main" and HasDeferredLayout(Version(transfer.addon)) then
         local watch = API.GetBridgeNamespace(transfer.id).WatchBand
         if watch then watch(f) end
     end
     if row.held and (row.map.key == "hud.cooldowns" or row.map.key == "hud.cooldownbars")
-        and Version(transfer.addon) == "0.8.7" then
+        and HasDeferredLayout(Version(transfer.addon)) then
         local watch = API.GetBridgeNamespace(transfer.id).WatchCooldown
         if watch then watch(f) end
     end
@@ -2256,7 +2262,7 @@ end
 -- bars. Leave every other temporary projection intact until the full fit.
 function transfer:RefreshCooldowns()
     if drawingMover or InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive()
-        or API.IsControllerOwned() or Version(self.addon) ~= "0.8.7" then return end
+        or API.IsControllerOwned() or not HasDeferredLayout(Version(self.addon)) then return end
     local context = API.GetHUDTransferSource(true)
     if not context or context.controller or not context.rect.isSpanned or not self:IsAvailable() then return end
     local state = self:Inspect("fit", true, false, true)

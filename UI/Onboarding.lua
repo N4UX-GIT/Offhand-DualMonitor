@@ -442,6 +442,48 @@ local function DisplaySpanState(pw, ph)
     return "EXCEEDS_ONE"
 end
 
+-- The new Companion file only becomes readable after Reload UI. Until then,
+-- fit just this guide to a plausible screen, never the viewport or saved layout.
+-- Accept a pair only when the observed canvas matches two reported displays.
+local function PendingGuideBounds(m, flipped, guideSide)
+    local pw, ph, sw, sh = m.physicalWidth, m.physicalHeight, m.screenWidth, m.screenHeight
+    if not (FinitePositive(pw) and FinitePositive(ph) and FinitePositive(sw) and FinitePositive(sh))
+        or math.abs(pw/ph - sw/sh) > .01 or not Offhand.Viewport.GetSetupDisplaySizes then return end
+    local _, _, screens = Offhand.Viewport:GetSetupDisplaySizes()
+    if type(screens) ~= "table" then return end
+    local function Match(a,b) return math.abs(a-b) <= 2 end
+    local function Valid(d) return d and FinitePositive(d.width) and FinitePositive(d.height) end
+    for _, d in ipairs(screens) do
+        if Valid(d) and pw <= d.width+2 and ph <= d.height+2 then return end
+    end
+    for i, a in ipairs(screens) do
+        for j = i+1, #screens do
+            local b = screens[j]
+            if Valid(a) and Valid(b) then
+                local across = Match(pw,a.width+b.width) and Match(ph,math.max(a.height,b.height))
+                local stacked = Match(ph,a.height+b.height) and Match(pw,math.max(a.width,b.width))
+                if across or stacked then
+                    local side = guideSide or (Offhand.db and Offhand.db.primaryPosition)
+                    local first = across and side == "LEFT" or stacked and side ~= "TOP"
+                    if flipped then first = not first end
+                    -- The perpendicular offset isn't reported by WoW. Keep the
+                    -- dialog in the common band for a mixed-height/width pair.
+                    local w = across and math.max(a.width,b.width) or math.min(a.width,b.width)
+                    local h = across and math.min(a.height,b.height) or math.max(a.height,b.height)
+                    if flipped or guideSide then
+                        if across then w = math.min(a.width,b.width) else h = math.min(a.height,b.height) end
+                    end
+                    local width, height = sw*w/pw, sh*h/ph
+                    local x = across and (first and 0 or sw-width) or (sw-width)/2
+                    local y = stacked and (first and 0 or sh-height) or (sh-height)/2
+                    return {isSpanned=true, guideOnly=true, gameLeft=x, gameBottom=y,
+                        gameRight=x+width, gameTop=y+height, gameWidth=width, gameHeight=height}
+                end
+            end
+        end
+    end
+end
+
 local function AddGuideSizeButtons(f)
     -- An unmeasured native span can hide the virtual canvas center below a
     -- bezel. Keep the clicked header corner reachable as the footer moves up.
@@ -493,6 +535,19 @@ local function AddGuideSizeButtons(f)
     f.largerButton = AddButton("+", L.ONBOARD_GUIDE_LARGER, 1, f.closeButton)
     f.smallerButton = AddButton("-", L.ONBOARD_GUIDE_SMALLER, -1, f.largerButton)
     f.largerButton:SetEnabled(false)
+    local move = CreateFrame("Button", nil, f.header or f, "UIPanelButtonTemplate")
+    move:SetSize(38, 24)
+    move:SetPoint("RIGHT", f.smallerButton, "LEFT", -4, 0)
+    move:SetText("< >")
+    if Offhand.SetTooltip then Offhand:SetTooltip(move, L.ONBOARD_MOVE_GUIDE) end
+    move:SetScript("OnClick", function()
+        local bounds = f:GetDialogBounds(Metrics())
+        if not bounds or not bounds.guideOnly then return end
+        f.guideFlipped = not f.guideFlipped
+        f:CenterInMainhand()
+    end)
+    move:Hide()
+    f.moveGuide = move
 end
 
 local function SupportsGeneratedMainhandLayout()
@@ -565,6 +620,24 @@ local function NeedsPlacementRetry(stage, ready)
         and (m.topologyStatus == "MISMATCH" or not m.companionTopology) or false
 end
 
+-- Re-evaluate on click. A missing platform API, a restart, or a deliberate
+-- alternative keeps the full method chooser. No new saved progress values.
+local function OfferCompanion(frame)
+    if frame.layoutNotice or frame.calibrationResumeStep or RestartPage()
+        or IsWrathWindowClient() or Offhand:IsSetupComplete() then return false end
+    local method = Offhand:GetOnboardingSetupMethod()
+    if method and method ~= "COMPANION" then return false end
+    if Offhand.IsMacClient and Offhand:IsMacClient() then return false end
+    if type(IsWindowsClient) == "function" then return IsWindowsClient() == true end
+    return type(IsMacClient) == "function" and IsMacClient() == false
+end
+
+local function WindowReady()
+    return WindowedState() == "WINDOWED" and not Offhand._displayGeometryTransitionActive
+        and not (Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
+            and Offhand.Viewport:GraphicsSettingsOpen())
+end
+
 function Onboarding:CreateFrame()
     if guideFrame then return guideFrame end
     if not CreateFrame then return nil end
@@ -625,7 +698,7 @@ function Onboarding:CreateFrame()
     local step = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     step:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -58)
     f.stepText = step
-    step:SetWidth(632)
+    step:SetWidth(612)
 
     local rail = Offhand.SetupVisuals:CreateProgress(f,612)
     rail:SetPoint("TOPLEFT",f,"TOPLEFT",24,-84)
@@ -692,6 +765,33 @@ function Onboarding:CreateFrame()
         dragBar.buttons[index] = btn
     end
     f.dragDirectionBar = dragBar
+
+    -- Companion's selected display is not available to Lua until reload.
+    -- This is a temporary guide anchor only, independent of manual setup.
+    local guideBar = CreateFrame("Frame", nil, taskCard)
+    guideBar:SetSize(588, 52)
+    guideBar:Hide()
+    guideBar.prompt = guideBar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    guideBar.prompt:SetPoint("TOPLEFT", guideBar, "TOPLEFT", 0, 0)
+    guideBar.prompt:SetPoint("TOPRIGHT", guideBar, "TOPRIGHT", 0, 0)
+    guideBar.prompt:SetJustifyH("LEFT")
+    guideBar.prompt:SetText(L["ONBOARD_GUIDE_SCREEN"])
+    guideBar.buttons = {}
+    for i = 1, 4 do
+        local option = dragOptions[i]
+        local btn = CreateFrame("Button", nil, guideBar, "UIPanelButtonTemplate")
+        btn:SetSize(142, 24)
+        btn:SetPoint("BOTTOMLEFT", guideBar, "BOTTOMLEFT", (i-1)*148, 0)
+        btn:SetText(L[option.key])
+        btn.sideId = option.id
+        btn:SetScript("OnClick", function()
+            f.guideSide, f.guideFlipped = option.id, nil
+            f:RefreshPlacementState()
+            f:CenterInMainhand()
+        end)
+        guideBar.buttons[i] = btn
+    end
+    f.guideDirectionBar = guideBar
 
     local status = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     status:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 24, 74)
@@ -761,7 +861,7 @@ function Onboarding:CreateFrame()
     local nextButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     nextButton:SetSize(200, 28)
     nextButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 24)
-    local function UseCompanionLayout(adjust)
+    local function UseCompanionLayout(adjust, mapTarget)
         local ready = SetupStatus()
         local stage, signature = Offhand.SetupPlacement:GetStage()
         if f.page ~= 4 or Offhand:GetOnboardingSetupMethod() ~= "COMPANION"
@@ -773,11 +873,31 @@ function Onboarding:CreateFrame()
         end
         Onboarding:SaveProgress(6)
         Offhand:MarkWelcomeDismissed()
-        Offhand.Wizard:UseConfirmedCompanionLayout(adjust)
+        Offhand.Wizard:UseConfirmedCompanionLayout(adjust, f.shortRoute, mapTarget)
     end
     nextButton:SetScript("OnClick", function()
+        if f.layoutNotice then
+            if f.layoutNotice == "pending" then
+                f.layoutNotice = Offhand.Mainhand:CaptureOriginalLayout()
+                f:SetPage(1)
+                return
+            end
+            OffhandDB.onboarding.layoutNoticeAccepted = true
+            if Offhand.isForever and Offhand.ForeverPersistence then
+                Offhand.ForeverPersistence:SaveProfileSnapshot(true)
+            end
+            f.layoutNotice = nil
+            f:SetPage(f.afterNotice or 1)
+            f.afterNotice = nil
+            return
+        end
         if f.page == 1 and f.calibrationResumeStep then
             if not SetupInCombat() then Offhand.Wizard:ContinueFromGuide() end
+            return
+        end
+        if f.page == 1 and f.quickStart then
+            if not OfferCompanion(f) then f:SetPage(1); return end
+            if not SetupInCombat() then f:SelectMethod("COMPANION", true) end
             return
         end
         if f.page == 2 then
@@ -854,7 +974,7 @@ function Onboarding:CreateFrame()
             if not RestartPage()
                 and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
                 and not (Offhand.IsMacClient and Offhand:IsMacClient())
-                and not IsWrathCompanionSetup() and WindowedState() == "WINDOWED"
+                and not IsWrathCompanionSetup() and WindowReady()
                 and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
                 f:SetPage(4)
                 return
@@ -930,6 +1050,17 @@ function Onboarding:CreateFrame()
         local ready, message = SetupStatus()
         local retryPlacement = NeedsPlacementRetry(stage, ready)
         local needsSpan = stage == "SPAN" or retryPlacement
+        local showGuideSide = needsSpan and companion and not IsWrathWindowClient()
+        if showGuideSide then
+            local m = Metrics()
+            showGuideSide = m and not (m.companionTopology or m.isSpanned or PendingGuideBounds(m))
+        end
+        SetShown(guideBar, showGuideSide)
+        if showGuideSide then
+            for _, btn in ipairs(guideBar.buttons) do
+                Controls.SetChoiceSelected(btn, btn.sideId == self.guideSide)
+            end
+        end
         local phase = needsSpan and 1 or stage == "RELOAD" and 2 or 3
         self.placementPhase = phase
         local manualReload = not Offhand:GetReloadUIFunction()
@@ -1020,8 +1151,18 @@ function Onboarding:CreateFrame()
             local note = bridges and bridges.GetSetupNotes and bridges:GetSetupNotes("before-span")
             if note then text = text .. "\n\n" .. note end
         end
+        local mapTarget = review and ready and OfferCompanion(self) and WindowReady()
+            and Offhand.ExpandedMap and Offhand.ExpandedMap.MapStartCandidate
+            and Offhand.ExpandedMap:MapStartCandidate(Metrics())
+        if mapTarget then
+            text = text .. "\n\n" .. L.START_MAP_CHOICE
+        end
+        if review and ready and Offhand.Bridges and Offhand.Bridges.GetSetupNotes then
+            local note = Offhand.Bridges:GetSetupNotes("confirm-placement")
+            if note then text = text .. "\n\n" .. note end
+        end
         self.pageBody:SetText(text)
-        self.nextButton:SetText(L[companion and "QUICK_CONFIRM" or "ONBOARD_CONFIRM_PLACEMENT"])
+        self.nextButton:SetText(L[mapTarget and "START_FULL" or companion and "QUICK_CONFIRM" or "ONBOARD_CONFIRM_PLACEMENT"])
         SetShown(self.nextButton, not companion or phase == 3)
         self.nextButton:SetEnabled(phase == 3 and ready and not combat)
         -- A fullscreen span can still look like one monitor to WoW. The
@@ -1033,15 +1174,15 @@ function Onboarding:CreateFrame()
         self.secondaryActionButton:SetEnabled(not adjust or not combat)
         self.secondaryActionButton:SetScript("OnClick", function()
             if adjust then UseCompanionLayout(true)
-            elseif Offhand.DisplayIdentify then Offhand.DisplayIdentify:Show() end
+            elseif Offhand.DisplayIdentify then Offhand.DisplayIdentify:Show(self) end
         end)
         local settingsOpen = Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
             and Offhand.Viewport:GraphicsSettingsOpen() or false
-        SetShown(self.actionButton, phase < 3 and not (phase == 2 and manualReload)
+        SetShown(self.actionButton, mapTarget and true or phase < 3 and not (phase == 2 and manualReload)
             and not (phase == 1 and companion and (manualReload or wrathAwaitingSpan)))
         self.actionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive
             and method ~= nil and WindowedState() ~= "OTHER" and not settingsOpen)
-        self.actionButton:SetText(L[buttonKey])
+        self.actionButton:SetText(L[mapTarget and "START_MAP_CONFIRM" or buttonKey])
         self.actionButton:SetScript("OnClick",function()
             if WindowedState() == "OTHER" then self:SetStatusText(L["ONBOARD_STATE_MODE_OTHER"]); return end
             if Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen and Offhand.Viewport:GraphicsSettingsOpen() then
@@ -1051,6 +1192,11 @@ function Onboarding:CreateFrame()
             if InCombatLockdown and InCombatLockdown() then self:SetStatusText(L["ONBOARD_RELOAD_COMBAT"]); return end
             if Offhand._displayGeometryTransitionActive then
                 self:RefreshPlacementState()
+                return
+            end
+            if mapTarget then
+                if not OfferCompanion(self) or not WindowReady() then self:RefreshPlacementState(); return end
+                UseCompanionLayout(false, mapTarget)
                 return
             end
             local current = Offhand.SetupPlacement:GetStage()
@@ -1103,9 +1249,19 @@ function Onboarding:CreateFrame()
 
     function f:LayoutPage(reserveExtraLines)
         self:UpdateRecommendedAction()
-        self.progressRail:Update(math.min(self.page or 1,5),{
-            L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE})
-        local titleTop=84+self.progressRail:GetHeight()+16
+        -- Progress describes the visible route. Resume and validation still
+        -- use the original page numbers, including after a placement reload.
+        local short = (self.quickStart or (self.page == 4 and Offhand:GetOnboardingSetupMethod() == "COMPANION"
+            and OfferCompanion(self))) and WindowReady()
+        self.shortRoute = short == true
+        local labels = short and Offhand.SetupVisuals:GuideStages()
+            or {L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE}
+        local stage = short and (self.page == 1 and 1 or 2) or math.min(self.page or 1, DISPLAY_PAGE_COUNT)
+        SetShown(self.progressRail, not self.layoutNotice)
+        self.progressRail:Update(stage, labels)
+        local heading = self.layoutNotice and L.LAYOUT_NOTICE_STEP or string.format(L.ONBOARD_PROGRESS, stage, #labels)
+        Offhand.SetupVisuals:SetStepHeading(self, self.stepText, heading, 612)
+        local titleTop=84+(self.layoutNotice and 0 or self.progressRail:GetHeight()+16)
         self.pageTitle:ClearAllPoints()
         self.pageTitle:SetPoint("TOPLEFT",self,"TOPLEFT",24,-titleTop)
         self.pageTitle:SetPoint("TOPRIGHT",self,"TOPRIGHT",-24,-titleTop)
@@ -1118,7 +1274,7 @@ function Onboarding:CreateFrame()
         for _,button in ipairs({self.backButton,self.pauseButton,self.helpButton,self.nextButton}) do
             if button then button:SetHeight(footerHeight) end
         end
-        local kind=self.page==3 and "WINDOW" or self.page==4 and "POSITION" or self.page==6 and "HUD" or nil
+        local kind=self.quickStart and "POSITION" or self.page==3 and "WINDOW" or self.page==4 and "POSITION" or self.page==6 and "HUD" or nil
         if self.page==4 then
             local phase=self.placementPhase or 1
             local manualSide = (Offhand:GetOnboardingSetupMethod() == "MANUAL" and phase == 1) and self.manualOffhandSide or nil
@@ -1143,10 +1299,10 @@ function Onboarding:CreateFrame()
         end
         local fitBody = reserveExtraLines and Controls.FitParagraphText or Controls.FitCompactParagraph
         local bodyHeight = fitBody(self.pageBody, self.pageBody:GetText(), 612)
-        local dragShown = self.page == 4 and self.dragDirectionBar and self.dragDirectionBar:IsShown()
+        local bar = guideBar:IsShown() and guideBar or self.dragDirectionBar
+        local dragShown = self.page == 4 and bar:IsShown()
         local dragHeight = 0
         if dragShown then
-            local bar = self.dragDirectionBar
             local promptHeight = Controls.MeasureWrappedText(bar.prompt, bar.prompt:GetText(), 588)
             local btnHeight = 24
             for _, btn in ipairs(bar.buttons) do
@@ -1171,8 +1327,8 @@ function Onboarding:CreateFrame()
         self.pageBody:SetHeight(math.max(15, bodyHeight))
         local nextTop = layout.bodyTop + bodyHeight
         if dragShown then
-            self.dragDirectionBar:ClearAllPoints()
-            self.dragDirectionBar:SetPoint("TOPLEFT", self, "TOPLEFT", 36, -nextTop - 12)
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", self, "TOPLEFT", 36, -nextTop - 12)
             nextTop = nextTop + 12 + dragHeight
         end
         self.modeIllustration:ClearAllPoints()
@@ -1231,12 +1387,14 @@ function Onboarding:CreateFrame()
         self:LayoutPage()
     end
 
-    function f:SelectMethod(method)
+    function f:SelectMethod(method, quick)
         local m = Metrics()
         local companionFastPath = method == "COMPANION"
             and not (Offhand.IsMacClient and Offhand:IsMacClient())
-            and not IsWrathWindowClient() and WindowedState() == "WINDOWED"
+            and not IsWrathWindowClient() and WindowReady()
             and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY"
+        -- A validated plan already loaded in this session must keep its
+        -- checkpoint. A new selection still goes through the normal reset.
         if not companionFastPath then Offhand.SetupPlacement:Reset() end
         self.manualOffhandSide = nil
         if Offhand.ManualDragGuide then
@@ -1254,12 +1412,16 @@ function Onboarding:CreateFrame()
         if Offhand.ManualCanvas then
             Offhand.ManualCanvas:SetGeometryPreference(method == "COMPANION" and "AUTO" or "MANUAL")
         end
+        if quick and method == "COMPANION" then
+            self:SetPage(WindowReady() and 4 or 3)
+            return
+        end
         self.methodDetails = (not companionFastPath and method ~= "MANUAL") and method or nil
         self:SetPage(companionFastPath and 4 or (method == "MANUAL" and 3 or 2))
     end
 
     function f:OpenSoftwareDownload(method)
-        resumeAfterDownload = 2
+        resumeAfterDownload = self.page == 1 and 1 or 2
         self:Hide()
         local dialog
         if method ~= "FANCYZONES" and Offhand.OpenCompanionDownloadDialog then
@@ -1291,13 +1453,13 @@ function Onboarding:CreateFrame()
         if nextPage ~= 2 then self.methodDetails = nil end
         self.page = nextPage
         if self.page ~= 1 then self.calibrationResumeStep = nil end
-        if not self.calibrationResumeStep then
+        self.quickStart = self.page == 1 and OfferCompanion(self)
+        if not self.layoutNotice and not self.calibrationResumeStep then
             Onboarding:SaveProgress(self.page)
             if self.page <= 2 and RestartPage() then
                 OffhandCharDB.guideRestartPage = self.page
             end
         end
-        self.stepText:SetText(string.format(L["ONBOARD_PROGRESS"], math.min(self.page, DISPLAY_PAGE_COUNT), DISPLAY_PAGE_COUNT))
         local titleKey = "ONBOARD_STEP_" .. self.page .. "_TITLE"
         if self.page == 6 then titleKey = "ONBOARD_CALIBRATE_TASK_TITLE" end
         if self.page == 3 then titleKey = "ONBOARD_MODE_TASK_TITLE" end
@@ -1318,6 +1480,8 @@ function Onboarding:CreateFrame()
         if self.page ~= 4 then
             self.pageBody:SetText(L[bodyKey])
             if self.dragDirectionBar then self.dragDirectionBar:Hide() end
+            guideBar:Hide()
+            self.guideSide = nil
             if Offhand.ManualDragGuide then Offhand.ManualDragGuide:Hide() end
         end
         SetShown(self.pauseButton, not (Offhand.IsSetupComplete and Offhand:IsSetupComplete()))
@@ -1367,7 +1531,20 @@ function Onboarding:CreateFrame()
             self.tertiaryActionButton:SetText(L["DISPLAY_CHECK_TITLE"])
             self.tertiaryActionButton:SetScript("OnClick", OpenDisplayCheck)
         end
-        if self.page == 1 and self.calibrationResumeStep then
+        if self.quickStart then
+            self.pageBody:SetText(L.START_WORKSPACE)
+            local main = Offhand.Mainhand
+            local backup = main and main.GetOriginalLayoutBackup and main:GetOriginalLayoutBackup()
+            if backup then self.statusText:SetText(L.HUD_BACKUP_TITLE .. " · " .. backup.name) end
+            self.nextButton:SetText(L.ONBOARD_USE_COMPANION)
+            self.actionButton:SetText(L.ONBOARD_GET_COMPANION)
+            self.actionButton:SetScript("OnClick", function() self:OpenSoftwareDownload("COMPANION") end)
+            self.secondaryActionButton:SetText(L.START_OTHER_METHODS)
+            self.secondaryActionButton:SetScript("OnClick", function() self:SetPage(2) end)
+            self.actionButton:Show()
+            self.secondaryActionButton:SetEnabled(true)
+            self.secondaryActionButton:Show()
+        elseif self.page == 1 and self.calibrationResumeStep then
             self.actionButton:SetText(L["ONBOARD_RESTART_GUIDE"])
             self.actionButton:SetScript("OnClick", function() Onboarding:RequestRestart() end)
             self.actionButton:Show()
@@ -1418,6 +1595,22 @@ function Onboarding:CreateFrame()
         elseif self.page == 4 then
             self.secondaryActionButton:Show()
         end
+        if self.layoutNotice then
+            self.pageTitle:SetText(L["LAYOUT_NOTICE_TITLE"])
+            local message = L["LAYOUT_NOTICE_" .. self.layoutNotice]
+            local main = Offhand.Mainhand
+            if self.layoutNotice == "saved" and main.GetOriginalLayoutExport then
+                local text, name = main:GetOriginalLayoutExport()
+                if text and text ~= "" then
+                    message = message .. "\n\n" .. string.format(L.HUD_BACKUP_NOTICE, name, L.TAB_HELP, L.HUD_BACKUP_TITLE)
+                    self.actionButton:SetText(L.HUD_BACKUP_EXPORT)
+                    self.actionButton:SetScript("OnClick", function() Offhand:ShowHUDBackup() end)
+                    self.actionButton:Show()
+                end
+            end
+            self.pageBody:SetText(message .. "\n\n" .. L["LAYOUT_NOTICE_BODY"])
+            self.nextButton:SetText(L[self.layoutNotice == "pending" and "LAYOUT_NOTICE_RETRY" or "LAYOUT_NOTICE_ACCEPT"])
+        end
         if self.page == 3 then self:RefreshModeState(true)
         elseif self.page == 4 then self:RefreshPlacementState()
         else self:LayoutPage() end
@@ -1437,6 +1630,10 @@ function Onboarding:CreateFrame()
             local preview = Offhand.Viewport:GetWrathGuidePreview(m)
             if preview then return preview end
         end
+        if method == "COMPANION" and self.page == 4 and not IsWrathWindowClient()
+            and m.topologyStatus ~= "RESTORED" then
+            return PendingGuideBounds(m, self.guideFlipped, self.guideSide) or m
+        end
         if method == "MANUAL" or method == "FANCYZONES" then
             if (self.page or 1) >= 2 then
                 local exactBounds = ActiveCompanionDialogBounds(m)
@@ -1450,9 +1647,22 @@ function Onboarding:CreateFrame()
         end
         return m
     end
+    -- Child dialogs may share the temporary anchor, never the proposed layout.
+    function f:GetPendingDialogBounds()
+        if not self:IsShown() or self.page ~= 4 then return end
+        local bounds = self:GetDialogBounds(Metrics())
+        if bounds and bounds.guideOnly then return bounds end
+    end
     f.fitOnMainhand = true
 
     function f:PositionGuide(m, scale)
+        if m and m.guideOnly then
+            self.guideWasSpanned = true
+        else
+            if self.guideWasSpanned or (m and (m.companionTopology or m.isSpanned)) then self.guideSide = nil end
+            self.guideWasSpanned, self.guideFlipped = nil, nil
+        end
+        SetShown(self.moveGuide, m and m.guideOnly or false)
         if self:ApplyDialogAnchor(m, scale) then return end
         self:ClearAllPoints()
         if m and m.isSpanned and m.gameWidth and m.gameWidth > 0 then
@@ -1510,6 +1720,8 @@ function Onboarding:CreateFrame()
         if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
         self.recenterGeneration = (self.recenterGeneration or 0) + 1
         if self.dragDirectionBar then self.dragDirectionBar:Hide() end
+        guideBar:Hide()
+        self.guideSide, self.guideWasSpanned, self.guideFlipped = nil, nil, nil
         if Offhand.ManualDragGuide then
             Offhand.ManualDragGuide:ResetSession()
             Offhand.ManualDragGuide:Hide()
@@ -1603,7 +1815,16 @@ function Onboarding:Open(intent)
         local ready = SetupStatus()
         if not ready or not m or not m.isSpanned or Offhand.SetupPlacement:GetStage() ~= "READY" then resumeStep = 4 end
     end
-    f:SetPage(resumeStep or 1)
+    if Offhand.Mainhand and Offhand.Mainhand.CaptureOriginalLayout and OffhandDB and OffhandDB.onboarding
+        and not OffhandDB.onboarding.layoutNoticeAccepted and not Offhand:IsSetupComplete() then
+        f.layoutNotice = Offhand.Mainhand:CaptureOriginalLayout()
+        f.afterNotice = resumeStep or 1
+        -- Preserve a previously saved step across a close or reload.
+        self:SaveProgress(f.afterNotice)
+    else
+        f.layoutNotice, f.afterNotice = nil, nil
+    end
+    f:SetPage(f.layoutNotice and 1 or resumeStep or 1)
     f:Show()
 end
 

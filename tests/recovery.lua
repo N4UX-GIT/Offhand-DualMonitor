@@ -176,13 +176,18 @@ ShowUIPanel=function(f) f.shown=true end
 GetUIPanel=function() return nil end
 local preview={}
 local priorReport=canvas.lastGatherReport
+local recovered
+addon.WorkspaceVisuals={Recovery=function(_,list) recovered=list end}
 assert(addon.Recovery:Run(preview))
-assert(table.concat(preview,",")=="BookPanel,MissingPanel")
+assert(not recovered and table.concat(preview,",")=="BookPanel,MissingPanel")
 assert(not BookPanel.shown and MissingPanel.x==1100 and addon.db.savedWorkspacePositions.MissingPanel
     and canvas.lastGatherReport==priorReport,"Preview wrote a position, opened a panel or replaced diagnostics")
 VisiblePanel.x=2500
 local selected={BookPanel=true,MissingPanel=true}
 assert(addon.Recovery:Run(nil,selected))
+assert(#recovered==2 and recovered[1]~=recovered[2])
+for _,f in ipairs(recovered) do assert(f==MissingPanel or f==BookPanel) end
+addon.WorkspaceVisuals=nil
 assert(VisiblePanel.x==2500,"A newly missing panel was repaired without appearing in the preview")
 VisiblePanel.x,MissingPanel.x,MissingPanel.y=100,1100,900
 BookPanel.x,BookPanel.shown=100,false
@@ -193,6 +198,69 @@ end
 local ok,_,moved=canvas:GatherSafeUIToMainhand(true)
 assert(ok and moved==2 and VisiblePanel.x==100,'missing-only gather moved a visible panel')
 assert(MissingPanel.x>=1000 and BookPanel.shown and BookPanel.x>=1000)
+local function separated(a,b)
+    return a.x+a.w<=b.x or b.x+b.w<=a.x or a.y+a.h<=b.y or b.y+b.h<=a.y
+end
+assert(separated(MissingPanel,BookPanel),"two recovered panels obscured one another")
+do
+    local x,y=MissingPanel.x,MissingPanel.y
+    -- Reproduce the second confirmation after the first window is already visible.
+    BookPanel.x,BookPanel.y=2400,900
+    local names={}
+    assert(addon.Recovery:Run(names) and #names==1 and names[1]=="BookPanel")
+    assert(BookPanel.x==2400 and MissingPanel.x==x and MissingPanel.y==y)
+    assert(addon.Recovery:Run(nil,{BookPanel=true}))
+    assert(separated(MissingPanel,BookPanel) and MissingPanel.x==x and MissingPanel.y==y)
+    local saved=addon.db.savedMainPositions.BookPanel
+    assert(saved.x==BookPanel.x and saved.y==BookPanel:GetTop())
+    assert(BookPanel.x>=1012 and BookPanel.x+BookPanel.w<=1988 and BookPanel.y>=12 and BookPanel:GetTop()<=788)
+end
+do
+    -- A visible half-scale root blocks the centre only after conversion.
+    local saved=addon.db.savedMainPositions
+    local old=addon.db.savedWorkspacePositions
+    addon.db.savedMainPositions={HalfScale={},Retired={},Forbidden={}}
+    addon.db.savedWorkspacePositions={}
+    HalfScale=frame("HalfScale",2900,700,200,200)
+    HalfScale.GetEffectiveScale=function() return .25 end
+    Retired={IsVisible=function() error("expired provider") end}
+    Forbidden=forbidden
+    SecondLost=frame("SecondLost",-400,20)
+    ThirdLost=frame("ThirdLost",2400,20)
+    UIPanelWindows.SecondLost={};UIPanelWindows.ThirdLost={}
+    local requested={SecondLost=true,ThirdLost=true}
+    assert(addon.Recovery:Run(nil,requested))
+    local centre=frame("Centre",1450,350)
+    assert(separated(SecondLost,centre) and separated(ThirdLost,centre) and separated(SecondLost,ThirdLost))
+    assert(HalfScale.x==2900 and HalfScale.y==700)
+    -- A visible movable window also occupies space before Offhand saves it.
+    -- The preview must not write a position or reserve hidden overlays.
+    addon.db.savedMainPositions={}
+    HalfScale.IsMovable=function() return true end
+    local transparent=frame("Transparent",1450,350)
+    transparent.IsMovable=HalfScale.IsMovable
+    transparent.GetEffectiveAlpha=function() return 0 end
+    UIParent.GetChildren=function() return HalfScale,transparent,forbidden end
+    SecondLost.x,ThirdLost.x=-400,2400
+    local preview={}
+    assert(addon.Recovery:Run(preview) and SecondLost.x==-400 and ThirdLost.x==2400)
+    assert(addon.Recovery:Run(nil,requested))
+    assert(separated(SecondLost,centre) and separated(ThirdLost,centre) and separated(SecondLost,ThirdLost),
+        "a recovered window obscured the untracked movable window at the centre")
+    assert(HalfScale.x==2900 and HalfScale.y==700 and not addon.db.savedMainPositions.HalfScale)
+    HalfScale.shown=false
+    SecondLost.x=-400
+    addon.db.savedMainPositions={}
+    assert(addon.Recovery:Run(nil,{SecondLost=true}))
+    assert(SecondLost.x==1450 and SecondLost.y==350,"hidden windows must not displace a recovery")
+    UIParent.GetChildren=nil
+    SecondLost.w,SecondLost.h,SecondLost.x=1500,1100,2500
+    assert(addon.Recovery:Run(nil,requested))
+    assert(SecondLost.x==1012 and SecondLost:GetTop()==788,"oversized panel lost its title")
+    UIPanelWindows.SecondLost,UIPanelWindows.ThirdLost=nil,nil
+    HalfScale,Retired,Forbidden,SecondLost,ThirdLost=nil,nil,nil,nil,nil
+    addon.db.savedWorkspacePositions,addon.db.savedMainPositions=old,saved
+end
 assert(not MerchantFrame.shown,'recovery must not show a dead NPC interaction')
 assert(addon.db.savedWorkspacePositions.VisiblePanel,'visible workspace ownership was retired')
 BookPanel.shown=false

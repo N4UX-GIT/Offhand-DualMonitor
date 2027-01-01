@@ -1,0 +1,13 @@
+mainhand,build,session,samples,median_sample_interval_ms,visible_blank_ms,update_2_to_3_ms
+left,QA9t,56,687,8.5,43.9,49.3
+left,QA9r,57,770,7.5,50.4,57.5
+left,QA9t,58,801,7.5,35.2,43.8
+left,QA9r,59,691,8.5,52.0,61.3
+left,QA9t,60,682,8.5,50.6,49.5
+right,QA9t,63,699,8.5,43.5,48.4
+right,QA9r,64,790,7.5,52.9,67.8
+right,QA9t,65,787,7.3,35.0,41.8
+right,QA9r,66,700,8.5,51.3,59.9
+right,QA9t,67,684,8.5,35.6,44.7
+right,QA9r,68,798,7.5,39.0,53.3
+right,QA9t,69,782,7.5,29.5,40.7

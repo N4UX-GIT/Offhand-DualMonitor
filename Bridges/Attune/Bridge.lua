@@ -16,7 +16,7 @@
 -- Left alone on purpose: the main window and the raid planner (AceGUI Frame containers), the options
 -- (AceConfigDialog), the minimap button (LibDBIcon), Attune's StaticPopups, the quest reward panel
 -- that slides left when UIParent:GetWidth() leaves no room (rewardUi.Attune_FitRewardFrame, local),
--- and windows the player dragged.
+-- and dragged windows that still overlap a display.
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -53,6 +53,49 @@ local fitter = Shared.NewAnchorFitter({
 local bridge = {}
 
 local tips = 0
+local rescues = 0
+
+-- A mixed-height span can contain empty space inside UIParent. Only reclaim
+-- Attune's own saved anchor, never an in-progress drag or another addon's anchor.
+local function recoverTracker()
+    local f, db = _G[NEXT], _G.Attune_DB
+    local pos = type(db) == "table" and db.nextFrame
+    if type(pos) ~= "table" or db.showNextSteps == false or type(f) ~= "table"
+        or (f.IsForbidden and f:IsForbidden()) or not f.placed or not f:IsShown()
+        or InCombatLockdown() or f:GetNumPoints() ~= 1 or fitter:Holds(NEXT)
+        or type(_G.Attune_NextFrameSave) ~= "function" then return end
+    local point, parent, rel, x, y = f:GetPoint(1)
+    if parent ~= UIParent or point ~= pos.point or rel ~= (pos.rel or pos.point)
+        or not Shared.Near(x, pos.x) or not Shared.Near(y, pos.y) then return end
+
+    local l, b, r, t = f:GetLeft(), f:GetBottom(), f:GetRight(), f:GetTop()
+    local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not (l and b and r and t and r > l and t > b and scale and scale > 0 and base and base > 0) then return end
+    local k = scale / base
+    l, b, r, t = l*k, b*k, r*k, t*k
+    local function overlaps(rect)
+        return l < rect.right and r > rect.left and b < rect.top and t > rect.bottom
+    end
+    local game = API.GetGameRect()
+    if not game.isSpanned or overlaps(game) then return end
+    local workspaces = API.GetWorkspaceRects()
+    if #workspaces == 0 then return end
+    for _, rect in ipairs(workspaces) do
+        if overlaps(rect) then return end
+    end
+
+    -- Reuse the default fitter and its logout handling so the repaired
+    -- position follows Mainhand across subsequent layout changes.
+    local default = { "TOPRIGHT", UIParent, "TOPRIGHT", -40, -220 }
+    if not API.PlaceBridgeWindow("Attune", "restoreDefault", f, default) then return end
+    local dx, dy = Shared.PointDelta("TOPRIGHT")
+    if not fitter:Fit(NEXT) and (not Shared.Near(dx / k, 0) or not Shared.Near(dy / k, 0)) then
+        API.PlaceBridgeWindow("Attune", "undoRecovery", f, {point, parent, rel, x, y})
+        return
+    end
+    if not API.CallBridgeFeature("Attune", "saveTracker", _G.Attune_NextFrameSave, f) then return end
+    rescues = rescues + 1
+end
 
 -- ---------------------------------------------------------------------
 -- Next-steps row tooltips: Attune anchors the tooltip left of a window
@@ -85,12 +128,17 @@ function bridge:Refresh(reason)
     -- The save hook catches the save at logout, which no refresh sees.
     Shared.HookOnce(nil, "Attune_NextFrameSave", "Attune", function() fitter:KeepSaved(NEXT) end)
     Shared.HookOnce(nil, "Attune_NextFrameTip", "Attune", fixTip)
+    Shared.HookOnce(nil, "Attune_NextFrameRefresh", "Attune", function()
+        API.CallBridgeFeature("Attune", "recoverTracker", recoverTracker)
+    end)
+    API.CallBridgeFeature("Attune", "recoverTracker", recoverTracker)
 end
 
 function bridge:GetDiagnostics()
     return Shared.Describe("AttuneAnchors", fitter)
         .. " AttuneSaves=" .. tostring(fitter.saves)
         .. " AttuneTooltips=" .. tostring(tips)
+        .. " AttuneRescues=" .. tostring(rescues)
 end
 
 Shared.Start("Attune", bridge, fitter)

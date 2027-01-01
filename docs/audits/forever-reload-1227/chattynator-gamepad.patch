@@ -1,0 +1,319 @@
+diff --git a/Bridges/Chattynator/Bridge.lua b/Bridges/Chattynator/Bridge.lua
+--- a/Bridges/Chattynator/Bridge.lua
++++ b/Bridges/Chattynator/Bridge.lua
+@@ -14,6 +14,7 @@
+ if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterAddonData) ~= "function" then return end
+ 
+ API.RegisterAddonData("Chattynator", {
++    settings = {chattyPadFit = {store = "character"}},
+     ownership = {
+         { role = "hud.chat", name = "Chattynator", order = 10, detect = { present = "Chattynator" } },
+         { role = "hud.layoutSignature", name = "Chattynator", order = 120, detect = { present = "Chattynator" } },
+@@ -105,7 +106,10 @@
+         -- As with KeepClamp, Restore Window can rescale a native inset
+         -- without a setter call. WatchDrag records explicit provider writes.
+         local resized = dragHooks[frame] and (not Near(width,old.width) or not Near(height,old.height))
+-        if (Near(l,old.left) or (resized and h.PublicNumber(l) and l < 0))
++        if old.right then
++            if l == 0 and t == 0 and b == 0
++                and (Near(r,old.right) or (resized and h.PublicNumber(r) and r > 0)) then SetInset(frame,0,0,0) end
++        elseif (Near(l,old.left) or (resized and h.PublicNumber(l) and l < 0))
+             and r == 0 and t == 0 and b == 0 then SetInset(frame,0,0,0) end
+     end
+ end
+@@ -114,6 +118,7 @@
+     if dragHooks[frame] then return end
+     local function Drag()
+         if fit and fit.frame == frame then
++            if fit.right then API.SetBridgeCharacterSetting("Chattynator","chattyPadFit",nil) end
+             manual = frame
+             API.CallBridgeFeature("Chattynator", "drag", ReleaseFit, h)
+         end
+@@ -131,37 +136,89 @@
+     dragHooks[frame] = true
+ end
+ 
+-local function FitChat(frame, h, m)
++-- A bottom-centred keyboard window can cover the native Gamepad player.
++-- Only the user can opt a specific placement into this visual adjustment.
++-- Reconstruct the unclamped rectangle from its point so a successful fit
++-- does not look like a resolved collision on the next layout tick.
++local function PadPlan(frame, h, m, request)
++    if not m or (m ~= restored and not (m.paddedDualDisplay and m.controllerAimActive))
++        or not API.IsNativeGamepadInterface() or API.IsControllerOwned() then return end
++    local saved = API.GetBridgeCharacterSetting("Chattynator","chattyPadFit")
++    if not request and type(saved) ~= "table" then return end
++    local player = _G.PlayerFrame
++    if not ReviewedVersion() or not player or player:IsForbidden() or not player:IsVisible()
++        or not h.CanLayoutAddonOptions(frame) or not frame:IsVisible() or API.IsHUDEditing()
++        or not frame.ScrollingMessages or not frame.ButtonsBar or not frame.TabsBar
++        or not Near(frame:GetEffectiveScale(),UIParent:GetEffectiveScale()) then return end
++    local p, u = h.ReadWindowPoint(frame), h.ReadWindowPoint(player)
++    if not p or p[1] ~= "BOTTOM" or p[2] ~= UIParent or p[3] ~= "BOTTOM"
++        or not u or u[1] ~= "BOTTOMRIGHT" or u[2] ~= UIParent or u[3] ~= "BOTTOM" then return end
++    local l,r,t,b = h.FrameBounds(player)
++    local w,hgt = frame:GetWidth(),frame:GetHeight()
++    if not l or not h.PublicNumber(w) or not h.PublicNumber(hgt) or w <= 0 or hgt <= 0 then return end
++    local x,y = (width-w)/2+p[4],p[5]
++    local limit = l-12
++    if x >= r or x+w <= l or y >= t or y+hgt <= b or limit-w < m.gameLeft+12
++        or x < m.gameLeft or x+w > m.gameRight or y < m.gameBottom or y+hgt > m.gameTop then return end
++    local profile = _G.CHATTYNATOR_CURRENT_PROFILE
++    if not request and (saved.profile ~= profile or not Near(p[4],saved.x) or not Near(p[5],saved.y)
++        or not Near(w,saved.w) or not Near(hgt,saved.h) or not Near(u[4],saved.playerX)
++        or not Near(u[5],saved.playerY) or not Near(r-l,saved.playerW) or not Near(t-b,saved.playerH)) then return end
++    return width-limit, request and {x=p[4],y=p[5],w=w,h=hgt,profile=profile,
++        playerX=u[4],playerY=u[5],playerW=r-l,playerH=t-b}
++end
++
++local function FitChat(frame, h, m, request)
++    -- Restore Window retains the same native player and saved chat anchors.
++    -- Use the verified single-window rectangle to recompute the inset.
++    if restored and API.IsNativeGamepadInterface() then m = restored end
+     if not m then manual = nil end
+-    local eligible = m and frame and manual ~= frame and not m.paddedDualDisplay
++    local right, placement
++    if request or manual ~= frame then right, placement = PadPlan(frame,h,m,request) end
++    local eligible = right or (m and m ~= restored and frame and manual ~= frame and not m.paddedDualDisplay
+         and h.CanLayoutAddonOptions(frame) and frame:IsVisible()
+         and frame.ScrollingMessages and frame.ButtonsBar and frame.TabsBar
+         and not API.IsControllerOwned() and not API.IsNativeGamepadInterface() and not API.IsHUDEditing()
+-        and ReviewedVersion()
++        and ReviewedVersion())
+     if fit then
+         if eligible and frame == fit.frame and not fit.external and frame:IsClampedToScreen()
++            and ((not right and not fit.right) or Near(right,fit.right))
+             and frame:GetScale() == (fit.scale or 1) and h.OwnsOptionsPoint(frame, fit)
+             and fit.width == width and fit.height == height and fit.edge == m.workspaceRight
+             and fit.w == frame:GetWidth() and fit.h == frame:GetHeight() then return end
+-        if frame == fit.frame and eligible and (fit.external or not h.OwnsOptionsPoint(frame,fit)
++        if frame == fit.frame and (eligible or fit.right) and (fit.external or (not request and not h.OwnsOptionsPoint(frame,fit))
+             or frame:GetScale() ~= (fit.scale or 1)) then manual, eligible = frame, false end
+         ReleaseFit(h)
+     end
+     if fit or not eligible or not hooksecurefunc or (IsMouseButtonDown and IsMouseButtonDown("LeftButton"))
+-        or not Near(m.workspaceTop,height) or not Near(m.workspaceBottom,0)
++        or (not right and (not Near(m.workspaceTop,height) or not Near(m.workspaceBottom,0)))
+         or not API.HasBridgeMethods("Chattynator","fit",frame,"GetScale","SetScale","GetClampRectInsets",
+             "SetClampRectInsets","IsClampedToScreen","SetClampedToScreen","StartMoving","StartSizing")
+         or not frame:IsClampedToScreen() or frame:GetScale() ~= 1
+         or not Near(frame:GetEffectiveScale(),UIParent:GetEffectiveScale()) then return end
+     local p = h.ReadWindowPoint(frame)
+-    if not p or p[1] ~= "TOPLEFT" or p[2] ~= UIParent or p[3] ~= "TOPLEFT"
+-        or p[5] > 0 or p[5] < -height * .1 then return end
++    if not p or (not right and (p[1] ~= "TOPLEFT" or p[2] ~= UIParent or p[3] ~= "TOPLEFT"
++        or p[5] > 0 or p[5] < -height * .1)) then return end
+     local l,r,t,b = frame:GetClampRectInsets()
+     if l ~= 0 or r ~= 0 or t ~= 0 or b ~= 0 then return end
+     local x,w,hgt = p[4],frame:GetWidth(),frame:GetHeight()
+     if not h.PublicNumber(w) or not h.PublicNumber(hgt) or w <= 0 or hgt <= 0 then return end
+     local pending = {frame=frame,applied=p,width=width,height=height,edge=m.workspaceRight,w=w,h=hgt}
+-    if Near(m.workspaceLeft,0) and Near(m.workspaceRight,m.gameLeft)
++    if right then
++        WatchDrag(frame,h)
++        SetInset(frame,right,0,0)
++        pending.right = select(2,frame:GetClampRectInsets())
++        if not Near(pending.right,right) then return end
++        fit = pending
++        local left, edge = h.FrameBounds(frame)
++        if not left or left < m.gameLeft or math.abs(edge-(width-right)) > 1 or not h.OwnsOptionsPoint(frame,fit)
++            or (request and not API.SetBridgeCharacterSetting("Chattynator","chattyPadFit",placement)) then
++            manual = frame
++            ReleaseFit(h)
++        else
++            manual = nil
++        end
++    elseif Near(m.workspaceLeft,0) and Near(m.workspaceRight,m.gameLeft)
+         and x > 0 and x+w/2 < m.workspaceRight and x+w > m.workspaceRight and hgt-p[5] > height then
+         -- A taller-than-screen window straddling the seam cannot be rescued
+         -- by clamping alone. Include the saved margins in the scale limit.
+@@ -368,6 +425,16 @@
+     local frame = PrimaryWindow()
+     local zones = Offhand.WorkspaceZones
+     if zones and API.IsEnabled() and zones:HasPanel("PrimaryChatWindow") then
++        -- HasPanel reports the saved assignment even when ZoneChat:GetWindow
++        -- is unavailable in the native Gamepad interface.
++        -- Keep the keyboard assignment and use only the opted-in clamp here.
++        if metrics and metrics.paddedDualDisplay and metrics.controllerAimActive
++            and API.IsNativeGamepadInterface() and not API.IsControllerOwned()
++            and (reason == "padChatFit" or API.GetBridgeCharacterSetting("Chattynator","chattyPadFit"))
++            and frame and frame:IsShown() and not state.frame and not correction then
++            if ZoneChat:Release() then FitChat(frame,h,metrics,reason == "padChatFit") end
++            return
++        end
+         if fit and not ExistingFitScale(frame,h) then ReleaseFit(h) end
+         if correction then KeepClamp(h) end
+         if state.frame then h.FitPaddedWindow(frame,state,nil,"Chattynator") end
+@@ -387,8 +454,8 @@
+     if state.frame or (metrics and metrics.paddedDualDisplay) then
+         h.FitPaddedWindow(frame, state, metrics, "Chattynator")
+     end
+-    if fit or not state.frame then FitChat(frame,h,metrics) end
+-    if restored and not state.frame then RestoreChat(frame, h) end
++    if fit or not state.frame then FitChat(frame,h,metrics,reason == "padChatFit") end
++    if restored and not state.frame and not fit then RestoreChat(frame, h) end
+ end
+ 
+ -- Layout and persistence run while display writes are suspended. Retry in
+@@ -451,4 +518,25 @@
+     end
+ end
+ 
++local function PadCommand(msg)
++    local cmd = (msg or ""):lower():match("^%s*(.-)%s*$")
++    if cmd ~= "fit" and cmd ~= "off" then
++        API.Print("Use /ohpadchat fit to clear the Gamepad player frame, or /ohpadchat off to undo.")
++    elseif InCombatLockdown() or API.IsGeometryTransitionActive() or API.IsLoggingOut() then
++        API.Print("Try again out of combat once the display has settled.")
++    elseif cmd == "off" then
++        API.SetBridgeCharacterSetting("Chattynator","chattyPadFit",nil)
++        if fit and fit.right then ReleaseFit(API.GetOptionsWindowHelpers()) end
++        API.Print("Gamepad chat adjustment disabled.")
++    else
++        API.RefreshBridge("Chattynator","padChatFit")
++        API.Print(fit and fit.right and "Gamepad chat adjusted for this placement. Use /ohpadchat off to undo."
++            or "No eligible overlap found. Check Gamepad mode, the active display layout and the available space on Mainhand.")
++    end
++end
++if SlashCmdList then
++    SLASH_OFFHANDPADCHAT1 = "/ohpadchat"
++    SlashCmdList.OFFHANDPADCHAT = function(msg) API.CallBridgeFeature("Chattynator","padChat",PadCommand,msg) end
++end
++
+ API.RegisterBridge("Chattynator", bridge)
+diff --git a/docs/BRIDGE-AUDIT.md b/docs/BRIDGE-AUDIT.md
+--- a/docs/BRIDGE-AUDIT.md
++++ b/docs/BRIDGE-AUDIT.md
+@@ -5,7 +5,7 @@
+ Reviewed 185 Lua files across 148 integration folders and Shared in 6 manifests.
+ Each count below is a number of folders. Some use several paths.
+ 
+-**anchor** 88 | **bag** 8 | **data** 46 | **dispatch** 1 | **feature** 11 | **in-place** 8 | **map** 3 | **options** 5 | **placement** 21 | **probe** 4 | **rect** 5 | **registry** 29 | **secondary** 11 | **shared** 91 | **special** 7
++**anchor** 88 | **bag** 8 | **data** 46 | **dispatch** 2 | **feature** 11 | **in-place** 8 | **map** 3 | **options** 5 | **placement** 21 | **probe** 4 | **rect** 5 | **registry** 29 | **secondary** 11 | **shared** 91 | **special** 7
+ 
+ Shared startup and direct registry callbacks use core isolation. Data covers declarative registrations. Anchor, secondary and rect denote owned fitters. Placement and in-place denote verified writes. Options identifies shared window fitting. Probe means an explicit provider method check. Feature and dispatch mark additional protected entry points. Bag and map indicate provider declarations. Special operations are listed below.
+ 
+@@ -60,7 +60,7 @@
+ | [Capping](../Bridges/Capping/) | Capping | anchor, shared | [bridge-capping.lua](../tests/bridge-capping.lua) |
+ | [Carbonite](../Bridges/Carbonite/) | Carbonite | data | [bridge-data-registration.lua](../tests/bridge-data-registration.lua) |
+ | [Cell](../Bridges/Cell/) | Cell | data | [bridge-data-registration.lua](../tests/bridge-data-registration.lua) |
+-| [Chattynator](../Bridges/Chattynator/) | Chattynator | data, feature, in-place, options, placement, probe, registry, special | [workspace-chattynator.lua](../tests/workspace-chattynator.lua) |
++| [Chattynator](../Bridges/Chattynator/) | Chattynator | data, dispatch, feature, in-place, options, placement, probe, registry, special | [workspace-chattynator.lua](../tests/workspace-chattynator.lua) |
+ | [ClassicUIForever](../Bridges/ClassicUIForever/) | ClassicUIForever | data | [escape-and-bags.lua](../tests/escape-and-bags.lua) |
+ | [ConsolePort](../Bridges/ConsolePort/) | ConsolePort | data | [mainhand-placement.lua](../tests/mainhand-placement.lua) |
+ | [CooldownManagerCentered](../Bridges/CooldownManagerCentered/) | CooldownManagerCentered | anchor, shared | [bridge-cooldownmanagercentered.lua](../tests/bridge-cooldownmanagercentered.lua) |
+diff --git a/tests/forever-chattynator-gamepad.lua b/tests/forever-chattynator-gamepad.lua
+new file mode 100644
+--- /dev/null
++++ b/tests/forever-chattynator-gamepad.lua
+@@ -0,0 +1,110 @@
++-- Forever 71619. Model the native clamp separately from GetPoint, which
++-- Chattynator 250 persists from both OnSizeChanged and the end of a drag.
++local function yes() return true end
++local function no() return false end
++local pad, combat, editing, version = true, false, false, "250"
++InCombatLockdown = function() return combat end
++C_AddOns = {GetAddOnMetadata=function() return version end}
++OffhandCharDB, SlashCmdList, CHATTYNATOR_CURRENT_PROFILE = {}, {}, "DEFAULT"
++local screen=5850
++UIParent = {GetWidth=function() return screen end, GetHeight=function() return 1097 end,
++    GetEffectiveScale=function() return .7 end}
++local m = {paddedDualDisplay=true,controllerAimActive=true,gameLeft=1950,gameRight=3900,
++    gameTop=1097,gameBottom=0,workspaceLeft=0,workspaceRight=1950,workspaceTop=1097,workspaceBottom=0}
++local owner = {IsForbidden=no}
++local function window(pt,x,y,w,h)
++    local f = {point={pt,UIParent,"BOTTOM",x,y}, w=w,h=h,inset=0,IsVisible=yes,IsShown=yes,IsForbidden=no,
++        GetEffectiveScale=UIParent.GetEffectiveScale, GetScale=function() return 1 end, IsProtected=no,
++        GetWidth=function(self) return self.w end, GetHeight=function(self) return self.h end,
++        GetPoint=function(self) return unpack(self.point) end,GetNumPoints=function() return 1 end,
++        ClearAllPoints=function() error("point write") end,SetPoint=function() error("point write") end}
++    function f:GetRight()
++        return math.min(screen-self.inset,screen/2+self.point[4]+(self.point[1]=="BOTTOM" and self.w/2 or 0))
++    end
++    function f:GetLeft() return self:GetRight()-self.w end
++    function f:GetBottom() return self.point[5] end
++    function f:GetTop() return self:GetBottom()+self.h end
++    return f
++end
++PlayerFrame=window("BOTTOMRIGHT",-185,295,232,100)
++local chat=window("BOTTOM",-270,16,500,502)
++chat.ScrollingMessages,chat.ButtonsBar,chat.TabsBar={},{},{}
++function chat:GetParent() return owner end
++function chat:GetID() return 1 end
++function chat:SavePosition() error("vendor write") end
++function chat:SetScale() error("scale write") end
++function chat:IsClampedToScreen() return self.clamped~=false end
++function chat:SetClampedToScreen(v) self.clamped=v end
++function chat:GetClampRectInsets() return 0,self.inset,0,0 end
++function chat:SetClampRectInsets(l,r,t,b)
++    assert(not combat and l==0 and t==0 and b==0)
++    self.inset=r
++end
++chat.StartMoving,chat.StartSizing=no,no
++function hooksecurefunc(f,key,cb)
++    local fn=f[key]
++    f[key]=function(...) fn(...);cb(...) end
++end
++function owner:GetPoint() return "TOPLEFT",chat end
++Chattynator={API={GetHyperlinkHandler=function() return owner end}}
++local addon={isForever=true,db={enabled=true},modules={}}
++local bridges=dofile("tests/support/core-bridges.lua").Load(addon)
++assert(loadfile("Core/PopupBounds.lua"))("Offhand",addon)
++local api=addon.API
++api.IsForeverClient,api.IsControllerOwned,api.IsLoggingOut,api.IsGeometryTransitionActive=yes,no,no,no
++api.IsNativeGamepadInterface=function() return pad end
++api.IsHUDEditing=function() return editing end
++api.GetOptionsMetrics=function() return m end
++api.GetViewportMetrics=function() return {} end
++assert(loadfile("Bridges/Chattynator/Bridge.lua"))("Offhand",addon)
++local function refresh() bridges:Refresh("geometry"); assert(not bridges.errors.Chattynator, tostring(bridges.errors.Chattynator)) end
++local command=assert(SlashCmdList.OFFHANDPADCHAT)
++local function clear() assert(chat.inset==0 and chat.point[2]==UIParent) end
++local function fitted()
++    assert(chat:GetRight()==PlayerFrame:GetLeft()-12 and chat:GetLeft()>m.gameLeft)
++    assert(chat.point[4]==-270 and chat.w==500 and OffhandCharDB.chattyPadFit)
++end
++refresh(); clear()
++command("fit"); fitted()
++refresh(); fitted()
++m.workspaceLeft=3900;m.workspaceRight=5850;refresh();fitted()
++-- A keyboard workspace assignment is still recorded in native Gamepad.
++local restored=0
++addon.WorkspaceZones={HasPanel=yes, Restore=function(_,f)
++    assert(f==chat and chat.inset==0)
++    if not pad then restored=restored+1 end
++end}
++refresh();fitted()
++pad=false;refresh();clear();assert(restored==1)
++pad=true;refresh();fitted()
++combat=true;command("off");refresh();fitted();combat=false
++command("off");clear();assert(not OffhandCharDB.chattyPadFit)
++command("fit");fitted();command("off");clear()
++addon.WorkspaceZones=nil
++chat.point[4]=-700;command("fit");clear();assert(not OffhandCharDB.chattyPadFit)
++chat.point[4]=-270;command("fit");fitted()
++pad=false;refresh();clear();pad=true;refresh();fitted()
++m.controllerAimActive=false;refresh();clear();m.controllerAimActive=true
++editing=true;refresh();clear();editing=false;refresh();fitted()
++local span=m;m=nil;refresh();clear()
++-- The native interface still has the same overlap after Restore Window.
++screen=2133
++api.GetViewportMetrics=function() return {topologyStatus="RESTORED",isSpanned=false,
++    screenWidth=screen,screenHeight=1097,gameLeft=0,gameRight=screen,gameBottom=0,gameTop=1097,workspaceRight=0} end
++refresh(); assert(chat:GetRight()==PlayerFrame:GetLeft()-12 and chat:GetLeft()>0)
++pad=false;refresh();clear()
++pad=true;screen=5850;m=span;refresh();fitted()
++CHATTYNATOR_CURRENT_PROFILE="Other";refresh();clear()
++CHATTYNATOR_CURRENT_PROFILE="DEFAULT";refresh();fitted()
++PlayerFrame.point[4]=-190;refresh();clear();PlayerFrame.point[4]=-185;refresh();fitted()
++chat.w=501;refresh();clear();chat.w=500;refresh();fitted()
++version="251";refresh();clear();version="250";refresh();fitted()
++chat.point[4]=-300;refresh();clear();assert(chat.point[4]==-300)
++chat.point[4]=-270;refresh();clear()
++command("fit"); fitted()
++chat:StartMoving();refresh();clear();assert(not OffhandCharDB.chattyPadFit)
++command("fit");fitted();chat:StartSizing();refresh();clear();assert(not OffhandCharDB.chattyPadFit)
++m.gameLeft=2000;command("fit");clear();m.gameLeft=1950
++command("fit");fitted()
++chat:SetClampRectInsets(0,31,0,0);refresh();command("off");assert(chat.inset==31)
++print("PASS Chattynator Gamepad placement, persistence and ownership")

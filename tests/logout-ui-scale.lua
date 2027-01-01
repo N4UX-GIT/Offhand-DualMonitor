@@ -74,6 +74,8 @@ C_Timer = {
 local addon, mainEvent, logout = setup()
 local spannedScale, beforeScaleWrites, beforeResets = scale, scaleWrites, worldResets
 local layoutWrites, rawRestores, rawUpdates, rawRefreshes, panelRestores = 0, 0, 0, 0, 0
+local presentationWrites = 0
+addon.CinematicPresentation = { Apply = function() presentationWrites = presentationWrites + 1 end }
 addon.UpdateCanvas = function() layoutWrites = layoutWrites + 1 end
 addon.RawMouse = {
     Restore = function() rawRestores = rawRestores + 1 end,
@@ -98,6 +100,7 @@ assert(scale == spannedScale and scaleWrites == beforeScaleWrites,
 assert(pendingTimer.cancelled and #timers == 1,
     "PLAYER_LOGOUT did not cancel existing display work or accepted a new notification")
 assert(rawRestores == 1 and worldResets == beforeResets + 1, "legacy logout cleanup did not run")
+assert(presentationWrites == 0, "logout reapplied runtime presentation after resetting the viewport")
 mainEvent(nil, "DISPLAY_SIZE_CHANGED")
 pendingTimer.callback() -- A timer already dispatched before cancellation must be harmless.
 addon.Viewport:ApplyGlobalScale()

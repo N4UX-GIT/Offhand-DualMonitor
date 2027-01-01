@@ -30,6 +30,56 @@ local function IsPublicNumber(value)
     return IsPublic(value) and type(value) == "number" and value > -math.huge and value < math.huge
 end
 
+-- Only explicit missing-window recovery shares a placement pass. Measure in
+-- UIParent units, including windows saved by an earlier confirmation.
+local function ReservePanel(occupied, frame, mainhand)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) or not frame:IsVisible() then return end
+    local x, y = frame:GetLeft(), frame:GetTop()
+    local w, h = frame:GetWidth(), frame:GetHeight()
+    local scale, parent = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not IsPublicNumber(x) or not IsPublicNumber(y) or not IsPublicNumber(w) or not IsPublicNumber(h)
+        or not IsPublicNumber(scale) or not IsPublicNumber(parent)
+        or w <= 0 or h <= 0 or scale <= 0 or parent <= 0 then return end
+    local k = scale / parent
+    if mainhand and (x*k >= mainhand.gameRight or (x+w)*k <= mainhand.gameLeft
+        or (y-h)*k >= mainhand.gameTop or y*k <= mainhand.gameBottom) then return end
+    occupied[#occupied+1] = {left=x*k, right=(x+w)*k, top=y*k, bottom=(y-h)*k}
+end
+
+local function RecoveryAnchor(occupied, cx, cy, width, height, minX, maxX, minY, maxY)
+    local bestX, bestY, leastOverlap, nearest
+    local function Try(x, y)
+        x, y = math.max(minX, math.min(x, maxX)), math.max(minY, math.min(y, maxY))
+        local overlap = 0
+        for _, r in ipairs(occupied) do
+            local dx = math.min(x+width, r.right) - math.max(x, r.left)
+            local dy = math.min(y, r.top) - math.max(y-height, r.bottom)
+            if dx > 0 and dy > 0 then overlap = overlap + dx*dy end
+        end
+        local distance = (x-cx)^2 + (y-cy)^2
+        if not leastOverlap or overlap < leastOverlap or overlap == leastOverlap and distance < nearest then
+            bestX, bestY, leastOverlap, nearest = x, y, overlap, distance
+        end
+    end
+    Try(cx, cy)
+    if leastOverlap == 0 then return cx, cy end
+    -- Prefer adjacent space. On crowded or undersized screens keep the
+    -- existing title-bar bounds and choose the least obstructed location.
+    for _, r in ipairs(occupied) do
+        Try(r.right+mainhandInset, cy)
+        Try(r.left-width-mainhandInset, cy)
+        Try(cx, r.bottom-mainhandInset)
+        Try(cx, r.top+height+mainhandInset)
+    end
+    if leastOverlap > 0 then
+        Try(minX, maxY)
+        Try(maxX, maxY)
+        Try(minX, minY)
+        Try(maxX, minY)
+    end
+    return bestX, bestY
+end
+
 local function ReadMapNumber(getter, arg)
     if type(getter) ~= "function" then return end
     local ok, value = pcall(getter, arg)
@@ -362,6 +412,9 @@ function Placement.InstallSingleScreen(Canvas, services)
             end
         end
         if not recovery then return false end
+        -- An old workspace anchor is not a single-screen placement. Leave
+        -- the Retail sheet free to slide alongside the Warband transfer panel.
+        if Offhand.isRetail and not Offhand.isForever and name == "CharacterFrame" then return false end
         -- Retail lays out the combined backpack and reagent bag together.
         -- A shared fallback point would stack every saved bag on the same slots.
         local nativeBag = name == "ContainerFrameCombinedBags" or tostring(name):match("^ContainerFrame%d+$")
@@ -522,7 +575,7 @@ function Placement.InstallMainhand(Canvas, services)
     -- Professions or Collections panel can open on the wrong monitor. Mainhand
     -- placements use physical UIParent coordinates and are clamped on every
     -- restore so display changes cannot strand a panel off screen.
-    function Canvas:PlacePanelOnMainhand(frame, metrics, position, preserveContained, recoveryAction, anchorOnly, previewOnly)
+    function Canvas:PlacePanelOnMainhand(frame, metrics, position, preserveContained, recoveryAction, anchorOnly, previewOnly, occupied)
         local nonMovableSystemPanels = services.GetNonMovablePanels()
         if not frame or (InCombatLockdown and InCombatLockdown()) or not Offhand.db
             or not Offhand.db.enabled then return false end
@@ -610,6 +663,9 @@ function Placement.InstallMainhand(Canvas, services)
         end
         local clampedX = math.max(minX, math.min(targetX, maxX))
         local clampedY = math.max(minY, math.min(targetY, maxY))
+        if occupied and #occupied > 0 then
+            clampedX, clampedY = RecoveryAnchor(occupied, clampedX, clampedY, width, height, minX, maxX, minY, maxY)
+        end
         local pointFactor = parentScale / frameScale
 
         local frameState = Offhand.CanvasFrameState
@@ -699,7 +755,7 @@ function Placement.InstallMainhand(Canvas, services)
     -- Recovery is an explicit out-of-combat hardware action. Unlike a generic
     -- re-anchor, it must also retire Offhand's workspace ownership or the next
     -- OnShow/restore pass will put the panel back on the secondary display.
-    function Canvas:GatherSafeUIToMainhand(missingOnly, onlyFrame, previewNames, selectedNames)
+    function Canvas:GatherSafeUIToMainhand(missingOnly, onlyFrame, previewNames, selectedNames, recovered)
         local playerInCombat = InCombatLockdown and InCombatLockdown() or false
         if not playerInCombat and UnitAffectingCombat then
             local ok, active = pcall(UnitAffectingCombat, "player")
@@ -716,6 +772,13 @@ function Placement.InstallMainhand(Canvas, services)
             Offhand.db.savedMainPositions = Offhand.db.savedMainPositions or {}
         end
 
+        local occupied
+        if missingOnly and not previewNames then
+            occupied = {}
+            for name in pairs(Offhand.db.savedMainPositions) do
+                pcall(ReservePanel, occupied, _G[name])
+            end
+        end
         local candidates = {}
         local function Add(frame)
             if frame then
@@ -734,8 +797,18 @@ function Placement.InstallMainhand(Canvas, services)
             if UIParent.GetChildren then
                 for _, child in ipairs({UIParent:GetChildren()}) do
                     pcall(function()
-                        if not (child.IsForbidden and child:IsForbidden())
-                            and child.IsMovable and child:IsMovable() then Add(child) end
+                        if child.IsForbidden and child:IsForbidden() then return end
+                        if not child.IsMovable or not child:IsMovable() then return end
+                        Add(child)
+                        -- Include visible movable windows even when the player has
+                        -- never saved a Mainhand position for them. Reserve space
+                        -- before placing any selected window, without claiming it.
+                        if not occupied or not Offhand.Recovery then return end
+                        local name = child:GetName()
+                        if IsPublic(name) and name and not Offhand.db.savedMainPositions[name]
+                            and Offhand.Recovery.Inspect(child, metrics) == "visible" then
+                            ReservePanel(occupied, child, metrics)
+                        end
                     end)
                 end
             end
@@ -796,13 +869,14 @@ function Placement.InstallMainhand(Canvas, services)
                     pcall(frame.SetScale, frame, 1)
                 end
                 local called, placed = pcall(self.PlacePanelOnMainhand,
-                    self, frame, metrics, nil, false, true, false, previewNames ~= nil)
+                    self, frame, metrics, nil, false, true, false, previewNames ~= nil, occupied)
                 placed = called and placed
                 if previewNames and placed then previewNames[#previewNames+1] = reportName end
                 if placed and not previewNames and missingOnly and foreverMap and Offhand.Recovery then
                     placed = Offhand.Recovery.Inspect(frame, metrics) == "visible"
                 end
                 if placed then
+                    if recovered and not previewNames then recovered[#recovered+1] = frame end
                     report[#report + 1] = reportName .. "=moved"
                     moved = moved + 1
                 end
@@ -847,6 +921,7 @@ function Placement.InstallMainhand(Canvas, services)
                     end)
                     report[#report + 1] = reportName .. "=" .. reason
                 end
+                if placed and occupied then pcall(ReservePanel, occupied, frame) end
             elseif not inspected then
                 skipped = skipped + 1
                 report[#report + 1] = "uninspectable=skipped"
@@ -1204,7 +1279,8 @@ function Placement.Install(Canvas, services)
     end
 
     local function RestoreCombatSavedAnchor(frame, workspace, position)
-        if combatAnchorRepairing[frame] or type(position) ~= "table" or position.autoRoute
+        if (Offhand.WorkspaceZones and Offhand.WorkspaceZones:HasPanel(frame:GetName()))
+            or combatAnchorRepairing[frame] or type(position) ~= "table" or position.autoRoute
             or not IsPublicNumber(position.x) or not IsPublicNumber(position.y)
             or not Canvas.CanManagePanelsFromAddon()
             or Offhand.CanvasCompatibility.HasPanelManagementOwner()

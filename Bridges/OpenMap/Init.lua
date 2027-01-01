@@ -85,4 +85,7 @@ function bridge:GetSettingsContributions(slot)
     end
 end
 
+function bridge:CollectSupport(probe)
+    if Provider.IsWindowHeld then probe:Value("held",Provider.IsWindowHeld()) end
+end
 API.RegisterBridge("OpenMap", bridge)

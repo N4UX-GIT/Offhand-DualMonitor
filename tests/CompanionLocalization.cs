@@ -101,7 +101,7 @@ namespace Offhand.Companion
                         profiles.CreateControl();
                         profiles.Scale(factor);
                         LayoutAll(profiles);
-                        Check(Children(profiles).OfType<ComboBox>().Single().DisplayMember == "Name", code + " binding");
+                        Check(Children(profiles).OfType<ComboBox>().Single(box => box.AccessibleName == Loc.T("Saved workspace profiles")).DisplayMember == "Name", code + " binding");
                         foreach (string action in new[] { "Save as new", "Update selected", "Load selected", "Rename", "Delete" })
                             Check(!Children(profiles).OfType<Button>().Single(b => b.Text == Loc.T(action)).Enabled,
                                 code + " empty profile action " + action);

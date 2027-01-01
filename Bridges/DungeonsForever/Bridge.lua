@@ -123,7 +123,28 @@ local function watchMiniClicks()
     watchedMini = mini
 end
 
+-- These windows are constructed inside Open. Their first OnShow precedes
+-- discovery by the normal refresh, so fit at the return of each public opener.
+local function discoverWindows()
+    local df = _G.DF_NS
+    if type(df) ~= "table" then return end
+    Shared.HookOnce(df, "Open", "DungeonsForever:Main", function()
+        fitter:Watch("DungeonsForever_MainFrame")
+    end)
+    if type(df.SettingsWindow) == "table" then
+        Shared.HookOnce(df.SettingsWindow, "Open", "DungeonsForever:Settings", function()
+            fitter:Watch("DungeonsForeverSettingsFrame")
+        end)
+    end
+    if type(df.ZoneHintList) == "table" then
+        Shared.HookOnce(df.ZoneHintList, "Open", "DungeonsForever:List", function()
+            fitter:Watch("DFZoneHintListPanel")
+        end)
+    end
+end
+
 function bridge:Refresh(reason)
+    API.CallBridgeFeature("DungeonsForever", "windows", discoverWindows)
     fitter:Refresh()
     watchMiniClicks()
 end

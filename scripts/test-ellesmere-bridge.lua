@@ -9,8 +9,8 @@ for _,folder in ipairs({"EllesmereUI","EllesmereUIActionBars","EllesmereUIUnitFr
     local toc=assert(io.open(arg[1].."/../"..folder.."/"..folder..".toc","r"))
     versions[folder]=toc:read("*a"):match("## Version:%s*([^%s]+)")
     toc:close()
-    assert(versions[folder]=="10.2" or versions[folder]=="10.2.2",
-        folder.." version changed, review replay assumptions")
+    -- Use the real metadata. The production bridge owns the review policy.
+    assert(versions[folder] and versions[folder]~="",folder.." missing version")
     assert(versions[folder]==versions.EllesmereUI,folder.." does not match the EllesmereUI version")
 end
 print("Replaying EllesmereUI "..versions.EllesmereUI)
@@ -40,7 +40,7 @@ function frame:GetEffectiveScale() return scale end
 function frame:GetName() return self.name end
 function frame:GetParent() return self.parent or UIParent end
 function frame:GetNumPoints() return #self.points end
-function frame:GetPoint(i) return unpack(self.points[i or 1]) end
+function frame:GetPoint(i) return unpack(self.points[i or 1] or {}) end
 function frame:ClearAllPoints() self.points={} end
 function frame:SetPoint(p,parent,q,x,y)
     assert(parent==UIParent)
@@ -51,6 +51,7 @@ end
 function frame:GetRect()
     local w,h=UIParent:GetSize()
     local p,_,q,x,y=self:GetPoint()
+    if not p then return end
     if self.edge then
         local _,_,_,x2,y2=self:GetPoint(2)
         if self.key=="SCREEN_BOTTOM" then return x,y-1,w+x2-x,1 end

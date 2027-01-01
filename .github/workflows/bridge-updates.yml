@@ -1,0 +1,19 @@
+name: Forever addon update watch
+on:
+  schedule:
+    - cron: '23 6 * * 2'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check-publishers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate provider matching and unavailable listings
+        run: python3 -m unittest discover -s tests -p test_bridge_updates.py
+      - name: Compare tracked Forever file IDs
+        run: python3 scripts/watch_bridge_updates.py

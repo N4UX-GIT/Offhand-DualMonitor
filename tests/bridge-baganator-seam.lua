@@ -120,4 +120,20 @@ span.workspaceTop, span.gameBottom, span.workspaceBottom, span.gameTop=1440,0,72
 open(810,703,523,574,1)
 show()
 assert(select(5,bag:GetPoint())==720 and writes==6, "allow the workspace above Mainhand")
+local versions={Baganator="878",Syndicator="296"}
+C_AddOns.GetAddOnMetadata=function(folder) return versions[folder] end
+local zone=provider.GetWorkspaceZoneBackpack
+assert(zone()==bag)
+versions.Baganator="879";assert(zone()==bag)
+versions.Syndicator="297";assert(not zone())
+versions.Syndicator="296";versions.Baganator="880";assert(not zone())
+versions.Baganator=nil;versions.Syndicator=nil;assert(not zone())
+versions.Baganator="879";versions.Syndicator="296"
+bag.parent={};assert(not zone(),"a reparented cached bag is no longer ours")
+bag.parent=UIParent;assert(zone()==bag)
+local other="Baganator_CategoryViewBackpackViewFrameblizzard"
+roots[other]=Client.Frame(other,UIParent)
+roots[other].IsVisible=roots[other].IsShown;roots[other]:Show()
+assert(not zone(),"two visible roots are ambiguous")
+assert(writes==6,"root discovery never writes")
 print("PASS: Baganator reopen at workspace seam, scale, native drag and restore")

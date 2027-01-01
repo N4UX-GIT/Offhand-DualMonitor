@@ -246,4 +246,25 @@ assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 _G.DF_NS = nil
 _G.DungeonsForeverDB = nil
 
+
+Client.Reset({ loaded = { DungeonsForever = true } })
+Client.LoadOffhand()
+local function lazy(name, x)
+    return function()
+        local f = Client.Frame(name, UIParent)
+        f:SetPoint("CENTER", UIParent, "CENTER", x, 0)
+    end
+end
+DF_NS = { Open = lazy("DungeonsForever_MainFrame", 0),
+    SettingsWindow = { Open = lazy("DungeonsForeverSettingsFrame", 0) },
+    ZoneHintList = { Open = lazy("DFZoneHintListPanel", 78) } }
+Client.Load(PATH)
+DF_NS.Open()
+DF_NS.SettingsWindow.Open()
+DF_NS.ZoneHintList.Open()
+Expect(DungeonsForever_MainFrame, "CENTER>CENTER -1280.0,0.0", "first open before tick")
+Expect(DungeonsForeverSettingsFrame, "CENTER>CENTER -1280.0,0.0", "first settings before tick")
+Expect(DFZoneHintListPanel, "CENTER>CENTER 78.0,0.0", "keep custom list placement")
+assert(next(Client.Errors()) == nil)
+
 print("PASS: DungeonsForever bridge (inert loads, windows fit, refit, secure orb, get spots, dim layer, late modules, dragged, saved, unspanned, right half)")

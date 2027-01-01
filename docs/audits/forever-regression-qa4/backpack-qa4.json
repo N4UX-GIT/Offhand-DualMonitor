@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-backpack-release",
+  "client": "Forever 1.60.1.71619",
+  "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
+  "recorded_at": "2026-12-27",
+  "candidate": "Offhand 2.1.5-beta.55 zones-border-layout-qa4",
+  "package_sha256": "79cb27750614c5af2d6e90170b6b3caa76c8a8cecd2708fcba5b7d7f32e605be",
+  "evidence": "docs/audits/forever-regression-qa4/README.md",
+  "source_fingerprints": {
+    "Bridges/Baganator/Bags.lua": "fa04b9a80475fdf1cca538bd741fc5956466cabb3a79b0613e55132d51b76399",
+    "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
+    "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
+    "Core/BagPersistence.lua": "31e26575f84f7dc3e60357a1a3c68c8f686f50b562fc83b298ec2b984ad2db29",
+    "Core/Bridges.lua": "caeb6ca60a6f6fff32ad3ff2ace2513aef3ded1866fec07f6a28c1eae81dd560",
+    "Core/Canvas.lua": "b294d2c37e827af1810eff34c09eed9574f1205404e342203b8ed323b74c44a3",
+    "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
+    "Core/CanvasForeverBags.lua": "ae028fe0e182edbc5f0c9216496a6685a9483e3347152ff353a5f99fb31dd504",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
+    "Core/Init.lua": "369a33beb3307d5124d24ecd780f5353ddbfc3c12a76accce3d90f01324e370f",
+    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
+    "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
+    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d"
+  },
+  "providers": {
+    "Bags": "Baganator 878",
+    "Chat": "Chattynator 250",
+    "Companion": "2.1.9-beta.9",
+    "Syndicator": "296"
+  },
+  "cases": {
+    "native-to-baganator": "blizzard-bag.jpg to baganator-return.jpg before inventory input",
+    "bag-key-keep-open": "bag-kept.jpg unchanged bounds 1496,524..1932,1084",
+    "closed-reload-and-reopen": "bag-close-key.jpg with keep-open off, restored keep-open, closed-reload.jpg then reopened.jpg"
+  },
+  "observations": "See README.md. UIParent units, dual span at 0.700. QA only."
+}

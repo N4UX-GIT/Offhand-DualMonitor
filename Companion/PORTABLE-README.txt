@@ -8,17 +8,26 @@ INSTALLATION
 ------------
 1. Extract the ZIP to a folder you control. If another Companion is running,
    choose Exit Companion from its tray menu before starting this copy.
-2. Enter the game in standard Windowed mode with Offhand enabled. Open
-   /offhand guide, choose Use Companion and start Offhand.exe.
-3. Review the selected displays and use Identify Displays before enabling
-   automatic spanning.
+2. Install the addon from https://www.curseforge.com/wow/addons/offhand
+   or copy the Complete ZIP's Offhand folder to Interface/AddOns for the
+   client you play. Keep Offhand.exe outside the game folder.
+3. Enter the world with Offhand enabled. Open /offhand guide, check your
+   backup and choose Use Companion. Select Windowed if asked. Start
+   Offhand.exe and review the game and workspace displays on Setup. Use
+   Identify Displays and, if offered, Swap screens to correct them.
+   System Status > Check again checks files for the selected client.
+   The optional tour is available in Help.
 4. When the guide asks, click Span WoW Now and confirm you are in game.
    Return to the guide and click Reload UI. Type /reload
-   in chat if prompted. Check the diagram and click Confirm and use this layout,
-   or choose Adjust alignment and scale.
+   in chat if prompted. Check Mainhand. Choose Confirm & open map or Confirm
+   & set up HUD when offered. Otherwise choose Confirm and use this layout.
+   Use Adjust alignment and scale for changes.
 5. Follow any prompts for Create Mainhand HUD Layout outside combat with
    Edit Mode closed, then reload when prompted.
-6. After the span is applied, you may select Exit Companion. Leave it running
+6. Choose Open map on Offhand if offered, or drag the map by its title bar.
+   Use Restore Window to play on one screen again. Check the original HUD
+   in WoW before applying a layout. See Help & recovery for other UI profiles.
+7. After the span is applied, you may select Exit Companion. Leave it running
    for manual window checks, automatic spanning, active monitor recovery, topology repair, or
    the optional Forever compatibility bridge.
 

@@ -4,6 +4,8 @@ Beta 51 adds a common set of checks for registered addon integrations and saved 
 
 ## For support
 
+Use **Help & recovery → Run diagnostics → Select report** to prepare a short [local support report](BRIDGE_UPDATES.md#running-the-help-checks). The detailed command remains available for investigating a single addon.
+
 Use `/offhand diag addons` for a count of registered integrations and current-profile rules plus up to 24 observations. Use `/offhand diag addons FolderName` for a specific folder, including aliases declared by a bridge. Filtering ignores case. Try the affected feature first so its checks have run. Metadata versions are included when available. The report stays local and omits raw Lua error text. Registration counts include data and library integrations and do not measure the number of installed or verified addons.
 
 | Observation | Meaning and action |
@@ -16,6 +18,8 @@ Use `/offhand diag addons` for a count of registered integrations and current-pr
 | `saved` or `not-created` | A rule exists. The addon may create the root only when opened. These labels do not certify a working placement. |
 
 ## Standard for future integrations
+
+Registered integrations participate in the common version and failure report. For provider-specific checks, implement `bridge:CollectSupport(probe)` on the registered bridge. Only loaded matches run. Read existing frames and pass them to `probe:Frame("player", frame, nil, "main")` or use `probe:Value("scale", value)` for numeric or boolean facts. Use the roles and facts declared in `Core/SupportChecks.lua`. Reserve the main policy for frames that belong exclusively on Mainhand. Leave it unset for custom placements on either display. Keep the method cheap, read-only and safe to repeat. Never create a frame, read chat text, change an anchor or open a window to measure it. Add a regression to `tests/support-context.lua` for each new condition.
 
 Start with the smallest applicable path. Register facts with `API.RegisterAddonData`.
 Use `API.RegisterBridge` for callbacks, map and bag providers. For a built-in

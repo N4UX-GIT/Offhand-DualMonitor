@@ -2,6 +2,11 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      skip_website:
+        description: Skip website and Background Studio checks for this manual run
+        type: boolean
+        default: false
   push:
     branches: [ main, addon/develop, companion/develop, linux/develop ]
   pull_request:
@@ -51,6 +56,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Bridge audit tests failed.' }
           python scripts/audit-addon-bridges.py --check
           if ($LASTEXITCODE -ne 0) { throw 'Bridge resilience audit failed.' }
+          python -m unittest discover -s tests -p test_bridge_updates.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge update tests failed.' }
+          python -m unittest discover -s tests -p test_zone_providers.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Zone provider tests failed.' }
           python -m unittest discover -s tests -p test_compatibility_check.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Compatibility checker tests failed.' }
           python scripts/check-compatibility.py --skip-lua-tests --report dist/compatibility-check.json
@@ -72,12 +81,17 @@ jobs:
             --checksums dist/checksums-addon-vci-sha256.txt
           if ($LASTEXITCODE -ne 0) { throw 'Addon ZIP verification failed.' }
 
-      - name: Check DefaultUI++ release metadata for the Forever adapter
+      - name: Check DefaultUI++ Forever package and replay reviewed layout behavior
         shell: pwsh
         run: |
           python -m unittest discover -s tests -p test_dpp_release.py
           if ($LASTEXITCODE -ne 0) { throw 'DefaultUI++ release checker tests failed.' }
-          python scripts/check-dpp-release.py --warn-only
+          if ($env:GITHUB_BASE_REF -eq 'main' -and $env:GITHUB_HEAD_REF -like 'addon/rc/*') {
+            python scripts/check-dpp-release.py --replay
+          } else {
+            python scripts/check-dpp-release.py --warn-only
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'DefaultUI++ compatibility check failed.' }
 
       - name: Replay reviewed OpenMap versions with the Offhand bridge
         shell: pwsh
@@ -90,6 +104,11 @@ jobs:
             python scripts/test-openmap-providers.py --warn-latest
           }
           if ($LASTEXITCODE -ne 0) { throw 'OpenMap compatibility check failed.' }
+
+      - name: Replay the reviewed Forever panel providers
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'addon/rc/')
+        shell: pwsh
+        run: python scripts/check-zone-providers.py --replay
 
       - name: Check Forever live evidence for promotion to main
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
@@ -105,6 +124,17 @@ jobs:
             if ($pending.Count) {
               throw "Pending Forever release checks: $($pending.id -join ', ')"
             }
+          }
+
+      - name: Verify website links, setup steps and Background Studio
+        if: github.event_name != 'workflow_dispatch' || !inputs.skip_website
+        shell: pwsh
+        run: |
+          node tests/website-integrity.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website integrity checks failed.' }
+          foreach ($test in Get-ChildItem tests/background-studio*.mjs) {
+            node $test.FullName
+            if ($LASTEXITCODE -ne 0) { throw "$($test.Name) failed." }
           }
 
       - name: Run Unit Tests
@@ -213,7 +243,12 @@ jobs:
         shell: cmd
         run: Companion\build.bat
 
-      - name: Verify packages for the addon and Companion versions in this checkout
+      - name: Verify the labelled private pairing on development builds
+        if: github.base_ref != 'main' && github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: ./tests/current-publication.ps1 -CompanionPath ./Companion/Offhand.exe -PrivateCandidateId ci-pair
+
+      - name: Verify the public Companion pairing on every build
         shell: powershell
         run: ./tests/current-publication.ps1 -CompanionPath ./Companion/Offhand.exe
 

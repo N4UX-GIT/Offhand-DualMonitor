@@ -4,10 +4,10 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.55
-## X-Offhand-Addon-Release: beta.55
+## X-Offhand-Release: beta.56
+## X-Offhand-Addon-Release: beta.56
 ## X-Offhand-Companion-Version: 2.1.9
-## X-Offhand-Companion-Release: beta.9
+## X-Offhand-Companion-Release: beta.11
 ## X-Offhand-Companion-Protocol: 1
 ## X-Offhand-Topology-Schemas: 1,2,3
 ## X-Offhand-Max-Workspaces: 3
@@ -41,8 +41,10 @@ Core\WorkspaceRegions.lua
 Core\WorkspaceScale.lua
 Core\WorkspaceProfiles.lua
 Core\WorkspaceRouting.lua
+Core\WorkspaceZones.lua
 Core\Viewport.lua
 Core\TopologyDetection.lua
+Core\SpanFonts.lua
 Core\CenterGuide.lua
 Core\PopupBounds.lua
 Core\MainhandGeometry.lua
@@ -108,15 +110,19 @@ Core\EditModeLibrary.lua
 UI\EditModeLibrary.lua
 
 # UI & Themes
+Core\SupportChecks.lua
 UI\AddonScannerOptions.lua
 UI\Themes.lua
 UI\Controls.lua
 UI\WorkspaceScaleControls.lua
 UI\OptionsActions.lua
+UI\WorkspaceZoneEditor.lua
 UI\WorkspaceOptions.lua
 UI\AddonWindowSelection.lua
 UI\Options.lua
+UI\SupportDiagnostics.lua
 UI\SetupVisuals.lua
+UI\WorkspaceVisuals.lua
 UI\DisplayIdentify.lua
 UI\ManualDragGuide.lua
 UI\DisplayCheck.lua
@@ -212,6 +218,7 @@ Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua
 Bridges\ForeverThreat\Bridge.lua
 Bridges\ForeverXPBar\Bridge.lua
+Bridges\Formwise\Bridge.lua
 Bridges\Gargul\Bridge.lua
 Bridges\Gathercraft\Bridge.lua
 Bridges\GatherLite\Bridge.lua

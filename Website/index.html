@@ -14,9 +14,14 @@
     <meta property="og:image" content="https://www.offhandwow.com/assets/offhand-banner.png">
     <link rel="stylesheet" href="style.css?v=20261127-monitor-photos">
     <script src="site-menu.js" defer></script>
+    <link rel="stylesheet" href="setup-tour.css">
+    <script src="setup-tour.js" defer></script>
+    <link rel="stylesheet" href="first-map.css">
+    <script src="player-photos.js" defer></script>
 </head>
 <body class="home-page">
 
+    <a href="#setup" class="skip-setup">Skip to setup</a>
     <!-- Navigation Header -->
     <header class="navbar">
         <div class="nav-container">
@@ -44,7 +49,8 @@
                             <a href="support.html">Help center</a></div>
                         <div class="site-menu-group site-menu-sections site-menu-local-sections">
                             <span class="site-menu-label">On this page</span>
-                            <a href="#demo">Demonstration</a>
+                            <a href="#demo">See Offhand</a>
+                            <a href="#player-setups">Player setups</a>
                             <a href="#setup">Setup guide</a>
                             <a href="#features">Features</a>
                             <a href="#faq">FAQ</a>
@@ -61,102 +67,166 @@
         </div>
     </header>
 
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="hero-container">
-            <div class="hero-header">
-                <div class="hero-emblem-stage">
-                    <div class="hero-emblem-floating">
-                        <img src="assets/offhand-banner.png" alt="Offhand - Dual-Wield Your Monitors" class="hero-emblem-img">
-                    </div>
+    <main>
+        <section class="first-look" id="demo" aria-labelledby="demo-panel-title">
+            <div class="first-look-copy">
+                <img class="first-look-banner" src="assets/offhand-banner.png" width="1024" height="384" alt="Offhand">
+                <h1 id="demo-panel-title">Equip your Offhand. <span>Dual wield your monitors.</span></h1>
+                <p>Keep World of Warcraft centered on one screen. Open your map, bags and character sheet on the other, all inside WoW.</p>
+                <div class="first-look-actions">
+                    <a href="https://www.curseforge.com/wow/addons/offhand" class="btn btn-wow-red">Get the addon</a>
+                    <a href="#setup" class="btn btn-wow-stone">Show me how <span aria-hidden="true">↓</span></a>
                 </div>
-
-                <h1 class="hero-title">OFFHAND</h1>
-                <p class="hero-subtitle">Equip your Offhand. Dual wield your monitors.</p>
-                <aside class="beta-notice" aria-label="Pre-release status">
-                    <span class="beta-notice-label">Public beta <span aria-hidden="true">&middot;</span> Actively testing</span>
-                    <p><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.55">Addon 2.1.5 Beta 55</a> · <a href="companion.html#install">Windows Companion 2.1.9 Beta 9</a>. <a href="in-game-setup.html#offhand-layouts">Switch HUDs and restore your layout</a>.</p>
-                    <a href="support.html">Get setup help or report an issue</a>
-                </aside>
+                <p class="first-look-links"><a href="#start-in-wow">Already installed?</a> <span aria-hidden="true">·</span> <a href="demonstration.html#in-game-footage">Watch the 30-second demo</a></p>
             </div>
-        </div>
-    </section>
-
-    <!-- Main Content Deck -->
-    <main class="content-deck">
-
-        <!-- Deck Intro & Action Hub -->
-        <div class="deck-intro-banner">
-            <div class="landing-intro">
-                <a href="demonstration.html" class="demo-preview" aria-label="Watch Offhand in action: 30-second in-game demo">
-                    <span class="demo-preview-picture">
-                        <img src="assets/offhand-in-game-demo-poster.jpg?v=6" alt="Offhand keeps the map, Character panel and bags on the left while gameplay fills the right display." width="1920" height="1080" decoding="async" fetchpriority="high">
-                        <span class="demo-preview-play" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M8 5v14l11-7z"/></svg></span>
-                    </span>
-                    <span class="demo-preview-caption"><strong>Watch Offhand in action</strong><span>30-second in-game demo</span></span>
+            <figure class="desk-shot">
+                <a class="desk-frame" data-photo href="assets/offhand-irl.jpg" data-caption="N4UX · Offhand on the left, Mainhand on the right">
+                    <img src="assets/offhand-irl.jpg" alt="A portrait monitor with the map, character sheet, bags and chat beside a landscape screen showing the game." width="1024" height="771" fetchpriority="high">
                 </a>
-                <div class="landing-intro-copy">
-                    <p class="deck-intro-text landing-desktop-copy">
-                        WoW was built for one screen. If you've ever tried stretching it across two, you know the pain: your character is split by the bezel, and your bags open on the wrong monitor. Offhand fixes this by keeping your game on your Mainhand Monitor, and moving your map, bags, and UI panels out of the way onto your Offhand Monitor.
-                    </p>
-                    <h2 class="landing-intro-heading">Your game on Mainhand.<br>Maps, bags and panels on Offhand.</h2>
-                    <p class="deck-intro-text"><strong>Two quick parts:</strong> install the required Offhand addon inside WoW, then span your window using the optional Windows Companion or manual placement.</p>
-                    <div class="hero-actions landing-primary-actions">
-                        <a href="#setup" class="btn btn-wow-red">Get Started</a>
-                        <a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener" class="btn btn-wow-stone"><svg class="landing-curseforge-mark" width="18" height="18" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.326 9.2145S23.2261 8.4418 24 6.1882h-7.5066V4.4H0l2.0318 2.3576V9.173s5.1267-.2665 7.1098 1.2372c2.7146 2.516-3.053 5.917-3.053 5.917L5.0995 19.6c1.5465-1.4726 4.494-3.3775 9.8983-3.2857-2.0565.65-4.1245 1.6651-5.7344 3.2857h10.9248l-1.0288-3.2726s-7.918-4.6688-.8336-7.1127z"/></svg>Get Addon on CurseForge</a>
-                        <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer" class="btn btn-wow-stone landing-discord-action"><img src="assets/discord-symbol.svg" alt="" aria-hidden="true">Join Discord</a>
-                    </div>
-                </div>
-            </div>
-        </div>
+                <figcaption>
+                    <a data-photo href="assets/offhand-screenshot.jpg" data-caption="In-game capture · Black space falls outside the physical displays">
+                        <img src="assets/offhand-screenshot.jpg" width="1024" height="655" alt="The same portrait workspace and landscape game in WoW." loading="lazy" decoding="async">
+                        <span>See the matching in-game capture ↗<small>Black space falls outside the physical displays.</small></span>
+                    </a>
+                </figcaption>
+            </figure>
+        </section>
 
-        <!-- Live Demonstration Section -->
-        <section class="content-section" id="demo" aria-labelledby="demo-panel-title">
-            <div class="showcase-frame">
-                <div class="showcase-header-bar"><h2 class="showcase-header-title" id="demo-panel-title">Same setup, two views</h2></div>
-                <div class="showcase-comparison">
-                    <figure><div class="showcase-img-container"><img src="assets/offhand-irl.jpg" alt="Real-world desk setup with a portrait Offhand monitor beside a landscape Mainhand monitor." class="showcase-img" width="1024" height="771" loading="lazy" decoding="async"></div><figcaption>Desk setup</figcaption></figure>
-                    <figure><div class="showcase-img-container"><img src="assets/offhand-screenshot.jpg" alt="Raw game capture showing the same Offhand workspace and Mainhand game view." class="showcase-img" width="1024" height="655" loading="lazy" decoding="async"></div><figcaption>In-game capture</figcaption></figure>
-                </div>
-                <p class="showcase-comparison-note">The black area in the raw capture is desktop space with no physical monitor.</p>
-                <div class="showcase-annotations">
-                    <div class="annotation-card left-screen">
-                        <div class="annotation-header">
-                            <span class="annotation-title">Secondary Display: Offhand Monitor</span>
-                        </div>
-                        <p class="annotation-desc">
-                            Keep your world map, bags, and character sheet open on your second screen without cluttering your game view. They stay open even while you're moving around the world.
-                        </p>
-                    </div>
-                    <div class="annotation-card right-screen">
-                        <div class="annotation-header">
-                            <span class="annotation-title">Primary Display: Mainhand Monitor</span>
-                        </div>
-                        <p class="annotation-desc">
-                            Play on your main screen with a perfectly centered character and combat HUD, exactly how you're used to playing. No weird camera stretching or misplaced action bars.
-                        </p>
-                    </div>
-                </div>
+        <section id="player-setups" aria-labelledby="player-title">
+            <div class="player-heading">
+                <h2 id="player-title">Offhand in the wild</h2>
+                <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer"><img src="assets/discord-symbol.svg" width="19" height="15" alt=""> Join the Discord</a>
+            </div>
+            <div class="player-photos">
+                <a href="assets/offhand-setup-spada.webp" data-photo data-caption="Spada · Stacked displays">
+                    <img src="assets/offhand-setup-spada.webp" width="1280" height="1707" alt="Game above the map, meters and chat on a second screen.">
+                    <span><strong>Spada</strong>Stacked displays</span>
+                </a>
+                <a href="assets/offhand-mixed-monitors-stacked.webp" data-photo data-caption="Lodenk · Ultrawide Mainhand">
+                    <img src="assets/offhand-mixed-monitors-stacked.webp" width="1280" height="720" alt="Ultrawide gameplay below a screen holding the map, bags and Character panel.">
+                    <span><strong>Lodenk</strong>Ultrawide Mainhand</span>
+                </a>
+                <a href="assets/offhand-setup-kaylani.webp" data-photo data-caption="Kaylani · Three screens">
+                    <img src="assets/offhand-setup-kaylani.webp" width="1280" height="964" alt="A portrait workspace beside the game with a third display above it for video and Discord.">
+                    <span><strong>Kaylani</strong>Three screens</span>
+                </a>
+                <a href="demonstration.html#in-game-footage" class="film-link">
+                    <img src="assets/offhand-in-game-demo-poster.jpg?v=6" width="1920" height="1080" alt="Offhand in WoW with the map and bags open next to gameplay.">
+                    <span><strong><span aria-hidden="true">▶</span> Watch in game</strong>30-second demo</span>
+                </a>
             </div>
         </section>
 
-        <section class="section" id="setup">
+        <dialog id="photo-viewer" aria-label="Offhand display gallery">
+            <div class="photo-bar"><button type="button" class="photo-close" autofocus>Close ✕</button></div>
+            <figure>
+                <img alt="">
+                <figcaption aria-live="polite" aria-atomic="true"></figcaption>
+            </figure>
+            <div class="photo-bar">
+                <button type="button" class="photo-prev">← Previous</button>
+                <button type="button" class="photo-next">Next →</button>
+            </div>
+        </dialog>
+
+        <aside class="version-line" aria-label="Pre-release status">
+            <span class="beta-notice-label">Available on GitHub</span>
+            <span>Addon 2.1.5 Beta 56</span>
+            <span>Windows Companion 2.1.9 Beta 11</span>
+            <a href="companion.html#install">Download options</a>
+            <a href="in-game-setup.html#offhand-layouts">Switch HUDs</a>
+            <a href="support.html">Help and feedback</a>
+        </aside>
+
+        <div class="content-deck">
+        <section class="section" id="setup" tabindex="-1">
             <div class="section-container">
-                <div class="section-header"><h2 class="section-title">Set up Offhand</h2><p class="section-subtitle">Install the addon, choose one way to place WoW, then finish the guide inside the game.</p></div>
-                <div class="setup-stage" id="install-addon"><span class="step-seal">1</span><div><h3>Install the Offhand addon</h3><p>Install Offhand with CurseForge or WowUp for the WoW client you play. <a href="#client-versions">Check supported clients</a>.</p><p><a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">Get the Offhand addon</a> · <a href="https://www.curseforge.com/wow/addons/offhand/files/10521982">Beta 55 on CurseForge</a></p><p>Open the AddOns list at character selection and enable Offhand. Enter the world and type <code>/offhand guide</code> to open setup.</p><details><summary>Updating a manual ZIP installation?</summary><p>Close WoW. Back up any Companion-generated <code>Offhand/Core/CompanionTopology.lua</code> and <code>Offhand/Core/ForeverState.lua</code>. Extract the single <code>Offhand</code> folder into your client's <code>Interface/AddOns</code>, then restore those two generated files. Keep the new <code>Core/CompanionWindowCoverage.lua</code>.</p></details><details><summary>Offhand missing after a ZIP install?</summary><p>Open the client folder you actually launch. Extract the <code>Offhand</code> folder into <code>Interface/AddOns</code>. The main addon's TOC files should sit directly inside <code>Interface/AddOns/Offhand</code>. A path like <code>Offhand/Offhand/Offhand.toc</code> is one folder too deep. Restart WoW and check the AddOns list again.</p></details></div></div>
-                <div class="setup-stage" id="placement-method"><span class="step-seal">2</span><div><h3>Choose one window-placement method</h3><p>For most Windows setups, choose Companion. If you prefer PowerToys or want to place the window yourself, choose one of the alternatives.</p></div></div>
-                <div class="grid-3 setup-method-grid" aria-label="Choose one window setup method">
-                    <article class="wow-card method-card recommended-method"><h3 class="wow-card-title">Companion</h3><p class="setup-choice-label">Recommended for Windows</p><p class="wow-card-desc">Use both full monitors, or <a href="custom-workspaces.html#desktop-apps">share your second monitor with Discord or a browser</a> using a custom workspace.</p><a href="companion.html" class="btn btn-wow-red">Use Companion</a></article>
-                    <article class="wow-card method-card"><h3 class="wow-card-title">FancyZones</h3><p class="setup-choice-label">Alternative using Microsoft PowerToys</p><p class="wow-card-desc">Use a saved PowerToys zone when both monitors use the same Windows display scaling percentage. Companion is not needed for this method.</p><a href="manual-spanning.html#fancyzones" class="btn btn-wow-stone">Use FancyZones</a></article>
-                    <article class="wow-card method-card"><h3 class="wow-card-title">Manual placement</h3><p class="setup-choice-label">For Mac or setup without a desktop utility</p><p class="wow-card-desc">Drag and resize WoW yourself. You may need to repeat that placement after launching the game.</p><a href="manual-spanning.html#manual" class="btn btn-wow-stone">Set up manually</a></article>
+                <div class="section-header">
+                    <h2 class="section-title">Your first map on Offhand</h2>
+                    <p class="section-subtitle">Install the addon. Choose your game screen. Try the map.</p>
+                    <nav class="route-nav" aria-label="Setup shortcuts">
+                        <a href="#install-addon">Downloads</a>
+                        <a href="#start-in-wow">Start in WoW</a>
+                        <a href="#first-map">Finish setup</a>
+                        <a href="#restore-window">Go back to one screen</a>
+                    </nav>
                 </div>
-                <aside class="guide-callout warning-callout" aria-label="Blizzard rules and account risk">
-                    <strong>Note on Companion and Blizzard policy:</strong> Companion is completely optional. We asked Blizzard for clarification and have yet to receive a reply. <a href="companion.html#account-policy">Read our assessment of account risk</a> or <a href="manual-spanning.html#manual">set up manually</a> with no desktop utility.
-                </aside>
-                <p class="setup-choice-note"><strong>Prefer a portable Windows build?</strong> Download the <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.9-beta.9/Offhand-Companion-v2.1.9-beta.9.zip">Windows Companion 2.1.9 Beta 9 portable ZIP</a>.</p>
-                <p class="setup-choice-note"><strong>On Linux?</strong> <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install">Download and set up Linux Companion</a>. Linux by Abysmal Kabal.</p>
-                <p class="setup-choice-note"><strong>On a Mac?</strong> Follow the <a href="manual-spanning.html#macos">macOS setup steps</a> or join the <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Offhand Discord</a> for test builds.</p>
-                <div class="setup-stage"><span class="step-seal">3</span><div><h3>Finish inside WoW</h3><p>Once WoW covers the screens you chose, return to the open in-game guide. Follow its prompts to reload, confirm which screen holds your game, and finish setup.</p><p><a href="in-game-setup.html#confirm-placement" class="btn btn-wow-red">Finish setup in WoW</a></p></div></div>
+                <div class="map-route">
+                    <div data-setup-tour role="group" aria-label="Try Offhand on an example desk"></div>
+                    <div class="setup-copy">
+                        <div class="setup-stage" id="install-addon" data-scene="desk">
+                            <span class="step-seal">1</span>
+                            <div>
+                                <h3>Get the addon</h3>
+                                <p>Install Offhand from CurseForge for the <a href="#client-versions">WoW client you play</a>. This is the one required download.</p>
+                                <p>On Windows, the optional Companion app places the game window for you. You can also use <a href="manual-spanning.html#manual">manual placement</a> or <a href="manual-spanning.html#fancyzones">FancyZones</a>.</p>
+                                <p class="route-help"><a href="#placement-method">Mac, Linux and portable downloads</a> · <a href="companion.html#account-policy">Permissions and account risk</a></p>
+                                <div class="quick-downloads"><a href="https://www.curseforge.com/wow/addons/offhand" class="btn btn-wow-red">Get the WoW addon</a><a href="https://apps.microsoft.com/detail/9PL4PW84Q90W" class="btn btn-wow-stone">Get Windows Companion</a></div>
+                                <p class="route-help">Already installed? <a href="#start-in-wow">Start in WoW ↓</a></p>
+                                <details><summary>Installing the Complete ZIP?</summary><p>Put only its <code>Offhand</code> folder in <code>Interface/AddOns</code>. Run the portable app from a separate folder.</p></details>
+                                <details id="placement-method"><summary>Other setup methods and downloads</summary>
+                                    <div class="grid-3 setup-method-grid" aria-label="Choose one window setup method">
+                                        <article class="wow-card method-card recommended-method"><h3 class="wow-card-title">Companion</h3><p class="setup-choice-label">Recommended for Windows</p><p class="wow-card-desc">Use both full monitors, or <a href="custom-workspaces.html#desktop-apps">share your second monitor with Discord or a browser</a> using a custom workspace.</p><a href="companion.html" class="btn btn-wow-red">Use Companion</a></article>
+                                        <article class="wow-card method-card"><h3 class="wow-card-title">FancyZones</h3><p class="setup-choice-label">Alternative using Microsoft PowerToys</p><p class="wow-card-desc">Use a saved PowerToys zone when both monitors use the same Windows display scaling percentage. Companion is not needed for this method.</p><a href="manual-spanning.html#fancyzones" class="btn btn-wow-stone">Use FancyZones</a></article>
+                                        <article class="wow-card method-card"><h3 class="wow-card-title">Manual placement</h3><p class="setup-choice-label">For Mac or setup without a desktop utility</p><p class="wow-card-desc">Drag and resize WoW yourself. You may need to repeat that placement after launching the game.</p><a href="manual-spanning.html#manual" class="btn btn-wow-stone">Set up manually</a></article>
+                                    </div>
+                                    <p class="setup-choice-note"><strong>Prefer a portable Windows build?</strong> Download the <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.9-beta.11/Offhand-Companion-v2.1.9-beta.11.zip">Windows Companion 2.1.9 Beta 11 portable ZIP</a>.</p>
+                                    <p class="setup-choice-note"><strong>On Linux?</strong> <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install">Download and set up Linux Companion</a>. Linux by Abysmal Kabal.</p>
+                                    <p class="setup-choice-note"><strong>On a Mac?</strong> Follow the <a href="manual-spanning.html#macos">macOS setup steps</a> or join the <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Offhand Discord</a> for test builds.</p>
+                                    <p><a href="https://www.curseforge.com/wow/addons/offhand">Offhand on CurseForge</a> · <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.56">Addon ZIP and release notes</a></p>
+                                </details>
+                                <details><summary>Updating a manual ZIP installation?</summary><p>Close WoW. Back up any Companion-generated <code>Offhand/Core/CompanionTopology.lua</code> and <code>Offhand/Core/ForeverState.lua</code>. Extract the single <code>Offhand</code> folder into your client's <code>Interface/AddOns</code>, then restore those two generated files. Keep the new <code>Core/CompanionWindowCoverage.lua</code>.</p></details>
+                                <details><summary>Offhand missing after a ZIP install?</summary><p>Open the client folder you actually launch. Extract the <code>Offhand</code> folder into <code>Interface/AddOns</code>. The main addon's TOC files should sit directly inside <code>Interface/AddOns/Offhand</code>. A path like <code>Offhand/Offhand/Offhand.toc</code> is one folder too deep. Restart WoW and check the AddOns list again.</p></details>
+                            </div>
+                        </div>
+
+                        <div class="setup-stage" id="start-in-wow" data-scene="guide">
+                            <span class="step-seal">2</span>
+                            <div>
+                                <h3>Choose where you play</h3>
+                                <span class="route-label">In WoW</span>
+                                <p>Enable Offhand and enter the world. Type <code>/offhand guide</code> if the guide is closed. Check your backup and save other UI profiles separately.</p>
+                                <p>Choose <strong>Use Companion</strong> for the Windows app. Choose <strong>Set to Windowed</strong> when prompted. If needed, select <a href="support-windowed.html">Windowed in WoW’s graphics settings</a>. Leave Auto-span off for first setup.</p>
+                                <details id="manual-route">
+                                    <summary>Using manual placement or FancyZones?</summary>
+                                    <p>Follow the <a href="manual-spanning.html">window placement guide</a>. In WoW choose <strong>Window is positioned</strong>, then <strong>Reload UI</strong>. Choose <strong>Confirm placement</strong> and <strong>Save WoW window</strong>, then <a href="in-game-setup.html#finish-calibration">finish calibration</a>. You can skip the Companion controls below.</p>
+                                </details>
+                                <div class="route-beat" id="span-preview" data-scene="span">
+                                    <span class="route-label">In Companion · Windows</span>
+                                    <p>When the guide asks, check the selected WoW window. Choose your game screen as <strong>Mainhand</strong>. The other screen is your <strong>Offhand</strong> workspace. Use <strong>Identify Displays</strong> or <strong>Swap screens</strong> if available.</p>
+                                    <p>Choose <strong>Span WoW Now</strong>. The game may look stretched until you confirm the layout in the guide.</p>
+                                    <p class="trial-hint">Want a preview first? <strong>Test WoW Span</strong> gives you 20 seconds. Choose <strong>Keep span</strong> to continue, or let the timer run out to go back.</p>
+                                    <a href="companion.html#first-setup">See the Companion controls ↗</a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="setup-stage" id="first-map" data-scene="reload">
+                            <span class="step-seal">3</span>
+                            <div>
+                                <h3>Try your map</h3>
+                                <span class="route-label">Back in WoW</span>
+                                <p>Click <strong>Reload UI</strong> in the guide. Check that your game and HUD are centered on Mainhand.</p>
+                                <p>On a fresh WoW Forever setup, choose <strong>Confirm &amp; open map</strong> when offered. Prefer to finish first? Choose <strong>Confirm &amp; set up HUD</strong>.</p>
+                                <div class="route-beat" id="try-map" data-scene="map">
+                                    <span class="route-label">On your second screen</span>
+                                    <p>Check that you can reach the map’s title bar. Finish any HUD prompts in the guide. You can leave the map open while you play.</p>
+                                    <p>If you see <strong>Confirm and use this layout</strong>, finish setup and choose <strong>Open map on Offhand</strong> if offered. You can also drag your windowed map or use your map addon’s controls.</p>
+                                    <p><a href="in-game-setup.html#confirm-placement">Finish setup in WoW ↗</a> · <a href="#features">Explore other panels ↓</a></p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="route-undo" id="restore-window" data-scene="restore">
+                            <h3>Want one screen again?</h3>
+                            <p>Choose <strong>Restore Window</strong> in Companion. Check the HUD offered in WoW and restore any separate UI profiles as needed.</p>
+                            <p><a href="support-uninstall.html">Return to one screen</a> · <a href="support.html">Get setup help</a></p>
+                            <a class="route-demo" href="demonstration.html#in-game-footage">
+                                <img src="assets/offhand-in-game-demo-poster.jpg?v=6" width="1920" height="1080" loading="lazy" alt="In-game map, character and bag windows beside a clear view of the world.">
+                                <span><span aria-hidden="true">▶</span> See the full setup in action</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
                 <details class="faq-card setup-optional"><summary>After setup: optional customization</summary><div class="faq-body"><p>Start with the standard layout. You can explore <a href="custom-workspaces.html">custom workspaces</a>, <a href="background-studio.html">background images</a> and <a href="in-game-setup.html#settings">additional settings</a> later. These are not extra setup methods or required first-run steps.</p></div></details>
             </div>
         </section>
@@ -173,9 +243,9 @@
 
                 <div class="grid-3">
                     <div class="wow-card feature-card">
-                        <div class="feature-shot">
+                        <a class="feature-shot" data-photo href="assets/offhand-setup-portrait-mainhand.webp" data-caption="Portrait workspace beside a curved Mainhand">
                             <img src="assets/offhand-setup-portrait-mainhand.webp" alt="A portrait Offhand workspace beside a curved Mainhand monitor with the game view centered." width="1280" height="964" loading="lazy" decoding="async">
-                        </div>
+                        </a>
                         <h3 class="wow-card-title">Keep the game centered</h3>
                         <p class="wow-card-desc">Keep the world view on your main display when the game window spans both monitors.</p>
                         <p><a href="demonstration.html#in-game-footage">Watch the in-game demo</a></p>
@@ -183,8 +253,8 @@
 
                     <div class="wow-card feature-card">
                         <div class="feature-shot">
-                            <svg viewBox="15 10 750 380" role="img" aria-label="Calibration Detection page showing Use Companion layout." focusable="false">
-                                <image href="assets/offhand-wizard-detection-20261109.png" width="780" height="697"/>
+                            <svg viewBox="0 0 792 402" role="img" aria-label="Calibration Detection page showing Use Companion layout." focusable="false">
+                                <image href="assets/offhand-wizard-b56-detection.png" width="792" height="704"/>
                             </svg>
                         </div>
                         <h3 class="wow-card-title">Calibrate your displays</h3>
@@ -215,7 +285,7 @@
                     </div>
 
                     <div class="wow-card feature-card">
-                        <div class="feature-shot feature-shot-dashboard"><img src="assets/offhand-companion-setup.png" alt="Companion Setup tab with two displays selected, Mainhand set, and Span WoW Now above the display controls" width="550" height="614" loading="lazy" decoding="async"></div>
+                        <div class="feature-shot feature-shot-dashboard"><img src="assets/offhand-companion-b11-configuration.png" alt="Companion display selector showing Mainhand and the workspace side by side" width="515" height="355" loading="lazy" decoding="async"></div>
                         <h3 class="wow-card-title">Choose how to place the window</h3>
                         <p class="wow-card-desc">Use Companion on Windows, snap WoW into a FancyZones zone, or drag the window into place yourself.</p>
                         <p><a href="#placement-method">Compare placement methods</a></p>
@@ -252,7 +322,7 @@
                             </a>
                         </div>
                     </div>
-                    <figure class="companion-preview-figure"><div class="image-frame"><img src="assets/offhand-companion-setup.png" alt="Companion Setup tab with two displays selected, Mainhand set, and Span WoW Now above the display controls" width="550" height="614" loading="lazy" decoding="async"></div><figcaption>Companion dashboard layout. Choose your displays in Setup, then apply the layout with Span WoW Now at the top.</figcaption></figure>
+                    <figure class="companion-preview-figure"><a class="image-frame" href="assets/offhand-companion-b11-setup.png" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab"><img src="assets/offhand-companion-b11-setup.png" alt="Companion Setup with two 2560 × 1440 displays selected, Mainhand on the right and Offhand on the left" width="548" height="891" loading="lazy" decoding="async"></a><figcaption>Companion Beta 11 before WoW opens. Enter the world, check the selected client and displays, then choose Span WoW Now.</figcaption></figure>
                 </div>
             </div>
         </section>
@@ -415,6 +485,7 @@
             </div>
         </section>
 
+        </div>
     </main>
 
     <!-- Footer -->

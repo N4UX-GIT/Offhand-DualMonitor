@@ -53,6 +53,25 @@ namespace Offhand.Companion
         }
         public static void Main(string[] args)
         {
+            // A tall TV extends beside the unused upper ultrawide. The backing
+            // window intersects that screen, but no part of its clip may do so.
+            var lower=Display(0,"game",new Rectangle(0,0,3440,1440));
+            var upper=Display(1,"upper",new Rectangle(0,-1440,3440,1440));
+            foreach(int top in new[]{-2400,-1200,0}) {
+                var tv=Display(2,"tv",new Rectangle(-2160,top,2160,3840));
+                var selected=Settings(tv);
+                selected["SecondaryAreaEnabled"]="False";
+                var tvPlan=MonitorSelection.CreatePlan(selected,new List<MonitorSelection.Display>{upper,tv,lower});
+                Check(tvPlan.MainhandBounds==lower.Bounds && tvPlan.WorkspaceBounds==tv.Bounds,"Wrong ultrawide or TV.");
+                Clip(tvPlan,upper.Bounds);
+                IntPtr clip=SpanClipRegion.Create(tvPlan,tvPlan.Bounds);
+                try {
+                    for (int y=-1440;y<0;y++) {
+                        Check(!PtInRegion(clip,-tvPlan.Bounds.X,y-tvPlan.Bounds.Y)
+                            && !PtInRegion(clip,3439-tvPlan.Bounds.X,y-tvPlan.Bounds.Y),"Upper ultrawide edge covered.");
+                    }
+                } finally { NativeMethods.DeleteObject(clip); }
+            }
             var game=Display(0,"game",new Rectangle(0,0,2560,1440));
             var left=Display(1,"left",new Rectangle(-1440,-1114,1440,2560));
             var right=Display(2,"right",new Rectangle(2560,0,1920,1080));

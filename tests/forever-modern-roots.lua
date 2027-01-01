@@ -197,6 +197,24 @@ do
     UIParent.GetWidth,UIParent.GetHeight = narrow,oldHeight
     main:UpdateModernRoots(nil)
     assert(not side.clamped and side.insets[2]==0 and side.insets[3]==0,"portrait manager retained its inset")
+    -- 71619, two landscape displays, left Mainhand. Restore contracts
+    -- both insets even though UIParent grows taller at the lower UI scale.
+    local function landscape()
+        UIParent.GetWidth = function() return 3900.95238 end
+        UIParent.GetHeight = function() return 1097.142857 end
+        main:UpdateModernRoots({isSpanned=true,left=0,right=1950.47619,bottom=0,top=1097.142857})
+        assert(math.abs(side.insets[2]-1955.476)<.01 and side.insets[3]==260)
+        UIParent.GetWidth, UIParent.GetHeight = function() return 2133 end, oldHeight
+    end
+    landscape()
+    side.insets={0,1079.793,143.569,0}
+    main:UpdateModernRoots(nil)
+    assert(not side.clamped and side.insets[2]==0 and side.insets[3]==0,"landscape manager retained its inset")
+    landscape()
+    side:SetClampRectInsets(0,1079.793,143.569,0)
+    main:UpdateModernRoots(nil)
+    assert(side.clamped and side.insets[2]==1079.793, "foreign proportional clamp must win")
+    side.insets,side.clamped={0,0,0,0},false
     -- Forever's native right anchor already includes the width of the
     -- translated action bars. The default tracker also inherits the entire
     -- canvas height minus the minimap and the native bottom margin.

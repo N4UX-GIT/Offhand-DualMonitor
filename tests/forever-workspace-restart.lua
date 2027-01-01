@@ -124,6 +124,235 @@ for _, spanned in ipairs({ false, true }) do
     restartWith(spanned, false, true, false)
 end
 
+-- On Forever 71619 the panel manager hid the already restored workspace
+-- map when either of these saved windows requested its native slot.
+do
+    local function withMap(name, scenario)
+        local oldShow = ShowUIPanel
+        local oldGroup = UIPanelWindows.LFGParentFrame
+        UIPanelWindows.LFGParentFrame = {}
+        OffhandDB = {enabled=true, independentWorkspacePanels=scenario~="shared",
+            savedMainPositions={}, savedWorkspacePositions={[name]={x=80,y=400}},
+            openWorkspacePanels={WorldMapFrame=true,[name]=true}}
+        local _, settle, _, addon = startSession(true)
+        LFGParentFrame = panel("LFGParentFrame")
+        local f = _G[name]
+        if scenario ~= "closed" then WorldMapFrame:Show() end
+        addon.Canvas.IsFrameOnWorkspace = function(map)
+            if scenario == "unknown" then error("transition") end
+            return map == WorldMapFrame and scenario ~= "main"
+        end
+        local native = 0
+        ShowUIPanel = function(target)
+            native = native + 1
+            WorldMapFrame:Hide()
+            target:Show()
+        end
+        assert(addon.Canvas:QueuePersistentPanelRestore(f, name))
+        -- The map owner can move the window from outside the visible span
+        -- after the first visibility sample and before the delayed menu.
+        if scenario == "late" then addon.db.openWorkspacePanels.WorldMapFrame=nil end
+        if scenario == "owned" then addon.db.savedMainPositions.WorldMapFrame={x=1800,y=400} end
+        settle()
+        assert(f.opens == 1)
+        if scenario == "workspace" or scenario == "late" then
+            assert(native == 0 and WorldMapFrame:IsShown() and WorldMapFrame.opens == 1, name)
+        else
+            assert(native == 1, scenario)
+        end
+        ShowUIPanel, LFGParentFrame, UIPanelWindows.LFGParentFrame = oldShow, nil, oldGroup
+    end
+    for _, name in ipairs({"CharacterFrame","LFGParentFrame"}) do
+        for _, scenario in ipairs({"workspace","late","owned","shared","main","closed","unknown"}) do
+            withMap(name,scenario)
+        end
+    end
+end
+
+-- A second reload can interrupt the display pass before the saved map opens.
+local function interruptRestore(mode, eventName)
+    OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
+        savedWorkspacePositions={WorldMapFrame={x=20,y=500},PlayerSpellsFrame={x=20,y=500}},
+        openWorkspacePanels={WorldMapFrame=true,PlayerSpellsFrame=true}}
+    OffhandCharDB = {}
+    local event, settle, _, addon = startSession(true)
+    PlayerSpellsFrame = panel("PlayerSpellsFrame")
+    event("PLAYER_ENTERING_WORLD",false,true)
+    addon._displayGeometryTransitionActive = true
+    if mode=="cancel" then addon.db.openWorkspacePanels.WorldMapFrame=nil end
+    if mode=="other" then
+        local replacement={}
+        for k,v in pairs(addon.db) do replacement[k]=v end
+        addon.db=replacement
+    end
+    if mode=="done" then
+        addon._displayGeometryTransitionActive=nil
+        settle()
+        WorldMapFrame:Hide()
+        PlayerSpellsFrame:Hide()
+    end
+    event(eventName)
+    assert((not not addon.db.openWorkspacePanels.WorldMapFrame)==(mode=="pending"),
+        "only an interrupted restore on the original profile retains its open map: "..mode)
+    assert(not addon.db.openWorkspacePanels.PlayerSpellsFrame,"unrelated native panel still follows visibility")
+    PlayerSpellsFrame=nil
+end
+for _,eventName in ipairs({"PLAYER_LEAVING_WORLD","PLAYER_LOGOUT"}) do
+    for _,mode in ipairs({"pending","cancel","other","done"}) do interruptRestore(mode,eventName) end
+end
+
+-- Only an actual reopen during the first reload pass may defer custom art.
+-- A map owner can place the window somewhere other than the saved region.
+local function reloadMap(options)
+    OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
+        savedWorkspacePositions={WorldMapFrame={x=20,y=500}},
+        openWorkspacePanels={WorldMapFrame=not options.closed}}
+    OffhandCharDB = {}
+    local event, settle, metrics, addon = startSession(not options.single)
+    local holds = 0
+    local oldCombat = InCombatLockdown
+    InCombatLockdown = function() return options.combat or false end
+    if options.main then addon.db.savedMainPositions.WorldMapFrame={x=1600,y=500} end
+    if options.disabled then addon.db.restoreWorkspaceOnReload=false end
+    function WorldMapFrame:GetLeft()
+        if options.unreadable then error("position unavailable") end
+        return options.onMainhand and 1600 or 300
+    end
+    function WorldMapFrame:GetTop() return options.secondary and 1200 or 500 end
+    function WorldMapFrame:GetBottom() return self:GetTop() - self:GetHeight() end
+    WorldMapFrame.GetScale, WorldMapFrame.GetEffectiveScale = UIParent.GetEffectiveScale, UIParent.GetEffectiveScale
+    WorldMapFrame.SetScale = noop
+    addon.canvas = {}
+    local expected = addon.canvas
+    if options.secondary then
+        assert(loadfile("Core/WorkspaceRegions.lua"))("Offhand", addon)
+        addon.db.savedWorkspacePositions.WorldMapFrame.regionId = "lower"
+        metrics.primaryWorkspaceRegion = "lower"
+        metrics.workspaceRegions = {{id="lower",x=0,y=0,width=1440,height=600},
+            {id="upper",x=200,y=600,width=1200,height=800}}
+        expected = {}
+        addon.canvases = {lower=addon.canvas, upper=expected}
+    end
+    addon.UserMedia = {HoldForMapRestore=function(_,canvas)
+        assert(canvas==expected and WorldMapFrame:IsShown(), "use the actual map region")
+        holds=holds+1
+    end}
+    event("PLAYER_ENTERING_WORLD", options.login or false, not options.login)
+    assert(WorldMapFrame.opens==0, "do not open the map early")
+    InCombatLockdown = oldCombat
+    if options.cancel then addon.db.openWorkspacePanels.WorldMapFrame=nil end
+    if options.manual then WorldMapFrame:Show() end
+    if options.display then event("DISPLAY_SIZE_CHANGED") end
+    if options.replaced then
+        local replacement = {}
+        for k,v in pairs(addon.db) do replacement[k]=v end
+        addon.db = replacement
+    end
+    if options.fast then
+        -- A settled display pass can consume the request before the entry timer.
+        addon.Canvas:RestorePersistentFrames()
+        assert(holds == 1 and WorldMapFrame.opens == 1, "preserve the existing display restore timing")
+    end
+    settle()
+    assert(WorldMapFrame.opens==(options.open and 1 or 0), "preserve the native map restore")
+    assert(holds==(options.hold and 1 or 0), "only the restoring workspace should defer custom artwork")
+    WorldMapFrame:Hide()
+    event("PLAYER_ENTERING_WORLD",false,false)
+    settle()
+    assert(holds==(options.hold and 1 or 0), "zoning must not repeat the reload presentation")
+end
+reloadMap({open=true,hold=true})
+reloadMap({secondary=true,open=true,hold=true})
+reloadMap({display=true,open=true,hold=true})
+reloadMap({fast=true,open=true,hold=true})
+reloadMap({replaced=true,open=true})
+reloadMap({onMainhand=true,open=true})
+reloadMap({unreadable=true,open=true})
+reloadMap({manual=true,open=true})
+reloadMap({cancel=true})
+reloadMap({combat=true,open=true})
+reloadMap({login=true,open=true})
+reloadMap({main=true})
+reloadMap({closed=true})
+reloadMap({single=true})
+reloadMap({disabled=true})
+
+-- Only an actual reopen during the first reload pass may defer custom art.
+-- A map owner can place the window somewhere other than the saved region.
+local function reloadMap(options)
+    OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
+        savedWorkspacePositions={WorldMapFrame={x=20,y=500}},
+        openWorkspacePanels={WorldMapFrame=not options.closed}}
+    OffhandCharDB = {}
+    local event, settle, metrics, addon = startSession(not options.single)
+    local holds = 0
+    local oldCombat = InCombatLockdown
+    InCombatLockdown = function() return options.combat or false end
+    if options.main then addon.db.savedMainPositions.WorldMapFrame={x=1600,y=500} end
+    if options.disabled then addon.db.restoreWorkspaceOnReload=false end
+    function WorldMapFrame:GetLeft()
+        if options.unreadable then error("position unavailable") end
+        return options.onMainhand and 1600 or 300
+    end
+    function WorldMapFrame:GetTop() return options.secondary and 1200 or 500 end
+    function WorldMapFrame:GetBottom() return self:GetTop() - self:GetHeight() end
+    WorldMapFrame.GetScale, WorldMapFrame.GetEffectiveScale = UIParent.GetEffectiveScale, UIParent.GetEffectiveScale
+    WorldMapFrame.SetScale = noop
+    addon.canvas = {}
+    local expected = addon.canvas
+    if options.secondary then
+        assert(loadfile("Core/WorkspaceRegions.lua"))("Offhand", addon)
+        addon.db.savedWorkspacePositions.WorldMapFrame.regionId = "lower"
+        metrics.primaryWorkspaceRegion = "lower"
+        metrics.workspaceRegions = {{id="lower",x=0,y=0,width=1440,height=600},
+            {id="upper",x=200,y=600,width=1200,height=800}}
+        expected = {}
+        addon.canvases = {lower=addon.canvas, upper=expected}
+    end
+    addon.UserMedia = {HoldForMapRestore=function(_,canvas)
+        assert(canvas==expected and WorldMapFrame:IsShown(), "use the actual map region")
+        holds=holds+1
+    end}
+    event("PLAYER_ENTERING_WORLD", options.login or false, not options.login)
+    assert(WorldMapFrame.opens==0, "do not open the map early")
+    InCombatLockdown = oldCombat
+    if options.cancel then addon.db.openWorkspacePanels.WorldMapFrame=nil end
+    if options.manual then WorldMapFrame:Show() end
+    if options.display then event("DISPLAY_SIZE_CHANGED") end
+    if options.replaced then
+        local replacement = {}
+        for k,v in pairs(addon.db) do replacement[k]=v end
+        addon.db = replacement
+    end
+    if options.fast then
+        -- A settled display pass can consume the request before the entry timer.
+        addon.Canvas:RestorePersistentFrames()
+        assert(holds == 1 and WorldMapFrame.opens == 1, "preserve the existing display restore timing")
+    end
+    settle()
+    assert(WorldMapFrame.opens==(options.open and 1 or 0), "preserve the native map restore")
+    assert(holds==(options.hold and 1 or 0), "only the restoring workspace should defer custom artwork")
+    WorldMapFrame:Hide()
+    event("PLAYER_ENTERING_WORLD",false,false)
+    settle()
+    assert(holds==(options.hold and 1 or 0), "zoning must not repeat the reload presentation")
+end
+reloadMap({open=true,hold=true})
+reloadMap({secondary=true,open=true,hold=true})
+reloadMap({display=true,open=true,hold=true})
+reloadMap({fast=true,open=true,hold=true})
+reloadMap({replaced=true,open=true})
+reloadMap({onMainhand=true,open=true})
+reloadMap({unreadable=true,open=true})
+reloadMap({manual=true,open=true})
+reloadMap({cancel=true})
+reloadMap({combat=true,open=true})
+reloadMap({login=true,open=true})
+reloadMap({main=true})
+reloadMap({closed=true})
+reloadMap({single=true})
+reloadMap({disabled=true})
+
 -- A saved backpack can become stale between scheduling and the bag timer.
 local function delayedBagRestore(change, mode)
     OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
@@ -177,7 +406,7 @@ end
 
 -- On restored-window login, OpenMap 0.8.15 can reset an unreachable saved
 -- title. Exercise the actual login, display debounce, reopen and vendor apply.
-local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosition, docked)
+local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosition, docked, login)
     local saved = lastPosition and {x=122, y=396, canvasWidth=1440, canvasHeight=600}
     OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
         savedWorkspacePositions={WorldMapFrame=saved}, openWorkspacePanels={WorldMapFrame=savedOpen},
@@ -197,7 +426,16 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
     dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua",
         "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua", "Bridges/OpenMap/Init.lua"})
     local map = WorldMapFrame
-    local db = {enabled=true, window=vendorPoint or false, windowSize=false, windowScale=.8}
+    local padded = lastPosition == "padded"
+    local oldWidth, oldHeight = UIParent.GetWidth, UIParent.GetHeight
+    if padded then
+        UIParent.GetWidth, UIParent.GetHeight = function() return 3360 end, function() return 1080 end
+        vendorPoint = {"TOPLEFT","BOTTOMLEFT",3380/.8,500/.8}
+        addon.API.GetBridgeStorage("OpenMap").workspaceSnapshot = {
+            version="v0.8.15", windowScale=.8, windowSize={800,500}, x=3380,y=500,width=640,height=400,
+            canvasLeft=3360,canvasBottom=0,canvasWidth=1440,canvasHeight=600}
+    end
+    local db = {enabled=true, window=vendorPoint or false, windowSize=padded and {800,500} or false, windowScale=.8}
     local applies = 0
     local function Apply()
         applies = applies + 1
@@ -216,6 +454,75 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
     map.GetScale, map.GetEffectiveScale = function() return .8 end, function() return .8 end
     map.OnShow = Apply
     addon.Canvas.IsFrameOnWorkspace = function(frame) return frame.x and frame.x < metrics.gameLeft end
+    if login then
+        local old, prevInstance = Enum, IsInInstance
+        Enum = setmetatable({UIMapType={World=1,Continent=2,Zone=3}}, {__index=old or {}})
+        IsInInstance = function() return false end
+        local id = 1415
+        function C_Map.GetBestMapForUnit() return id end
+        function C_Map.GetMapInfo(i) return {mapType=i==1415 and 2 or 3} end
+        function module.GetReopenView() return login=="remember" and "always" or "player" end
+        -- On Forever the default Character timer can expire while OpenMap
+        -- still has only a continent. IsShown alone missed the occlusion.
+        local peer = login=="late" or login=="late-manual" or login=="late-close"
+            or login=="timeout" or login=="late-disable" or login=="late-profile" or login=="peer-switch"
+        if peer then
+            addon.db.independentWorkspacePanels = true
+            addon.db.savedWorkspacePositions.CharacterFrame = {x=100,y=300}
+            addon.db.openWorkspacePanels.CharacterFrame = true
+            CharacterFrame.OnShow = function() assert(map.opens==1, "Character opened below the pending zone map") end
+        end
+        metrics.isSpanned = true
+        event("PLAYER_ENTERING_WORLD", login~="reload", login=="reload")
+        addon.Canvas:RestorePersistentFrames()
+        if login=="remember" or login=="reload" then
+            assert(map.opens==1, "remembered view or reload delayed")
+        else
+            assert(map.opens==0 and addon.Canvas.pendingZoneMap, "first open used continent")
+            if peer and login~="timeout" then
+                C_Timer.After(1.4,function()
+                    assert(CharacterFrame.opens==0)
+                    if login=="late-manual" then
+                        event("WORLD_MAP_OPEN")
+                        map:Show()
+                        map:Hide()
+                        return
+                    elseif login=="late-close" then
+                        addon.db.openWorkspacePanels.CharacterFrame=nil
+                    elseif login=="late-disable" then
+                        addon.db.enabled=false
+                    elseif login=="late-profile" then
+                        local before=addon.db
+                        addon.db=setmetatable({},{__index=before})
+                    end
+                    id=1421
+                    event("ZONE_CHANGED_NEW_AREA")
+                    if login=="peer-switch" then addon.db=setmetatable({},{__index=addon.db}) end
+                end)
+            elseif login=="zone" then
+                event("ZONE_CHANGED_NEW_AREA")
+                assert(map.opens==0)
+                id = 1421
+                event("ZONE_CHANGED_NEW_AREA")
+                assert(map.opens==1, "missing zone open")
+            elseif login=="manual" then
+                event("WORLD_MAP_OPEN")
+                map:Show()
+                map:Hide()
+            elseif login=="disabled" then
+                addon.db.enabled=false
+            end
+        end
+        settle()
+        assert(not next(addon.Bridges.errors), next(addon.Bridges.errors))
+        local cancelled=login=="disabled" or login=="late-disable" or login=="late-profile"
+        assert(map.opens==(cancelled and 0 or 1) and not addon.Canvas.pendingZoneMap,login)
+        if peer then
+            assert(CharacterFrame.opens==((cancelled or login=="late-close" or login=="peer-switch") and 0 or 1),login)
+        end
+        Enum, IsInInstance = old, prevInstance
+        return
+    end
     if alreadyShown then map:Show() end
     event("PLAYER_ENTERING_WORLD", true, false)
     settle()
@@ -231,7 +538,13 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
         addon.Canvas:RestorePersistentFrames("reload")
     end
     assert(map.opens==((alreadyShown or savedOpen) and 1 or 0))
-    if vendorPoint then
+    if padded then
+        assert(db.window and math.abs(db.window[3]*.8-20)<.01 and db.window[4]*.8==500,
+            "translate the saved padded workspace before the first OpenMap show")
+        assert(db.windowScale==.8 and db.windowSize[1]==800 and db.windowSize[2]==500)
+        if savedOpen then assert(map.x==20 and map.y==500 and applies==1, "avoid a reset on automatic reopen") end
+        UIParent.GetWidth, UIParent.GetHeight = oldWidth, oldHeight
+    elseif vendorPoint then
         assert(db.window==vendorPoint and map.x==1600, "a valid OpenMap Mainhand save wins")
     elseif savedOpen and saved then
         assert(map.x==expectedX and map.y==expectedY and db.windowScale==.8 and db.windowSize==false,
@@ -245,6 +558,9 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
         assert(db.window==false, "a missing position or closed workspace map cannot seed vendor geometry")
     end
 end
+for _, login in ipairs({"zone","remember","reload","manual","disabled","late","late-manual","late-close","late-disable","late-profile","peer-switch","timeout"}) do
+    restartWithOpenMap(false,true,nil,true,false,login)
+end
 restartWithOpenMap(false,true,nil,true)
 restartWithOpenMap(true,true,nil,true)
 restartWithOpenMap(false,true,nil,"secondary")
@@ -252,6 +568,8 @@ restartWithOpenMap(false,true,{"TOPLEFT","BOTTOMLEFT",2000,625},true)
 restartWithOpenMap(false,true,nil,false)
 restartWithOpenMap(false,false,nil,true)
 restartWithOpenMap(false,true,nil,true,true)
+restartWithOpenMap(false,false,nil,"padded")
+restartWithOpenMap(false,true,nil,"padded")
 C_AddOns, OpenMap, OpenMapAPI, OpenMapDB = nil, nil, nil, nil
 
 -- A reload after changing the enabled addons creates fresh vendor frames.
@@ -381,8 +699,25 @@ local function reloadWithBaganator(nativeState, newOwner, previousOwner)
         assert(waitedForCharacter, "exercise restoration while Syndicator is still initializing")
         assert(bag:IsShown() and bag.x == position.x and bag.y == position.y,
             "the first Baganator bag must open at the native workspace position")
+        local nativeOpen = nativeState == "open"
+        if nativeOpen then
+            assert(OffhandDB.nativeBackpackWorkspaceOpen, "keep native intent while the replacement is open")
+            bag:Hide()
+            bag:Show()
+            settle()
+            assert(OffhandDB.nativeBackpackWorkspaceOpen, "a transient hide must not cancel native reopen")
+        end
         bag:Hide()
+        settle()
         Offhand.BagPersistence:Capture()
+        if nativeOpen then
+            assert(not OffhandDB.nativeBackpackWorkspaceOpen
+                and not OffhandDB.openWorkspacePanels.ContainerFrameCombinedBags
+                and not OffhandDB.openWorkspacePanels.ContainerFrame1,
+                "a closed replacement must not resurrect the previous native bag on disabling the provider")
+            assert(OffhandDB.savedWorkspacePositions.ContainerFrameCombinedBags.x == position.x,
+                "retire visibility only, keeping native placement")
+        end
         event("PLAYER_ENTERING_WORLD", false, false)
         settle()
         assert(shows() == 1 and not bag:IsShown(), "a later world entry must not replay the consumed native handoff")

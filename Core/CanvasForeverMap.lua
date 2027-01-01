@@ -481,18 +481,27 @@ function Adapter.Install(Canvas, services)
                 and Offhand.db.savedMainPositions.WorldMapFrame
             if workspacePosition then Canvas:SetWorkspacePanelOpen(map, true) end
             local savedPosition = workspacePosition or mainPosition
-            if savedPosition then
-                local placement = GetPanelPhysicalPlacement(map)
-                if not PlacementMatchesPosition(placement, savedPosition) then
-                    NotePanelControllerActivity("WorldMapFrame", "forever-world-map", "settlement")
-                    RestoreSavedPositionAfterShow(map)
+            local zones = Offhand.WorkspaceZones
+            local zoned, zoneError
+            if zones then zoned, zoneError = zones:Restore(map, "WorldMapFrame") end
+            local zoneOverflow = zoneError == "WORKSPACE_ZONES_TOO_SMALL"
+            if zoneOverflow then
+                RestoreWorkspacePosition(map)
+            elseif not zoned then
+                if savedPosition then
+                    local placement = GetPanelPhysicalPlacement(map)
+                    if not PlacementMatchesPosition(placement, savedPosition) then
+                        NotePanelControllerActivity("WorldMapFrame", "forever-world-map", "settlement")
+                        RestoreSavedPositionAfterShow(map)
+                    end
+                else
+                    Canvas:RescuePanelFromVoid(map)
                 end
-            else
-                Canvas:RescuePanelFromVoid(map)
             end
             Canvas:RepairShownWorkspacePanels(map)
-            local onWorkspace = workspacePosition or (not mainPosition and Canvas.IsFrameOnWorkspace
-                and Canvas.IsFrameOnWorkspace(map))
+            if Offhand.SpanFonts then Offhand.SpanFonts:RefreshMap(map) end
+            local onWorkspace = not zoneOverflow and (zoned or workspacePosition
+                or (not mainPosition and Canvas.IsFrameOnWorkspace and Canvas.IsFrameOnWorkspace(map)))
             if onWorkspace and Offhand.db.persistentWorkspacePanels ~= false then
                 -- The native window can already open on Offhand before the
                 -- user saves a placement. Protect that view without saving it.
@@ -717,6 +726,7 @@ function Adapter.Install(Canvas, services)
 
         local pendingWorkspaceDrop
         local combatPlacementRemaining
+        local zoneWidth, zoneHeight, zoneQuestList
         local follow = {}
         local followElapsed = 0
         local function UpdateHandle(_, elapsed)
@@ -782,6 +792,21 @@ function Adapter.Install(Canvas, services)
                 Offhand.Bridges:CallMap(layoutGuard, "UpdateLayout", map, state, mapShown, maximized, layoutServices)
             end
             local gamepadOwned = NativeGamepadOwnsMap()
+            local zones = Offhand.WorkspaceZones
+            if zones then zones:ObserveExternalMap(map, mapShown, maximized) end
+            if zones and mapShown and not maximized and not gamepadOwned and not layoutGuard
+                and not InCombatLockdown() and not map:IsForbidden() and not ShouldYieldWorldMap(map)
+                and zones:HasPanel("WorldMapFrame") then
+                local width, height = map:GetWidth(), map:GetHeight()
+                local questList = map.ShouldShowQuestLogPanel and map:ShouldShowQuestLogPanel()
+                if not (issecretvalue and (issecretvalue(width) or issecretvalue(height) or issecretvalue(questList))) then
+                    local changed = zoneWidth and (width ~= zoneWidth or height ~= zoneHeight or questList ~= zoneQuestList)
+                    zoneWidth, zoneHeight, zoneQuestList = width, height, questList
+                    if changed then QueueForeverWorldMapSettlement(map, state, true, true) end
+                end
+            else
+                zoneWidth, zoneHeight, zoneQuestList = nil, nil, nil
+            end
             if (_G.SpokenPlacesPanel or map.QuestLog) and not InCombatLockdown() then
                 local metrics
                 if mapShown and not maximized and not gamepadOwned and not map:IsForbidden()
@@ -876,18 +901,52 @@ function Adapter.Install(Canvas, services)
 
         if handle.SetScript then
             handle:SetScript("OnUpdate", UpdateHandle)
+            -- A fast title drag can cross the threshold and end in the same
+            -- frame. StartMoving then sees the release point as its origin.
+            -- Keep the initial grip on our own handle, never on MapCanvas.
+            local press, grip
+            local function CanDrag()
+                return Offhand.db and Offhand.db.enabled and not InCombatLockdown()
+                    and not NativeGamepadOwnsMap() and not ShouldYieldWorldMap(map)
+                    and map:IsShown() and not (map.IsMaximized and map:IsMaximized())
+            end
+            local function ReadGrip()
+                local x, y = GetCursorPosition()
+                local scale = map:GetEffectiveScale()
+                if scale > 0 then
+                    return {x=x, y=y, left=map:GetLeft(), top=map:GetTop(), scale=scale}
+                end
+            end
+            handle:SetScript("OnMouseDown", function(_, button)
+                press = nil
+                if button == "LeftButton" and GetCursorPosition and CanDrag() then
+                    local ok, point = pcall(ReadGrip)
+                    if ok then press = point end
+                end
+            end)
+            local function CompleteShortDrag(origin)
+                local last = ReadGrip()
+                if not last or last.scale ~= origin.scale
+                    or math.abs(last.left-origin.left)*last.scale > 1
+                    or math.abs(last.top-origin.top)*last.scale > 1 then return end
+                local dx, dy = last.x-origin.x, last.y-origin.y
+                if math.max(math.abs(dx), math.abs(dy)) < 5 then return end
+                local x, y = origin.left + dx/last.scale, origin.top + dy/last.scale
+                map:ClearAllPoints()
+                map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+            end
             handle:SetScript("OnDragStart", function()
                 if FrameState.IsDragging(map) then return end
+                grip = nil
                 pendingWorkspaceDrop = nil
-                if NativeGamepadOwnsMap() or ShouldYieldWorldMap(map) or InCombatLockdown()
-                    or (map.IsMaximized and map:IsMaximized())
-                    or not Offhand.db or not Offhand.db.enabled then return end
+                if not CanDrag() then press = nil; return end
                 state.layoutPending, state.layoutPlacement = nil, nil
                 local started = pcall(function()
                     map:SetMovable(true)
                     map:SetClampedToScreen(false)
                     map:StartMoving()
                 end)
+                grip, press = started and press or nil, nil
                 SetPanelDragging(map, started)
             end)
             local stoppedInCombat
@@ -896,13 +955,17 @@ function Adapter.Install(Canvas, services)
                 local stopped = stoppedInCombat or pcall(map.StopMovingOrSizing, map)
                 stoppedInCombat = nil
                 if not stopped then
+                    grip = nil
                     SetPanelDragging(map, false)
                     return
                 end
-                if NativeGamepadOwnsMap() or Offhand._loggingOut then
+                local origin = grip
+                grip = nil
+                if not CanDrag() or Offhand._loggingOut then
                     SetPanelDragging(map, false)
                     return
                 end
+                if origin then pcall(CompleteShortDrag, origin) end
                 OnPanelDragStop(map, true)
                 UpdateHandle(nil, 1)
                 if Offhand.db and Offhand.db.savedWorkspacePositions then
@@ -912,6 +975,7 @@ function Adapter.Install(Canvas, services)
             handle:SetScript("OnDragStop", function()
                 if FrameState.IsDragging(map) then
                     if InCombatLockdown() then
+                        grip = nil -- never replay a cursor delta after lockdown
                         -- A native gesture can finish immediately when the frame explicitly
                         -- permits movement. Commit its placement after lockdown in either case.
                         if map.CanChangeProtectedState and map.IsAnchoringRestricted then

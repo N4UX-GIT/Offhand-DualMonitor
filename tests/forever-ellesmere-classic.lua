@@ -190,6 +190,73 @@ local function verify()
     expect(linked,rect.screenWidth/2-100)
 end
 tick(); verify(); assert(writes==0 and cascades==0)
+-- 71619: a newly created character layout has no stock Modern grid.
+-- QuestTracker can be installed without EUI's minimap. Its wizard capture
+-- came from a 2243.9-unit window and crosses a 2133.3-unit Mainhand.
+do
+    local metadata, manager, minimap = C_AddOns.GetAddOnMetadata, EditModeManagerFrame, elements.EBS_Minimap
+    EditModeManagerFrame = {IsActiveLayoutPreset=function() return false end}
+    C_AddOns.GetAddOnMetadata=function() return "10.2.7" end
+    elements.EBS_Minimap=nil
+    profile.shardTransferPos={centerX=-958,centerY=-161}
+    local saved=elements.EQT_Tracker.loadPosition()
+    window(true)
+    for _,left in ipairs({0, rect.left}) do
+        rect.left,rect.right=left,left+rect.width
+        tick();tick()
+        expect(tracker,rect.right-341.67)
+        assert(saved.x==1902.4 and saved.y==855.9)
+    end
+    links.other={fallback={target="EQT_Tracker"}}
+    tick();expect(tracker,1902.4)
+    links.other=nil
+    saved.x=1890;tick();expect(tracker,1902.4)
+    saved.x=1902.4
+    tracker.secure=true;tick();expect(tracker,1902.4)
+    tracker.secure=nil
+    profile.shardTransferPos=nil
+    tick();expect(tracker,1902.4)
+    elements.EBS_Minimap=minimap
+    C_AddOns.GetAddOnMetadata,EditModeManagerFrame=metadata,manager
+    window(false);tick();verify()
+    writes,cascades,chatUpdates=0,0,0
+end
+do
+    local metadata, native = C_AddOns.GetAddOnMetadata, addon.API.IsNativeGamepadInterface
+    local manager = EditModeManagerFrame
+    EditModeManagerFrame = {
+        IsActiveLayoutPreset=function() return true end,
+        GetActiveLayoutInfo=function() return {layoutIndex=2,interfaceStyle=1} end,
+    }
+    C_AddOns.GetAddOnMetadata=function() return "10.2.7" end
+    addon.API.IsNativeGamepadInterface=function() return true end
+    profile.shardTransferPos={centerX=-957.951,centerY=-161}
+    window(true)
+    for _,left in ipairs({rect.left,0}) do
+        rect.left,rect.right=left,left+rect.width
+        tick()
+        local mid=(rect.left+rect.right)/2
+        expect(player,mid-434.4)
+        expect(target,mid+200.6)
+        expect(map,rect.right-217.33)
+        expect(tracker,rect.right-341.67)
+        assert(math.abs(tracker.points[1][5]-(rect.top-286))<.01,
+            "reserve room for the full Gamepad quest list before it expands")
+        expect(timer,rect.screenWidth/2-1082.9)
+    end
+    local saved=elements.EBS_Minimap.loadPosition()
+    saved.x=730
+    links.other={fallback={target="EQT_Tracker"}}
+    tick()
+    expect(map,rect.screenWidth/2+905)
+    expect(tracker,1902.4)
+    links.other,saved.x=nil,1004
+    window(false);tick();verify()
+    C_AddOns.GetAddOnMetadata,addon.API.IsNativeGamepadInterface=metadata,native
+    EditModeManagerFrame=manager
+    profile.shardTransferPos=nil
+    writes,cascades=0,0
+end
 window(true)
 combat=true; tick(); combat=false
 profile.specOverrides={key=true}; tick(); profile.specOverrides=nil
@@ -374,6 +441,37 @@ window(false); tick(); verify(); assert(cascades==2)
 links.MainBar.offsetX,links.MainBar.offsetY=-39.1666675,1.6666667
 links.target.offsetX,links.target.offsetY=440.83334,-5.8333335
 links.player.offsetY,links.CDM_utility.offsetY=371.66667497,248.33333888
+-- Forever 71619, 10.2.5. Exercise the live rounded links, including an
+-- already active layout with the two secure units and linked bars.
+do
+    local metadata, before = C_AddOns.GetAddOnMetadata, cascades
+    local versions = {EllesmereUI="10.2.5", EllesmereUIActionBars="10.2.5", EllesmereUIUnitFrames="10.2.5"}
+    C_AddOns.GetAddOnMetadata = function(folder) return versions[folder] end
+    local ns = addon.API.GetBridgeNamespace("EllesmereUI")
+    assert(not ns.ReviewedModule("EllesmereUI"), "do not opt unrelated features into recovery")
+    window(true)
+    for folder in pairs(versions) do
+        versions[folder]="10.2.50"
+        assert(not bridges:HasRole("hud.modernPreset"))
+        tick()
+        assert(cascades==before, "unreviewed "..folder)
+        versions[folder]="10.2.5"
+    end
+    links.Bar2.offsetX=61; tick(); assert(not bridges:HasRole("hud.modernPreset")); links.Bar2.offsetX=35
+    combat=true; tick(); combat=false
+    profile.specOverrides={key=true}; tick(); profile.specOverrides=nil
+    assert(cascades==before)
+    tick(); tick()
+    assert(bridges:HasRole("hud.modernPreset"), "allow the remaining stock systems on Modern")
+    local mid=(rect.left+rect.right)/2
+    expect(main,mid-601); expect(player,mid-434.4); expect(target,mid+200.6)
+    assert(cascades==before+1)
+    window(false); tick()
+    assert(cascades==before+2 and edge.points[1][4]==0)
+    expect(main,rect.width/2-601); expect(player,rect.width/2-434.4); expect(target,rect.width/2+200.6)
+    assert(links.MainBar.offsetX==-39.1666675 and links.player.offsetY==371.66667497)
+    C_AddOns.GetAddOnMetadata=metadata
+end
 window(true);tick();verify()
 do
     local transfer, db = addon.HUDTransfer, EllesmereUIDB
@@ -427,13 +525,13 @@ do
     local copy=assert(transfer:Preview("ellesmere"))
     assert(copy[1].reason~="ELLESMERE_HUD_KEEP", "explicit native import stays available")
 end
-window(false);tick();verify();assert(cascades==4)
+window(false);tick();verify();assert(cascades==6)
 -- A cold launch on the wider client can leave the bottom-right meter at
 -- the wider client's unprojected X after restoring the smaller client.
 meter.points[1][4]=3871.67
 tick();verify()
 links.Bar2.offsetX=44
-window(true); tick(); assert(cascades==4 and edge.points[1][4]==0)
+window(true); tick(); assert(cascades==6 and edge.points[1][4]==0)
 links.Bar2.offsetX=35
 tick(); verify()
 chat.points[1][4]=100

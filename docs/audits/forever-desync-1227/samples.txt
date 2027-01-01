@@ -1,0 +1,22 @@
+LOAD 12:54:39
+12:54:39 1 2544x716  UI 1.000  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:55:10 1044 2560x1440  UI 1.000  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:55:10 1045 2560x1440  UI 0.640  |  Offhand ON  |  resizing | DeSync 10.00 / configured 10.00   Height 20.0   Mismatch frames 0
+12:55:10 1062 2560x1440  UI 0.640  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 20.0   Mismatch frames 0
+12:55:50 2426 2544x716  UI 0.640  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 20.0   Mismatch frames 0
+12:55:51 2427 2544x716  UI 1.000  |  Offhand ON  |  resizing | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:55:51 2463 2544x716  UI 1.000  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:56:17 3764 2560x1440  UI 1.000  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:56:17 3765 2560x1440  UI 0.640  |  Offhand ON  |  resizing | DeSync 10.00 / configured 10.00   Height 20.0   Mismatch frames 0
+12:56:18 3783 2560x1440  UI 0.640  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 20.0   Mismatch frames 0
+LOAD 12:56:39
+12:56:39 1 2560x1440  UI 0.434  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.6   Mismatch frames 0
+12:56:59 983 2544x716  UI 0.434  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.6   Mismatch frames 0
+12:57:00 984 2544x716  UI 1.000  |  Offhand ON  |  resizing | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:57:00 1021 2544x716  UI 1.000  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:57:49 2679 4000x2560  UI 1.000  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:57:49 2680 4000x2560  UI 0.640  |  Offhand ON  |  resizing | DeSync 10.00 / configured 10.00   Height 19.7   Mismatch frames 0
+12:57:49 2695 4000x2560  UI 0.640  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.7   Mismatch frames 0
+12:58:12 3522 2544x716  UI 0.640  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.7   Mismatch frames 0
+12:58:12 3523 2544x716  UI 1.000  |  Offhand ON  |  resizing | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0
+12:58:12 3559 2544x716  UI 1.000  |  Offhand ON  |  settled | DeSync 10.00 / configured 10.00   Height 19.3   Mismatch frames 0

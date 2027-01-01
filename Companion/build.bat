@@ -28,7 +28,7 @@ if not exist "%PNG%" set "PNG=%~dp0Media\offhand-logo-small.png"
 
 echo Compiling %OUT% ...
 
-"%CSC%" /target:winexe @Locales\resources.rsp /optimize+ /platform:anycpu /out:"%OUT%" /win32icon:"%ICO%" /win32manifest:"%MANIFEST%" /resource:"%PNG%",Offhand.Companion.Resources.offhand-logo.png /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll "%SRC%" "%~dp0Source\LayoutDocument.cs" "%~dp0Source\WorkspaceLayoutService.cs" "%~dp0Source\FlexibleWorkspaceEditor.cs"
+"%CSC%" /target:winexe @Locales\resources.rsp /optimize+ /platform:anycpu /out:"%OUT%" /win32icon:"%ICO%" /win32manifest:"%MANIFEST%" /resource:"%~dp0..\Website\assets\setup-tour.png",Offhand.Companion.Resources.setup-tour.png /resource:"%PNG%",Offhand.Companion.Resources.offhand-logo.png /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll "%SRC%" "%~dp0Source\LayoutDocument.cs" "%~dp0Source\WorkspaceLayoutService.cs" "%~dp0Source\FlexibleWorkspaceEditor.cs"
 
 if %ERRORLEVEL% equ 0 (
     echo ===================================================

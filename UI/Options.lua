@@ -284,6 +284,8 @@ StaticPopupDialogs["OFFHAND_ENABLE_FOREVER_PROFESSIONS_MOVEMENT"] = {
 for _, link in ipairs({
     { key = "OFFHAND_WEBSITE_LINK", text = "WEBSITE_LINK_TEXT", url = Offhand.websiteUrl },
     { key = "OFFHAND_DISCORD_LINK", text = "DISCORD_LINK_TEXT", url = Offhand.discordUrl },
+    { key = "OFFHAND_GAMEPAD_AIM_GUIDE", text = "GAMEPAD_AIM_GUIDE", setup = true,
+        url = (Offhand.websiteUrl or "https://offhandwow.com/") .. "companion.html#gamepad-aim" },
     { key = "OFFHAND_STUDIO_LINK", text = "USER_MEDIA_STUDIO_LINK_TEXT",
         url = (Offhand.websiteUrl or "https://offhandwow.com/") .. "background-studio.html" },
 }) do
@@ -291,6 +293,7 @@ for _, link in ipairs({
     StaticPopupDialogs[link.key] = {
         text = L[link.text], button1 = L["BTN_CLOSE"], hasEditBox = true,
         gamepadEditBoxText = function() return url end,
+        offhandSetupPopup = link.setup,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
 end
@@ -1383,6 +1386,8 @@ function Options:CreateFloatingPanel()
     p55Btn:SetScript("OnClick", function() seamSlider:SetValue(0.55) end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p55Btn, L["WIZARD_PRESET_SEAM_55_TIP_TITLE"], L["WIZARD_PRESET_SEAM_55_TIP_DESC"]) end
 
+    if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:Example(card1_2, "seam") end
+
     local motionCard = CreateCard(tab1, L["CARD_MOTION_CLARITY"], 88,
         L["MOTION_CLARITY_DESC"])
 
@@ -1476,6 +1481,11 @@ function Options:CreateFloatingPanel()
     hudNote:SetJustifyH("LEFT")
     hudNote:SetText((nativeScale and L["HUD_SCALE_RECOVERY_HELP"] or L["GLOBAL_SCALE_HELP"]) .. "\n" .. L["SCALE_CROSS_LINK_HINT"])
 
+    if Offhand.WorkspaceVisuals then
+        card1_3:SetHeight(math.max(card1_3:GetHeight(), 120 + hudNote:GetStringHeight()))
+        Offhand.WorkspaceVisuals:Example(card1_3, "scale", nil, 336)
+    end
+
     local card1_4 = CreateCard(hudTab, L["CARD_WORLD_TEXT"], 174,
         L["WORLD_TEXT_COMPENSATION_TIP_DESC"], L["SPEECH_BUBBLE_COMPENSATION_TIP_DESC"])
     -- Players search for damage numbers and crits, which only appear in the help.
@@ -1549,7 +1559,10 @@ function Options:CreateFloatingPanel()
     groupLootResetButton:SetText(L["GROUP_LOOT_RESET"])
     groupLootResetButton:SetScript("OnClick", function()
         if Offhand.HUD and Offhand.HUD.ResetGroupLootPosition then
-            Offhand.HUD:ResetGroupLootPosition()
+            local ok, reason = Offhand.HUD:ResetGroupLootPosition()
+            if not ok then
+                Offhand:Print(L["GROUP_LOOT_MOVE_UNAVAILABLE"], tostring(reason or "unavailable"))
+            end
         end
     end)
     if Offhand.SetTooltip then
@@ -1623,7 +1636,15 @@ function Options:CreateFloatingPanel()
     end
 
     local card2_1 = CreateCard(tab2, L["MAP_SETTINGS"], Offhand.isForever and 192 or 150,
-        L["MAP_SCALE_TARGET_HELP"], Offhand.isForever and L["MAP_SCALE_HELP_FOREVER"] or L["MAP_SCALE_HELP"])
+        function()
+            local state = Offhand.MapScale:GetState()
+            if state.zone then return L.WORKSPACE_ZONES_MAP_HELP end
+            return state.sideTitleKey and L.MAP_SCALE_SIDES_HELP or L.MAP_SCALE_TARGET_HELP
+        end,
+        function()
+            if Offhand.MapScale:GetState().zone then return L.WORKSPACE_ZONES_MAP_PLACEMENT end
+            return Offhand.isForever and L.MAP_SCALE_HELP_FOREVER or L.MAP_SCALE_HELP
+        end)
 
     local mapScaleSlider = CreateNativeSlider(card2_1, L["MAP_SCALE"], 0.50,
         Offhand.MapScale:GetState().max, 0.01,
@@ -1727,7 +1748,8 @@ function Options:CreateFloatingPanel()
             end
         end
         mapScaleSlider:SetRange(state.min, state.max, state.step)
-        mapScaleSlider.title:SetText(L["MAP_SCALE"] .. titleSuffix)
+        mapScaleSlider.title:SetText(state.zone and L.WORKSPACE_ZONES_MAP_SCALE
+            or L[state.sideTitleKey or "MAP_SCALE"] .. titleSuffix)
         Controls.SetSliderEnabled(mapScaleSlider, state.available)
         Controls.SetChoiceSelected(autoFitBtn, state.available and state.autoFit)
         autoFitBtn:SetEnabled(state.available)
@@ -1736,11 +1758,12 @@ function Options:CreateFloatingPanel()
         p200Btn:SetEnabled(state.available and state.max >= 2)
         p250Btn:SetEnabled(state.available and state.max >= 2.5)
         local tip = not state.available and L[state.helpKey or "MAP_SCALE_UNAVAILABLE"]
-            or titleHelp or L["MAP_SCALE_TARGET_HELP"]
+            or (state.zone and L.WORKSPACE_ZONES_MAP_HELP) or titleHelp
+            or (state.sideTitleKey and L.MAP_SCALE_SIDES_HELP) or L["MAP_SCALE_TARGET_HELP"]
         mapTip:SetText(tip)
         mapTip.contentHeight = Controls.FitCompactParagraph(mapTip, tip, 530)
         mapScaleSlider:UpdateText()
-        if card2_1.RefreshIntegration then card2_1.RefreshIntegration(state.owner) end
+        if card2_1.RefreshIntegration then card2_1.RefreshIntegration(state.owner,state.zone) end
     end
     mapScaleSlider.applyLayout = RefreshMapScaleControls
     card2_1:SetScript("OnShow", RefreshMapScaleControls)
@@ -1852,7 +1875,13 @@ function Options:CreateFloatingPanel()
             AddKeepOpenCheck("keepBagToggleOpen", "KEEP_BAG_TOGGLE_OPEN")
         end
         -- owner: the World Map's external owner, or nil.
-        function card2_1.RefreshIntegration(owner)
+        local zoneSettings = CreateFrame("Button",nil,card2_1,"UIPanelButtonTemplate")
+        zoneSettings:SetHeight(22)
+        zoneSettings:SetText(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+        zoneSettings:SetScript("OnClick",function()
+            if Options.OpenZoneEditor then Options:OpenZoneEditor() end
+        end)
+        function card2_1.RefreshIntegration(owner,zoned)
             local descriptionTop = math.max(112, 94 + (mapTip.contentHeight or 0))
             if mapMoveCheck then
                 mapMoveCheck:SetPoint("TOPLEFT", 10, -descriptionTop)
@@ -1887,13 +1916,21 @@ function Options:CreateFloatingPanel()
                     description = item.entry.text .. " " .. description
                 end
             end
+            if zoned then description = L.WORKSPACE_ZONES_MAP_PLACEMENT end
             mapDesc:SetText(description)
             local top = descriptionTop + 12 + Controls.FitCompactParagraph(mapDesc, description, 530)
             -- Each button takes its entry's height (default 30) below the
             -- previous one; the card grows to the last shown button.
             local offset, used = 0, 0
+            SetShown(zoneSettings,zoned == true)
+            if zoned then
+                zoneSettings:SetPoint("TOPLEFT",12,-top)
+                zoneSettings:SetPoint("TOPRIGHT",-12,-top)
+                zoneSettings:SetEnabled(not InCombatLockdown())
+                offset, used = 30, 30
+            end
             for _, item in ipairs(mapExtras.button) do
-                local shown = mapExtras.IsShown(item.entry, owner)
+                local shown = not zoned and mapExtras.IsShown(item.entry, owner)
                 SetShown(item.button, shown)
                 if shown then
                     item.button:SetEnabled(not item.entry.enabled or item.entry.enabled())
@@ -2363,7 +2400,25 @@ function Options:CreateFloatingPanel()
         gamepadFocusBindingStatus:SetWordWrap(true)
         gamepadFocusBindingStatus:SetText(GamepadFocusBindingStatusText())
         Options.gamepadFocusBindingStatus = gamepadFocusBindingStatus
-        controllerCard:SetHeight(statusTop + 44)
+        local aimTop = statusTop + 44
+        if Offhand.WorkspaceVisuals then
+            aimTop = Offhand.WorkspaceVisuals:Example(controllerCard, "focus", aimTop)
+        end
+        local aimGuide = CreateFrame("Button", nil, controllerCard, "UIPanelButtonTemplate")
+        aimGuide:SetText(L["GAMEPAD_AIM_GUIDE_BUTTON"])
+        local aimButtonHeight = math.max(26, Controls.MeasureWrappedText(
+            aimGuide:GetFontString(), L["GAMEPAD_AIM_GUIDE_BUTTON"], 194) + 8)
+        aimGuide:SetSize(210, aimButtonHeight)
+        aimGuide:SetPoint("TOPRIGHT", controllerCard, "TOPRIGHT", -14, -aimTop)
+        aimGuide:SetScript("OnClick", function() Offhand:ShowPopup("OFFHAND_GAMEPAD_AIM_GUIDE") end)
+        local aimDescription = controllerCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        aimDescription:SetPoint("TOPLEFT", controllerCard, "TOPLEFT", 14, -aimTop)
+        aimDescription:SetWidth(388)
+        aimDescription:SetJustifyH("LEFT")
+        aimDescription:SetWordWrap(true)
+        aimDescription:SetText(L["GAMEPAD_AIM_GUIDE"])
+        controllerCard:SetHeight(aimTop + math.max(aimButtonHeight,
+            Controls.FitCompactParagraph(aimDescription, L["GAMEPAD_AIM_GUIDE"], 388)) + 14)
     end
 
     local forceCheck = CreateNativeCheckbox(recoveryCard, L["PREVIEW_DUAL"],
@@ -2672,7 +2727,7 @@ function Options:CreateFloatingPanel()
     -- ========================================================================
     -- TAB 3: THEMES & COLOR CUSTOMIZATION
     -- ========================================================================
-    local card3_1 = CreateCard(tab3, L["CARD_THEMES"], 200, L["SETTINGS_HELP_THEMES"])
+    local card3_1 = CreateCard(tab3, L["CARD_THEMES"], 200, L["SETTINGS_HELP_THEMES"], L.TOUR_REDUCE_HINT)
 
     local rClassic = CreateNativeRadioButton(card3_1, L["THEME_CLASSIC"],
         function() return (Offhand.db and Offhand.db.theme == "CLASSIC") end,
@@ -2767,6 +2822,17 @@ function Options:CreateFloatingPanel()
         { radio = rTinker, body = subTinker, text = L["THEME_TINKER_DESC"] },
     }, 2)
 
+    if Offhand.SetupVisuals then
+        local visuals = Offhand.SetupVisuals
+        local check = CreateNativeCheckbox(card3_1, L.TOUR_REDUCE,
+            function() return visuals:IsMotionReduced() end,
+            function(value) visuals:SetMotionReduced(value) end,
+            L.TOUR_REDUCE, L.TOUR_REDUCE_HINT, false)
+        check:SetPoint("TOPLEFT", card3_1, "TOPLEFT", 12, -card3_1:GetHeight() + 6)
+        card3_1:SetHeight(card3_1:GetHeight() + 28)
+        card3_1.searchTerms = L.TOUR_REDUCE .. " " .. L.TOUR_REDUCE_HINT
+        configFrame.reduceMotionCheck = check
+    end
 
     local card3_2 = CreateCard(tab3, L["CARD_TRIM_COLOR"], 94, L["BTN_TRIM_CUSTOM_TIP_DESC"])
 
@@ -3380,10 +3446,59 @@ function Options:CreateFloatingPanel()
     end)
 
     local helpCards = { helpOverview, recoveryCard }
-    local helpTopics = { "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
+    if not Offhand.isLegacyWrath and C_EditMode and C_EditMode.GetLayouts
+        and Offhand.Mainhand and Offhand.Mainhand.GetOriginalLayoutBackup then
+        local card = CreateCard(tab5, L.HUD_BACKUP_TITLE, 144)
+        table.insert(helpCards, 2, card)
+        local top = Controls.GetCardContentTop(card, 32)
+        local body = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        body:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
+        body:SetWidth(630)
+        body:SetWordWrap(true)
+        body:SetJustifyH("LEFT")
+        local function Action(index, label, callback)
+            local button = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+            button:SetSize(202, 30)
+            button:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 14 + index * 214, 12)
+            button:SetText(label)
+            button:SetScript("OnClick", callback)
+            return button
+        end
+        local export = Action(0, L.HUD_BACKUP_EXPORT, function() Offhand:ShowHUDBackup() end)
+        local restore = Action(1, L.HUD_BACKUP_RESTORE, function() Offhand.Mainhand:RequestOriginalHUD() end)
+        Action(2, L.HUD_BACKUP_HOW, function() Offhand:ShowHUDBackupHelp() end)
+        local function RefreshBackup()
+            local saved = Offhand.Mainhand:GetOriginalLayoutBackup()
+            local text = L.LAYOUT_NOTICE_pending
+            if saved then
+                local stamp = type(saved.capturedAt) == "number" and date and date("%Y-%m-%d %H:%M", saved.capturedAt)
+                text = string.format(L.HUD_BACKUP_SAVED, saved.name, UnitName("player") or "?", stamp or L.HUD_BACKUP_UNDATED)
+                    .. "\n" .. L.HUD_BACKUP_SCOPE
+            end
+            export:SetEnabled(saved ~= nil and Offhand.Mainhand:GetOriginalLayoutExport() ~= nil)
+            restore:SetEnabled(saved ~= nil and C_EditMode.SetActiveLayout ~= nil)
+            body:SetText(text)
+            FitHelpCard(card, body, text, top + 56, 120)
+        end
+        RefreshBackup()
+        card:SetScript("OnShow", function()
+            local height = card:GetHeight()
+            RefreshBackup()
+            if height ~= card:GetHeight() then RestackTab(tab5, helpCards) end
+        end)
+    end
+    if Offhand.SupportDiagnostics then
+        local diagnostics = Offhand.SupportDiagnostics.Create(tab5, CreateCard, function(card)
+            RestackTab(tab5, helpCards)
+            ScrollToCard(card)
+        end)
+        table.insert(helpCards, #helpCards, diagnostics)
+    end
+    local helpTopics = { "SINGLE", "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
     for _, topic in ipairs(helpTopics) do
         local title = L["HELP_" .. topic .. "_TITLE"]
         local text = L["HELP_" .. topic .. "_BODY"]
+        if topic == "SINGLE" then text = text .. "\n\n" .. L.START_RESUME end
         local card = CreateCard(tab5, title, 1)
         local contentTop = Controls.GetCardContentTop(card, 34)
         local body = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -3456,6 +3571,10 @@ function Options:CreateFloatingPanel()
                 SwitchTab(6)
                 ScrollToCard(workspace.routing)
             end
+            if workspace.zones then
+                panelCards[#panelCards + 1] = workspace.zones
+                Options.OpenZoneEditor = workspace.openZones
+            end
             if workspace.learning then panelCards[#panelCards + 1] = workspace.learning end
             if workspace.scanner then panelCards[#panelCards + 1] = workspace.scanner end
             panelCards[#panelCards + 1] = workspace.sizing
@@ -3471,6 +3590,7 @@ function Options:CreateFloatingPanel()
                 end
             end
             workspace.routing.onSizingChanged = RestackPanels
+            if workspace.zones then workspace.zones.onSizingChanged = RestackPanels end
             if workspace.sizing then
                 workspace.sizing.onSizingChanged = function(expanded)
                     RestackPanels()
@@ -3548,6 +3668,9 @@ function Options:CreateFloatingPanel()
                 L[incomplete and "ONBOARD_CONTINUE_SETUP_TIP_DESC" or "BTN_AUTO_WIZARD_TIP_DESC"])
         end
         if not configFrame then return end
+        if configFrame.reduceMotionCheck then
+            configFrame.reduceMotionCheck:SetChecked(Offhand.SetupVisuals:IsMotionReduced())
+        end
         local info = Options:DetectTopology()
         local bannerText
         if info.exactTopology then

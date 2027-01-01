@@ -13,6 +13,7 @@ using System.Windows.Forms;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Globalization;
+using SafeProcessHandle = Microsoft.Win32.SafeHandles.SafeProcessHandle;
 using Timer = System.Windows.Forms.Timer;
 
 #if UI_PREVIEW && (RDP_TEST || HDR_DPI_DIAGNOSTICS_TEST || GRAININESS_TEST || FOREVER_GRAPHICS_RECOVERY_TEST || RETAIL_GRAPHICS_RECOVERY_TEST || CLASSIC_GRAPHICS_RECOVERY_TEST)
@@ -77,8 +78,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.9")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.9")]
+[assembly: AssemblyFileVersion("2.1.9.11")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.11")]
 #endif
 
 namespace Offhand.Companion
@@ -739,6 +740,17 @@ namespace Offhand.Companion
         internal static string Label(MonitorSelection.Display display, int index)
         {
             return string.Format(Loc.T("Display {0} ({1}x{2})"), index + 1, display.Bounds.Width, display.Bounds.Height);
+        }
+
+        // The order is deliberate. Keep the chosen game and workspace in
+        // their roles, even when the added display sorts before both.
+        internal static int[] ThirdDisplayDraft(IList<MonitorSelection.Display> displays, IList<int> pair, int game, int added)
+        {
+            if (pair.Count != 2 || !pair.Contains(game) || pair.Contains(added) || pair[0] == pair[1]) return null;
+            int[] roles = { game, pair[0] == game ? pair[1] : pair[0], added };
+            if (Inspect(displays, roles, game).Code != "IDENTITY_BINDINGS_PRESENT") return null;
+            foreach (int index in roles) if (DisplayIdentity.IsMirror(displays[index].StableId)) return null;
+            return roles;
         }
 
         internal static State Inspect(IList<MonitorSelection.Display> displays, IList<int> selected, int mainhand)
@@ -1505,7 +1517,7 @@ namespace Offhand.Companion
             if (selected.Count == 1 && !splitSingle)
                 throw new InvalidOperationException(Loc.T("Select exactly two displays, or enable Single-display 32:9 split for one super-ultrawide monitor."));
             if (selected.Count > 2)
-                throw new InvalidOperationException(Loc.T("Offhand currently supports exactly two displays, or one super-ultrawide in split mode. Select only the Mainhand and Offhand displays."));
+                throw new InvalidOperationException(Loc.T("Standard uses exactly two displays. For three or four, open Advanced > Workspace layout > Multiple workspaces."));
             if(useStableIdentities)ValidatePhysicalIdentities(displays,selected);
 
             int mainhand = -1;
@@ -1570,6 +1582,13 @@ namespace Offhand.Companion
                 stable ? read("MainhandIdentity") : null, read("MainhandDevice"),
                 partial || string.Equals(read("SingleDisplaySplit"), "True", StringComparison.OrdinalIgnoreCase),
                 string.Equals(read("SingleGameSide"), "LEFT", StringComparison.OrdinalIgnoreCase), displays);
+            string profileID = read("WorkspaceProfileID"), profileName = read("WorkspaceProfileName");
+            if (plan.Indices.Length == 2 && !plan.SplitSingle && !partial
+                && profileID != null && Regex.IsMatch(profileID, @"\A[a-f0-9]{32}\z") && profileName != null)
+            {
+                plan.WorkspaceProfileID = profileID;
+                plan.WorkspaceProfileName = WorkspacePlanProfiles.Name(profileName);
+            }
             if (secondary) {
                 if (plan.Indices.Length != 2) throw new InvalidOperationException(Loc.T("A partial secondary workspace requires exactly two selected monitors."));
                 Display workDisplay = displays[plan.WorkspaceIndex];
@@ -1692,12 +1711,34 @@ namespace Offhand.Companion
     internal static class ForeverControllerAim
     {
         internal const string Setting = "ForeverControllerAim";
+        internal const string ProfileSetting = "WorkspaceProfileControllerAim";
+
+        internal static bool HasProfileOverride(IDictionary<string, string> settings)
+        {
+            string value;
+            bool enabled;
+            return settings.ContainsKey("WorkspaceProfileID") && settings.TryGetValue(ProfileSetting, out value)
+                && bool.TryParse(value, out enabled);
+        }
+
+        internal static string Preview(MonitorSelection.Plan plan)
+        {
+            if (!SupportsLayout(plan)) return Loc.T("Gamepad aim alignment needs two full displays or a Secondary Area.");
+            Rectangle ordinary = Rectangle.Union(plan.MainhandBounds, plan.WorkspaceBounds);
+            Rectangle aligned;
+            if (!TryBounds(plan, out aligned))
+                return string.Format(Loc.T("Ordinary span: {0} × {1}. The aligned span exceeds the window limit. Try a smaller Secondary Area or adjust the display arrangement in Windows."),
+                    ordinary.Width, ordinary.Height);
+            double increase = (double)aligned.Width * aligned.Height / ((double)ordinary.Width * ordinary.Height) - 1;
+            return string.Format(Loc.T("Ordinary span: {0} × {1}. Aligned span: {2} × {3} ({4:0.#%} more pixels)."),
+                ordinary.Width, ordinary.Height, aligned.Width, aligned.Height, increase);
+        }
 
         internal static bool Enabled(IDictionary<string, string> settings)
         {
             string value;
             bool enabled;
-            return settings.TryGetValue(Setting, out value) && bool.TryParse(value, out enabled) && enabled;
+            return settings.TryGetValue(HasProfileOverride(settings) ? ProfileSetting : Setting, out value) && bool.TryParse(value, out enabled) && enabled;
         }
 
         internal static bool SupportsLayout(MonitorSelection.Plan plan)
@@ -2460,13 +2501,31 @@ namespace Offhand.Companion
     {
         internal const string Key="WorkspaceProfilesV1";
         internal const string KeyV2="WorkspaceProfilesV2";
-        public sealed class Record { public string ID; public string Name; public int MainWidth; public int MainHeight; public Dictionary<string,string> Settings; public override string ToString(){return Name;} }
+        public sealed class Record
+        {
+            public string ID;
+            public string Name;
+            public int MainWidth;
+            public int MainHeight;
+            public int WorkspaceWidth;
+            public int WorkspaceHeight;
+            public bool? ControllerAim;
+            public Dictionary<string,string> Settings;
+            public override string ToString() { return Name; }
+        }
         public sealed class Store { public int Version=1; public List<Record> Items=new List<Record>(); }
         internal static bool PlanKey(string key)
         {
             return key.StartsWith("MirrorMembers.", StringComparison.Ordinal) || WorkspaceLayoutSettings.IsSetting(key) || WorkspaceLayoutSettings.IsWorkspaceRegionSetting(key)
+                || IsSecondaryAreaKey(key)
                 || Array.IndexOf(new[]{"WorkspacePrimary","MainhandIdentity","MainhandDevice","DisplayIdentityVersion","MonitorIdentities","MonitorDevices","Monitors","SingleDisplaySplit","PartialSpanEnabled","SecondaryAreaEnabled"},key)>=0;
         }
+        private static bool IsSecondaryAreaKey(string key)
+        {
+            return Array.IndexOf(new[] { "SecondaryAreaIdentity", "SecondaryAreaX", "SecondaryAreaY", "SecondaryAreaWidth",
+                "SecondaryAreaHeight", "SecondaryMonitorWidth", "SecondaryMonitorHeight" }, key) >= 0;
+        }
+
         internal static string Name(string name)
         {
             name=(name??"").Trim();
@@ -2475,9 +2534,14 @@ namespace Offhand.Companion
             return name;
         }
 
-        internal static bool CanSaveLayout(IDictionary<string, string> settings)
+        internal static bool CanSaveLayout(IDictionary<string, string> settings, IList<MonitorSelection.Display> displays)
         {
-            return MonitorSelection.MultiEnabled(settings) || WorkspaceLayoutSettings.Enabled(settings);
+            try
+            {
+                var plan = MonitorSelection.CreatePlan(settings, displays);
+                return plan.MultiRegion || ForeverControllerAim.SupportsLayout(plan);
+            }
+            catch (InvalidOperationException) { return false; }
         }
         private static Store ReadLegacy(IDictionary<string,string> settings)
         {
@@ -2532,24 +2596,47 @@ namespace Offhand.Companion
                 Read(result);return result;
             }
             string json=new JavaScriptSerializer{MaxJsonLength=131072,RecursionLimit=8}.Serialize(store);
-            result[Key]=Convert.ToBase64String(Encoding.UTF8.GetBytes(json));return result;
+            result[Key]=Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+            Read(result);
+            return result;
         }
         private static Record Find(Store store,string id)
         {
             var record=store.Items.Find(item=>item.ID==id);
             if(record==null)throw new InvalidOperationException(Loc.T("Select an existing workspace profile."));return record;
         }
-        internal static Dictionary<string,string> Save(IDictionary<string,string> current,string name,string replaceID,IList<MonitorSelection.Display> displays)
+        internal static Dictionary<string,string> Save(IDictionary<string,string> current,string name,string replaceID,IList<MonitorSelection.Display> displays, bool? controllerAim = null)
         {
             name=Name(name);var store=Read(current);
-            if(!CanSaveLayout(current))throw new InvalidOperationException(Loc.T("Save a Multiple workspaces or Flexible layout plan before creating a workspace profile."));
             var plan=MonitorSelection.CreatePlan(current,displays);
+            if (!plan.MultiRegion && !ForeverControllerAim.SupportsLayout(plan))
+                throw new InvalidOperationException(Loc.T("Choose a two-display or multi-workspace layout before saving a workspace profile."));
+            var geometry = plan.MultiRegion ? current : MonitorSelection.UpgradeIdentitySettings(current, displays);
             var item=replaceID==null?null:Find(store,replaceID);
             if(store.Items.Exists(other=>other!=item&&string.Equals(other.Name,name,StringComparison.OrdinalIgnoreCase)))throw new InvalidOperationException(Loc.T("A workspace profile already has that name."));
             if(item==null){if(store.Items.Count>=20)throw new InvalidOperationException(Loc.T("Keep at most 20 workspace profiles."));item=new Record{ID=Guid.NewGuid().ToString("N")};store.Items.Add(item);}
             item.Name=name;item.MainWidth=plan.MainhandBounds.Width;item.MainHeight=plan.MainhandBounds.Height;item.Settings=new Dictionary<string,string>();
-            foreach(var pair in current)if(PlanKey(pair.Key))item.Settings[pair.Key]=pair.Value;
-            var result=Write(current,store);result["WorkspaceProfileID"]=item.ID;result["WorkspaceProfileName"]=item.Name;return result;
+            item.WorkspaceWidth = plan.MultiRegion ? 0 : displays[plan.WorkspaceIndex].Bounds.Width;
+            item.WorkspaceHeight = plan.MultiRegion ? 0 : displays[plan.WorkspaceIndex].Bounds.Height;
+            item.ControllerAim = controllerAim;
+            foreach (var pair in geometry)
+            {
+                if (!PlanKey(pair.Key) || (!plan.FlexibleLayout && WorkspaceLayoutSettings.IsSetting(pair.Key))
+                    || (!plan.PartialSecondary && IsSecondaryAreaKey(pair.Key))
+                    || (!plan.MultiRegion && WorkspaceLayoutSettings.IsWorkspaceRegionSetting(pair.Key))) continue;
+                item.Settings[pair.Key] = pair.Value;
+            }
+            var result = Write(geometry, store);
+            SelectProfile(result, item);
+            return result;
+        }
+
+        private static void SelectProfile(Dictionary<string, string> settings, Record item)
+        {
+            settings["WorkspaceProfileID"] = item.ID;
+            settings["WorkspaceProfileName"] = item.Name;
+            if (item.ControllerAim.HasValue) settings[ForeverControllerAim.ProfileSetting] = item.ControllerAim.Value.ToString();
+            else settings.Remove(ForeverControllerAim.ProfileSetting);
         }
         internal static Dictionary<string,string> Load(IDictionary<string,string> current,string id,IList<MonitorSelection.Display> displays)
         {
@@ -2557,10 +2644,25 @@ namespace Offhand.Companion
             foreach(string key in new List<string>(result.Keys))if(PlanKey(key))result.Remove(key);
             foreach(var pair in item.Settings)result[pair.Key]=pair.Value;
             result["AutoSpan"]="False";
+            SelectProfile(result, item);
             var plan=MonitorSelection.CreatePlan(result,displays);
-            if(!plan.MultiRegion||plan.MainhandBounds.Width!=item.MainWidth||plan.MainhandBounds.Height!=item.MainHeight)
+            ValidateDisplays(item, plan, displays);
+            return result;
+        }
+
+        internal static void ValidateSelected(IDictionary<string, string> settings, IList<MonitorSelection.Display> displays)
+        {
+            string id;
+            if (!settings.TryGetValue("WorkspaceProfileID", out id)) return;
+            ValidateDisplays(Find(Read(settings), id), MonitorSelection.CreatePlan(settings, displays), displays);
+        }
+
+        private static void ValidateDisplays(Record item, MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays)
+        {
+            bool workspaceMatches = plan.MultiRegion || (ForeverControllerAim.SupportsLayout(plan)
+                && displays[plan.WorkspaceIndex].Bounds.Size == new Size(item.WorkspaceWidth, item.WorkspaceHeight));
+            if(!workspaceMatches||plan.MainhandBounds.Width!=item.MainWidth||plan.MainhandBounds.Height!=item.MainHeight)
                 throw new InvalidOperationException(Loc.T("A profile display resolution changed. Review the connected monitors and save an updated plan."));
-            result["WorkspaceProfileID"]=item.ID;result["WorkspaceProfileName"]=item.Name;return result;
         }
         internal static Dictionary<string,string> Rename(IDictionary<string,string> current,string id,string name)
         {
@@ -2573,7 +2675,7 @@ namespace Offhand.Companion
         internal static Dictionary<string,string> Delete(IDictionary<string,string> current,string id)
         {
             var store=Read(current);store.Items.Remove(Find(store,id));var result=Write(current,store);string active;
-            if(result.TryGetValue("WorkspaceProfileID",out active)&&active==id){result.Remove("WorkspaceProfileID");result.Remove("WorkspaceProfileName");}
+            if(result.TryGetValue("WorkspaceProfileID",out active)&&active==id){result.Remove("WorkspaceProfileID");result.Remove("WorkspaceProfileName");result.Remove(ForeverControllerAim.ProfileSetting);}
             return result;
         }
     }
@@ -2581,11 +2683,12 @@ namespace Offhand.Companion
     internal sealed class WorkspaceProfilesDialog : Form
     {
         internal Dictionary<string,string> Settings;
-        internal bool LoadedPlan;
+        internal bool PlanStaged;
         private readonly ComboBox selection=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill,DisplayMember="Name"};
         private readonly TextBox name=new TextBox{Dock=DockStyle.Fill,MaxLength=48};
         private readonly Func<List<MonitorSelection.Display>> readDisplays;
         private readonly Dictionary<string,Button> actionsByName=new Dictionary<string,Button>();
+        private readonly ComboBox aimMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private readonly Label feedback=new Label{AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0,12,0,8),AccessibleName=Loc.T("Profile status")};
         internal WorkspaceProfilesDialog(IDictionary<string,string> current,Func<List<MonitorSelection.Display>> displays)
         {
@@ -2593,27 +2696,43 @@ namespace Offhand.Companion
             AutoScaleMode=AutoScaleMode.Dpi;Font=new Font("Segoe UI",10);StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;
             var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,AutoScroll=true};
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            layout.Controls.Add(new Label{Text=Loc.T("Save your monitor areas as named display plans. Standard two-monitor selections save automatically; display plans let you switch between custom or multi-workspace layouts. To switch plans, choose Load selected, Save changes, and Span WoW Now. Then type /reload in WoW to load the matching panel layout."),AutoSize=true,MaximumSize=new Size(540,0),Margin=new Padding(0,0,0,12)});
+            layout.Controls.Add(new Label{Text=Loc.T("Save your monitor areas as named display plans. Update selected replaces that plan with the display areas currently configured in Companion. To switch plans, choose Load selected, Save changes, and Span WoW Now. Then type /reload in WoW to load the matching panel layout."),AutoSize=true,MaximumSize=new Size(540,0),Margin=new Padding(0,0,0,12)});
             selection.AccessibleName=Loc.T("Saved workspace profiles");name.AccessibleName=Loc.T("Profile name");
             layout.Controls.Add(new Label{Text=Loc.T("Saved profiles"),AutoSize=true});layout.Controls.Add(selection);layout.Controls.Add(new Label{Text=Loc.T("Profile name"),AutoSize=true,Margin=new Padding(0,12,0,4)});layout.Controls.Add(name);
+            aimMode.Items.AddRange(new object[] { Loc.T("Use Companion default"), Loc.T("On"), Loc.T("Off") });
+            aimMode.SelectedIndex = 0;
+            aimMode.AccessibleName = Loc.T("Align Gamepad Aim for this plan (Forever)");
+            layout.Controls.Add(new Label { Text = aimMode.AccessibleName, AutoSize = true, Margin = new Padding(0, 12, 0, 4) });
+            layout.Controls.Add(aimMode);
             var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true,Margin=new Padding(0,12,0,0)};
-            Action<string,Action> button=(text,action)=>{var b=new Button{Text=Loc.T(text),AutoSize=true};actionsByName[text]=b;b.Click+=(s,e)=>{try{action();RefreshProfiles();feedback.ForeColor=CompanionUi.Text;feedback.Text=Loc.T("Changes are pending. Save changes keeps them; Cancel discards them. WoW has not been resized.");}catch(Exception ex){feedback.ForeColor=CompanionUi.Warning;feedback.Text=ex.Message;}};actions.Controls.Add(b);};
-            button("Save as new",()=>{Settings=WorkspacePlanProfiles.Save(Settings,name.Text,null,readDisplays());selection.SelectedIndex=-1;});
-            button("Update selected",()=>{var item=Selected();Settings=WorkspacePlanProfiles.Save(Settings,item.Name,item.ID,readDisplays());});
-            button("Load selected",()=>{Settings=WorkspacePlanProfiles.Load(Settings,Selected().ID,readDisplays());LoadedPlan=true;});
+            Action<string,Action> button=(text,action)=>{var b=new Button{Text=Loc.T(text),AutoSize=true};actionsByName[text]=b;b.Click+=(s,e)=>{try{var previous=Settings;action();if(ReferenceEquals(previous,Settings))return;RefreshProfiles();feedback.ForeColor=CompanionUi.Text;feedback.Text=Loc.T("Changes are pending. Save changes keeps them; Cancel discards them. WoW has not been resized.");}catch(Exception ex){feedback.ForeColor=CompanionUi.Warning;feedback.Text=ex.Message;}};actions.Controls.Add(b);};
+            button("Save as new",()=>{
+                Settings=WorkspacePlanProfiles.Save(Settings,name.Text,null,readDisplays(),SelectedAim());
+                Settings["AutoSpan"]="False";
+                PlanStaged = true;
+                selection.SelectedIndex=-1;
+            });
+            button("Update selected",()=>
+            {
+                var item = Selected();
+                var prompt = string.Format(Loc.T("Replace the display areas and gamepad aim setting in {0} with the current settings?"), item.Name);
+                if (MessageBox.Show(this, prompt, Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                Settings = WorkspacePlanProfiles.Save(Settings, item.Name, item.ID, readDisplays(), SelectedAim());
+                Settings["AutoSpan"] = "False";
+                PlanStaged = true;
+            });
+            button("Load selected",()=>{Settings=WorkspacePlanProfiles.Load(Settings,Selected().ID,readDisplays());PlanStaged=true;});
             button("Rename",()=>Settings=WorkspacePlanProfiles.Rename(Settings,Selected().ID,name.Text));
             button("Delete",()=>{var item=Selected();if(MessageBox.Show(this,Loc.T("Delete the saved profile '")+item.Name+Loc.T("'? The current display areas and addon layouts are retained."),Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question)==DialogResult.OK)Settings=WorkspacePlanProfiles.Delete(Settings,item.ID);});
             layout.Controls.Add(actions);layout.Controls.Add(feedback);
             var done=new Button{Text=Loc.T("Save changes"),AutoSize=true,DialogResult=DialogResult.OK};var cancel=new Button{Text=Loc.T("Cancel"),AutoSize=true,DialogResult=DialogResult.Cancel};
             var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(12)};footer.Controls.Add(cancel);footer.Controls.Add(done);
             Controls.Add(layout);Controls.Add(footer);AcceptButton=done;CancelButton=cancel;
-            selection.SelectedIndexChanged+=(s,e)=>{var item=selection.SelectedItem as WorkspacePlanProfiles.Record;if(item!=null)name.Text=item.Name;UpdateActions();};
+            selection.SelectedIndexChanged+=(s,e)=>{var item=selection.SelectedItem as WorkspacePlanProfiles.Record;if(item!=null){name.Text=item.Name;aimMode.SelectedIndex=item.ControllerAim.HasValue ? (item.ControllerAim.Value ? 1 : 2) : 0;}UpdateActions();};
             name.TextChanged+=(s,e)=>UpdateActions();RefreshProfiles();CompanionUi.Apply(this);
-            if (!WorkspacePlanProfiles.CanSaveLayout(Settings))
+            if (!WorkspacePlanProfiles.CanSaveLayout(Settings, readDisplays()))
             {
-                feedback.Text = Loc.T("Standard two-monitor layouts save automatically (") + WorkspaceEditorLayout.CurrentMode(Settings)
-                    + Loc.T("). To save switchable display plans with Save as new, open Workspace layout, choose ") + WorkspaceEditorLayout.Multiple
-                    + Loc.T(" or ") + WorkspaceEditorLayout.Flexible + Loc.T(", then click Save plan.");
+                feedback.Text = Loc.T("Choose two full displays or save a Secondary Area, Multiple workspaces, or Flexible layout. Then return here to name the plan.");
             }
             else if (selection.Items.Count == 0)
             {
@@ -2628,11 +2747,17 @@ namespace Offhand.Companion
         {
             bool selected=selection.SelectedItem is WorkspacePlanProfiles.Record,validName=true;
             try{WorkspacePlanProfiles.Name(name.Text);}catch(InvalidOperationException){validName=false;}
-            bool plan=WorkspacePlanProfiles.CanSaveLayout(Settings);
+            bool plan=WorkspacePlanProfiles.CanSaveLayout(Settings, readDisplays());
+            aimMode.Enabled = plan;
             var store=WorkspacePlanProfiles.Read(Settings);bool fresh=!store.Items.Exists(item=>string.Equals(item.Name,name.Text.Trim(),StringComparison.OrdinalIgnoreCase));
             foreach(var pair in actionsByName)pair.Value.Enabled=pair.Key=="Save as new"?plan&&validName&&fresh&&store.Items.Count<20:
                 pair.Key=="Update selected"?selected&&plan:pair.Key=="Rename"?selected&&validName:selected;
         }
+        private bool? SelectedAim()
+        {
+            return aimMode.SelectedIndex == 0 ? (bool?)null : aimMode.SelectedIndex == 1;
+        }
+
         private WorkspacePlanProfiles.Record Selected()
         {
             var item=selection.SelectedItem as WorkspacePlanProfiles.Record;
@@ -2674,7 +2799,7 @@ namespace Offhand.Companion
         private readonly Panel pinnedPreview;
         internal readonly Button SavePlan=new Button{Text=Loc.T("Save plan"),AutoSize=true};
         internal readonly WorkspacePlanPreview Diagram=new WorkspacePlanPreview();
-        internal WorkspaceRegionsDialog(IList<MonitorSelection.Display> connected,IDictionary<string,string> settings)
+        internal WorkspaceRegionsDialog(IList<MonitorSelection.Display> connected,IDictionary<string,string> settings, int[] draft = null)
         {
             displays = connected;
             original = settings;
@@ -2685,9 +2810,10 @@ namespace Offhand.Companion
             layout.ExplainReplacement(settings, WorkspaceEditorLayout.Multiple);
             for(int i=0;i<displays.Count;i++)Game.Items.Add(CompanionUi.DisplayName(displays[i],i));
             string main;settings.TryGetValue("MainhandIdentity",out main);
-            Game.SelectedIndex=Find(main,displays.Count > 0 ? 0 : -1);
+            Game.SelectedIndex=draft == null ? Find(main,displays.Count > 0 ? 0 : -1) : draft[0];
             string count;
-            if(settings.TryGetValue("WorkspaceRegionCount",out count)){Second.Checked=count!="1";Third.Checked=count=="3";}
+            if (draft != null) { Second.Checked=true; Third.Checked=false; }
+            else if(settings.TryGetValue("WorkspaceRegionCount",out count)){Second.Checked=count!="1";Third.Checked=count=="3";}
             else{Second.Checked=displays.Count>=3;Third.Checked=false;}
             layout.Field(Loc.T("Layout"), UseRegions);
             layout.Field(Loc.T("Game monitor"), Game);
@@ -2713,7 +2839,7 @@ namespace Offhand.Companion
                     for (int k = 0; k < i; k++) used = used || j == Monitors[k].SelectedIndex;
                     if (!used) { fallback = j; break; }
                 }
-                Monitors[i].SelectedIndex=Find(identity,fallback);
+                Monitors[i].SelectedIndex=draft != null && i + 1 < draft.Length ? draft[i + 1] : Find(identity,fallback);
                 layout.Field(WorkspaceName(i) + Loc.T(" monitor"), Monitors[i]);
                 var visual = new Button { Text = WorkspaceEditorLayout.SelectArea, AutoSize = true, Dock = DockStyle.Fill, MaximumSize = new Size(0, 38) };
                 SelectAreas[i] = visual;
@@ -2729,9 +2855,19 @@ namespace Offhand.Companion
                 visual.Click+=(s,e)=>EditArea(slot);
                 Monitors[i].SelectedIndexChanged+=(s,e)=> {if(!loading){LoadArea(slot);UpdatePreview();}};
                 for(int n=0;n<4;n++)Areas[i,n].ValueChanged+=(s,e)=>{if(!loading)UpdatePreview();};
-                LoadArea(i);
+                LoadArea(i, draft != null && i + 1 < draft.Length, 1024);
             }
             UpdateDefaultChoices();
+            // Allow room for Character and its side tabs at common UI scales.
+            // Keep the smaller draft available for more distant displays.
+            if (draft != null)
+            {
+                try { MonitorSelection.CreatePlan(Proposed(), displays); }
+                catch (InvalidOperationException)
+                {
+                    for (int i=0; i<ActiveCount(); i++) LoadArea(i, true, 800);
+                }
+            }
             string primary;
             if(settings.TryGetValue("WorkspacePrimary",out primary))
                 for(int i=1;i<Slots;i++)if(primary==ids[i]&&i<ActiveCount())Primary.SelectedIndex=i;
@@ -2773,13 +2909,22 @@ namespace Offhand.Companion
         {
             return string.IsNullOrEmpty(identity) ? fallback : Math.Max(-1, MonitorSelection.FindDisplay(displays, identity, null));
         }
-        private void LoadArea(int slot)
+        private void LoadArea(int slot, bool nearGame = false, int draftWidth = 800)
         {
             if(Monitors[slot].SelectedIndex<0)return;
             bool prior=loading;loading=true;
             var monitor=displays[Monitors[slot].SelectedIndex];string p="WorkspaceRegion"+(slot+1),identity;
             bool saved=original.TryGetValue(p+"Identity",out identity)&&MonitorSelection.FindDisplay(displays,identity,null)==Monitors[slot].SelectedIndex;
-            string[] keys={"X","Y","Width","Height"};int[] defaults={0,0,Math.Min(800,monitor.Bounds.Width),Math.Min(1080,monitor.Bounds.Height)};
+            string[] keys={"X","Y","Width","Height"};int[] defaults={0,0,Math.Min(nearGame && !saved ? draftWidth : 800,monitor.Bounds.Width),Math.Min(1080,monitor.Bounds.Height)};
+            // Start a new dashboard draft against the game-facing edge.
+            // With an offset or portrait display the desktop's top-left can
+            // needlessly enlarge the backing surface beyond the safety limit.
+            if (nearGame && !saved && Game.SelectedIndex >= 0)
+            {
+                Rectangle game = displays[Game.SelectedIndex].Bounds;
+                defaults[0] = Math.Max(0, Math.Min(monitor.Bounds.Width - defaults[2], game.Left - monitor.Bounds.Left));
+                defaults[1] = Math.Max(0, Math.Min(monitor.Bounds.Height - defaults[3], game.Top - monitor.Bounds.Top));
+            }
             for(int n=0;n<4;n++){string value;int parsed;Areas[slot,n].Value=saved&&original.TryGetValue(p+keys[n],out value)&&int.TryParse(value,out parsed)?Math.Max(0,Math.Min(32768,parsed)):defaults[n];}
             loading=prior;
         }
@@ -3010,7 +3155,7 @@ namespace Offhand.Companion
                     var plan = MonitorSelection.CreatePlan(proposed(), displays);
                     string summary = string.Format(Loc.T("Workspace ready on Display {0} ({1:N0} × {2:N0} px)."),
                         work.SelectedIndex + 1, plan.WorkspaceBounds.Width, plan.WorkspaceBounds.Height);
-                    WorkspaceEditorLayout.UpdateStatus(SavePlan, preview, diagram, plan, summary, true);
+                    WorkspaceEditorLayout.UpdateStatus(SavePlan, preview, diagram, plan, summary + "\r\n" + ForeverControllerAim.Preview(plan), true);
                 }
                 catch (Exception ex)
                 {
@@ -4160,8 +4305,8 @@ namespace Offhand.Companion
 
         private static string ProfileFields(MonitorSelection.Plan plan)
         {
-            return "workspaceProfileID = "+(plan.MultiRegion&&plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileID):"nil")
-                +", workspaceProfileName = "+(plan.MultiRegion&&plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileName):"nil");
+            return "workspaceProfileID = "+(plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileID):"nil")
+                +", workspaceProfileName = "+(plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileName):"nil");
         }
 
         private static string WorkspaceFields(MonitorSelection.Plan plan,IList<MonitorSelection.Display> displays)
@@ -4695,7 +4840,7 @@ namespace Offhand.Companion
         // stale custom plan cannot replace the last saved preferences.
         internal static List<MonitorSelection.Display> Write(string path,
             IDictionary<string,string> settings, Func<List<MonitorSelection.Display>> readDisplays,
-            IList<MonitorSelection.Display> confirmedDisplays = null)
+            IList<MonitorSelection.Display> confirmedDisplays = null, bool validateProfile = false)
         {
             List<MonitorSelection.Display> current = null;
             string identities;
@@ -4716,7 +4861,8 @@ namespace Offhand.Companion
                         && string.Equals(value, "True", StringComparison.OrdinalIgnoreCase))
                     || MonitorSelection.MultiEnabled(settings) || WorkspaceLayoutSettings.Enabled(settings);
                 // Disabling custom mode remains available with a display missing.
-                if (custom) MonitorSelection.CreatePlan(settings, current);
+                if (validateProfile && settings.ContainsKey("WorkspaceProfileID")) WorkspacePlanProfiles.ValidateSelected(settings, current);
+                else if (custom) MonitorSelection.CreatePlan(settings, current);
             });
             return current;
         }
@@ -4965,6 +5111,57 @@ namespace Offhand.Companion
         }
     }
 
+    internal static class RelaunchProcess
+    {
+        // Keep the kernel object for this exact launch so exit time is available
+        // after the window and the process have disappeared from discovery.
+        internal static SafeProcessHandle Open(WoWClientWindow client, out string path)
+        {
+            path = null;
+            SafeProcessHandle handle = NativeMethods.OpenProcess(
+                NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.SYNCHRONIZE, false, client.Pid);
+            try
+            {
+                long creation, exit, kernel, user;
+                uint owner;
+                if (handle.IsInvalid
+                    || !NativeMethods.GetProcessTimes(handle, out creation, out exit, out kernel, out user)
+                    || DateTime.FromFileTimeUtc(creation).Ticks != client.StartedUtcTicks
+                    || NativeMethods.GetWindowThreadProcessId(client.Handle, out owner) == 0
+                    || owner != client.Pid) return null;
+                using (var process = Process.GetProcessById(client.Pid))
+                    if (NativeMethods.GameWindowHandle(process, client.WrathWindow) != client.Handle) return null;
+                string diagnostic;
+                string executable = ProcessPathResolver.Get(handle, out diagnostic);
+                if (string.IsNullOrEmpty(executable)
+                    || NativeMethods.WaitForSingleObject(handle, 0) != NativeMethods.WAIT_TIMEOUT) return null;
+                path = executable;
+                return handle;
+            }
+            catch (ArgumentException) { return null; } // Process exited during window validation.
+            catch (InvalidOperationException) { return null; }
+            catch (System.ComponentModel.Win32Exception) { return null; }
+            finally
+            {
+                if (path == null) handle.Dispose();
+            }
+        }
+
+        // Exit time is only defined once Windows signals the process handle.
+        internal static bool TryGetExitTime(SafeProcessHandle handle, out long exitUtcTicks)
+        {
+            exitUtcTicks = 0;
+            uint result = NativeMethods.WaitForSingleObject(handle, 0);
+            if (result == NativeMethods.WAIT_TIMEOUT) return true;
+            long creation, exit, kernel, user;
+            if (result != NativeMethods.WAIT_OBJECT_0
+                || !NativeMethods.GetProcessTimes(handle, out creation, out exit, out kernel, out user)
+                || exit == 0) return false;
+            exitUtcTicks = DateTime.FromFileTimeUtc(exit).Ticks;
+            return true;
+        }
+    }
+
     internal sealed class WoWClientSelection
     {
         internal WoWClientWindow Current { get; private set; }
@@ -4972,9 +5169,9 @@ namespace Offhand.Companion
         private bool explicitDeselection;
         private bool waitForChoice;
         private bool pinned;
-        private Process restoredCoAProcess;
+        private SafeProcessHandle restoredCoAProcess;
         private string restoredCoAPath;
-        private Process priorForever;
+        private SafeProcessHandle priorForever;
         private ForeverRelaunch restart;
         private bool pickerWatch;
         private WoWClientWindow pendingForever;
@@ -4987,19 +5184,24 @@ namespace Offhand.Companion
             pendingForever = null;
         }
 
+        internal void OnWindowRestored(bool manualLocalRestore)
+        {
+            // A manual restore pauses this PID, not the next launch. Keep only
+            // the existing single-client watch, never a pending auto-span.
+            if (!manualLocalRestore || restart == null || !restart.Owner.SameWindow(Current))
+                ForgetForeverRelaunch();
+        }
+
         private void WatchForeverRelaunch(bool pickerOnly)
         {
             if ((!pickerOnly && !pinned) || Current == null || Current.WrathWindow) return;
-            var process = CompanionForm.OpenLiveClient(Current);
+            string path;
+            var process = RelaunchProcess.Open(Current, out path);
             if (process == null) return;
             try
             {
-                string path = ProcessPathResolver.Get(process);
-                if (string.IsNullOrEmpty(path) || !ClassicGraphicsRecovery.IsSupportedClient(
+                if (!ClassicGraphicsRecovery.IsSupportedClient(
                     Path.GetDirectoryName(path), ClassicGraphicsRecovery.ClientScope.Forever)) return;
-                // Keep the original process object available for ExitTime, as for CoA.
-                if (process.Handle == IntPtr.Zero || process.HasExited
-                    || process.StartTime.ToUniversalTime().Ticks != Current.StartedUtcTicks) return;
                 restart = new ForeverRelaunch(Current, path);
                 pickerWatch = pickerOnly;
                 priorForever = process;
@@ -5047,7 +5249,12 @@ namespace Offhand.Companion
             }
             try
             {
-                long exit = priorForever.HasExited ? priorForever.ExitTime.ToUniversalTime().Ticks : 0;
+                long exit;
+                if (!RelaunchProcess.TryGetExitTime(priorForever, out exit))
+                {
+                    ForgetForeverRelaunch();
+                    return false;
+                }
                 uint owner;
                 long gone = processes.Count == 1 && processes[0].Handle == IntPtr.Zero
                     && restart.Owner.SameProcess(processes[0])
@@ -5058,9 +5265,10 @@ namespace Offhand.Companion
                 if (decision == ForeverRelaunch.Decision.Follow && Current == null)
                 {
                     var next = processes[0];
-                    using (var process = CompanionForm.OpenLiveClient(next))
+                    string path;
+                    using (var process = RelaunchProcess.Open(next, out path))
                     {
-                        if (process != null && string.Equals(restart.Path, ProcessPathResolver.Get(process),
+                        if (process != null && string.Equals(restart.Path, path,
                             StringComparison.OrdinalIgnoreCase))
                         {
                             ForgetForeverRelaunch();
@@ -5089,21 +5297,12 @@ namespace Offhand.Companion
         {
             ForgetCoARelaunch();
             if (Current == null || !string.Equals(Current.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)) return;
-            var process = CompanionForm.OpenLiveClient(Current);
+            string path;
+            var process = RelaunchProcess.Open(Current, out path);
             if (process == null) return;
-            try
-            {
-                // Retain the kernel handle so ExitTime still identifies this launch after it exits.
-                if (process.Handle == IntPtr.Zero) return;
-                string path = ProcessPathResolver.Get(process);
-                if (string.IsNullOrEmpty(path)) return;
-                restoredCoAProcess = process;
-                restoredCoAPath = path;
-                explicitChoice = true;
-            }
-            catch (System.ComponentModel.Win32Exception) { }
-            catch (InvalidOperationException) { }
-            finally { if (restoredCoAProcess != process) process.Dispose(); }
+            restoredCoAProcess = process;
+            restoredCoAPath = path;
+            explicitChoice = true;
         }
 
         internal WoWClientWindow FollowCoARelaunch(IList<WoWClientWindow> choices, int processCount)
@@ -5111,15 +5310,22 @@ namespace Offhand.Companion
             if (Current != null || restoredCoAProcess == null) return Current;
             try
             {
-                if (!restoredCoAProcess.HasExited) return null;
+                long exit;
+                if (!RelaunchProcess.TryGetExitTime(restoredCoAProcess, out exit))
+                {
+                    ForgetCoARelaunch();
+                    return null;
+                }
+                if (exit == 0) return null;
                 if (processCount > 1) { ForgetCoARelaunch(); return null; }
                 if (choices.Count != 1) return null;
                 var next = choices[0];
                 if (!string.Equals(next.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
-                    || next.StartedUtcTicks <= restoredCoAProcess.ExitTime.ToUniversalTime().Ticks) return null;
-                using (var process = CompanionForm.OpenLiveClient(next))
+                    || next.StartedUtcTicks <= exit) return null;
+                string path;
+                using (var process = RelaunchProcess.Open(next, out path))
                 {
-                    if (!string.Equals(ProcessPathResolver.Get(process), restoredCoAPath, StringComparison.OrdinalIgnoreCase)) return null;
+                    if (process == null || !string.Equals(path, restoredCoAPath, StringComparison.OrdinalIgnoreCase)) return null;
                 }
                 Select(next);
                 return Current;
@@ -5371,51 +5577,30 @@ namespace Offhand.Companion
         {
             diagnostic = null;
             if (process == null) return null;
-            Exception preferredFailure = null;
-            try { return process.MainModule.FileName; }
-            catch (Exception ex)
-            {
-                // Wine Mono can expose another process with an empty module
-                // collection, causing Process.MainModule to throw an
-                // ArgumentOutOfRangeException. MainModule is only the preferred
-                // probe; every failure must reach the limited-access fallback.
-                preferredFailure = ex;
-            }
-
-            string preferredDiagnostic = "Process.MainModule failed ("
-                + preferredFailure.GetType().Name + ": " + preferredFailure.Message + "). ";
-            IntPtr handle = IntPtr.Zero;
             try
             {
-                handle = NativeMethods.OpenProcess(
-                    NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id);
-                if (handle == IntPtr.Zero)
+                using (var handle = NativeMethods.OpenProcess(
+                    NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id))
                 {
-                    diagnostic = preferredDiagnostic + "OpenProcess failed with Windows error "
-                        + Marshal.GetLastWin32Error() + ".";
-                    return null;
+                    if (!handle.IsInvalid) return Get(handle, out diagnostic);
+                    diagnostic = "OpenProcess failed with Windows error " + Marshal.GetLastWin32Error() + ".";
                 }
-                int size = 32768;
-                var path = new StringBuilder(size);
-                if (NativeMethods.QueryFullProcessImageName(handle, 0, path, ref size))
-                    return path.ToString();
-                diagnostic = preferredDiagnostic + "QueryFullProcessImageName failed with Windows error "
-                    + Marshal.GetLastWin32Error() + ".";
-                return null;
             }
             catch (Exception ex)
             {
-                diagnostic = preferredDiagnostic + ex.GetType().Name + ": " + ex.Message;
-                return null;
+                diagnostic = ex.GetType().Name + ": " + ex.Message;
             }
-            finally
-            {
-                if (handle != IntPtr.Zero)
-                {
-                    try { NativeMethods.CloseHandle(handle); }
-                    catch { }
-                }
-            }
+            return null;
+        }
+
+        internal static string Get(SafeProcessHandle handle, out string diagnostic)
+        {
+            diagnostic = null;
+            int size = 32768;
+            var path = new StringBuilder(size);
+            if (NativeMethods.QueryFullProcessImageName(handle, 0, path, ref size)) return path.ToString();
+            diagnostic = "QueryFullProcessImageName failed with Windows error " + Marshal.GetLastWin32Error() + ".";
+            return null;
         }
     }
 
@@ -5788,16 +5973,20 @@ namespace Offhand.Companion
         public static extern void SetLastError(uint dwErrCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+        public static extern SafeProcessHandle OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags,
+        public static extern bool QueryFullProcessImageName(SafeProcessHandle hProcess, int dwFlags,
             StringBuilder lpExeName, ref int lpdwSize);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool CloseHandle(IntPtr hObject);
+        public static extern bool GetProcessTimes(SafeProcessHandle hProcess, out long creation, out long exit,
+            out long kernel, out long user);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern uint WaitForSingleObject(SafeProcessHandle hHandle, uint milliseconds);
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -5854,6 +6043,9 @@ namespace Offhand.Companion
         public const uint SWP_SHOWWINDOW = 0x0040;
         public const int SW_RESTORE = 9;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        public const uint SYNCHRONIZE = 0x00100000;
+        public const uint WAIT_OBJECT_0 = 0;
+        public const uint WAIT_TIMEOUT = 0x102;
 
         internal static bool IsWrathGameWindowClass(string name)
         {
@@ -6147,11 +6339,12 @@ namespace Offhand.Companion
 
     internal sealed class LayoutTrialReviewDialog : SpanTestPrompt
     {
-        internal LayoutTrialReviewDialog(MonitorSelection.Plan plan, Size current)
+        internal LayoutTrialReviewDialog(MonitorSelection.Plan plan, Size current, bool previewAim = false)
             : base(Loc.T("Test WoW Span"), Loc.T("Try this layout for ") + LayoutTrialDialog.DurationSeconds + Loc.T(" seconds"),
                 Loc.T("WoW will return to its previous window unless you choose Keep span."))
         {
             AddDetail(DescribeLayout(plan, current));
+            if (previewAim) AddDetail(ForeverControllerAim.Preview(plan));
             AddActions(Loc.T("&Cancel"), Loc.T("Leave the WoW window where it is."), Loc.T("&Start test"),
                 Loc.T("Move WoW to the selected layout and start the countdown."), () => DialogResult = DialogResult.OK);
         }
@@ -6309,16 +6502,81 @@ namespace Offhand.Companion
     }
 
     // A small picture of the monitors, to scale: each display with its number and resolution, the game area
-    // (Mainhand) in green, the Offhand workspace(s) in amber, and a dashed outline round the whole span. Read
+    // (Mainhand) in gold, the Offhand workspace(s) in teal, and a dashed outline round the whole span. Read
     // only: it draws the current selection and plan, and changes nothing.
     internal sealed class DisplayPreview : Control
     {
-        internal static readonly Color GameFill = Color.FromArgb(55, 105, 74);       // N4UX's layout diagrams
-        internal static readonly Color WorkspaceFill = Color.FromArgb(175, 130, 44);
+        internal static readonly Color GameFill = Color.FromArgb(68, 53, 29);
+        internal static readonly Color WorkspaceFill = Color.FromArgb(17, 65, 68);
         internal static readonly Color DisplayFill = Color.FromArgb(28, 28, 34);
         internal static readonly Color Edge = Color.FromArgb(65, 52, 28);
         internal static readonly Color Gold = Color.FromArgb(145, 115, 55);
         internal static readonly Color Ink = Color.FromArgb(235, 230, 215);
+
+        internal static readonly Color GameEdge = Color.FromArgb(235, 196, 115);
+        internal static readonly Color WorkspaceEdge = Color.FromArgb(82, 201, 199);
+        private static readonly Bitmap tour = LoadTour();
+        internal static bool HasTour { get { return tour != null; } }
+
+        private static Bitmap LoadTour()
+        {
+            using (Stream stream = typeof(DisplayPreview).Assembly.GetManifestResourceStream("Offhand.Companion.Resources.setup-tour.png"))
+            {
+                // Historical standalone builders have no artwork. Keep labelled roles usable.
+                if (stream == null) return null;
+                using (var atlas = new Bitmap(stream)) return new Bitmap(atlas);
+            }
+        }
+
+        // Only a real proposal change gets a brief highlight. Display polling,
+        // diagnostics and an unchanged preview do no animation work.
+        internal Func<bool> AllowMotion;
+        private Timer highlight;
+        private const int TransitionMs = 290;
+        private bool spanCue;
+        private RectangleF fromGame, toGame;
+        private readonly Stopwatch clock = new Stopwatch();
+        private void StopHighlight()
+        {
+            if (highlight != null) highlight.Stop();
+            clock.Reset();
+        }
+
+        private void HighlightChange(bool spanning, RectangleF before, RectangleF after)
+        {
+            StopHighlight();
+            if (!Visible || AllowMotion == null || !AllowMotion()) return;
+            spanCue = spanning;
+            fromGame = before;
+            toGame = after;
+            if (highlight == null)
+            {
+                highlight = new Timer { Interval = 32 };
+                highlight.Tick += (s, e) => {
+                    if (clock.ElapsedMilliseconds >= TransitionMs || !Visible || AllowMotion == null || !AllowMotion()) StopHighlight();
+                    Invalidate();
+                };
+            }
+            clock.Restart();
+            highlight.Start();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            if (!Visible) StopHighlight();
+            base.OnVisibleChanged(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && highlight != null)
+            {
+                StopHighlight();
+                highlight.Dispose();
+                highlight = null;
+            }
+            base.Dispose(disposing);
+        }
 
         internal sealed class Shape
         {
@@ -6352,8 +6610,34 @@ namespace Offhand.Companion
         internal void SetLayout(List<MonitorSelection.Display> current, MonitorSelection.Plan currentPlan)
         {
             displays = current ?? new List<MonitorSelection.Display>();
+            bool changing = plan != null && currentPlan != null && drawnShapes != null && drawingSize == ClientSize;
+            var oldGame = Role(drawnShapes, GameFill);
+            var oldWorkspace = Role(drawnShapes, WorkspaceFill);
             plan = currentPlan;
-            if (UpdateDrawing()) Invalidate();
+            if (UpdateDrawing())
+            {
+                var game = Role(drawnShapes, GameFill);
+                // Show travel only for a real role exchange, never for a resize or a new display.
+                bool swapped = game == oldWorkspace && oldGame == Role(drawnShapes, WorkspaceFill);
+                if (changing) HighlightChange(false, swapped ? oldGame : game, game);
+                else StopHighlight();
+                Invalidate();
+            }
+        }
+
+        private static RectangleF Role(List<Shape> shapes, Color fill)
+        {
+            if (shapes != null)
+                foreach (var shape in shapes) if (shape.Fill == fill) return shape.Area;
+            return RectangleF.Empty;
+        }
+
+        // The outline is the proposed span. Previewing it never touches the WoW window.
+        internal void PreviewSpan()
+        {
+            var game = Role(drawnShapes, GameFill);
+            if (game.Width > 0 && drawnSpan.Width > 0 && game != drawnSpan)
+                HighlightChange(true, game, game);
         }
 
         private bool UpdateDrawing()
@@ -6477,8 +6761,52 @@ namespace Offhand.Companion
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (drawnShapes == null || drawingSize != ClientSize) UpdateDrawing();
-            DrawShapes(e.Graphics, ClientRectangle, Font, drawnShapes, drawnSpan);
+            if (drawnShapes == null || drawingSize != ClientSize) { StopHighlight(); UpdateDrawing(); }
+            float emphasis = clock.IsRunning ? Math.Max(0f, 1f - clock.ElapsedMilliseconds / (float)TransitionMs) : 0f;
+            DrawShapes(e.Graphics, ClientRectangle, Font, drawnShapes, drawnSpan, emphasis);
+            if (emphasis > 0) DrawCue(e.Graphics, fromGame, toGame, drawnSpan, spanCue, 1f - emphasis);
+        }
+
+        internal static void DrawCue(Graphics g, RectangleF from, RectangleF to, RectangleF span, bool spanning, float t)
+        {
+            if (t <= 0 || t >= 1 || span.Width < 16 || span.Height < 12 || from.Width <= 0 || to.Width <= 0) return;
+            var k = t*t*(3 - 2*t);
+            var alpha = (int)(255 * Math.Min(1, (1 - t)*4));
+            if (spanning)
+            {
+                // Trace the outer border from the game area towards the proposed edges.
+                float left = from.Left + (span.Left - from.Left)*k;
+                float right = from.Right + (span.Right - from.Right)*k;
+                float top = from.Top + (span.Top - from.Top)*k;
+                float bottom = from.Bottom + (span.Bottom - from.Bottom)*k;
+                using (var pen = new Pen(Color.FromArgb(alpha, GameEdge), 2))
+                {
+                    g.DrawLine(pen, left, span.Top, right, span.Top);
+                    g.DrawLine(pen, left, span.Bottom, right, span.Bottom);
+                    g.DrawLine(pen, span.Left, top, span.Left, bottom);
+                    g.DrawLine(pen, span.Right, top, span.Right, bottom);
+                }
+            }
+            else if (from != to)
+            {
+                // Travel along separate outside edges to keep text and number badges readable.
+                float x = from.Left + from.Width/2, y = from.Top + from.Height/2;
+                float dx = to.Left + to.Width/2 - x, dy = to.Top + to.Height/2 - y;
+                using (var gold = new SolidBrush(Color.FromArgb(alpha, GameEdge)))
+                using (var teal = new SolidBrush(Color.FromArgb(alpha, WorkspaceEdge)))
+                {
+                    if (Math.Abs(dx) >= Math.Abs(dy))
+                    {
+                        g.FillEllipse(gold, x + dx*k - 3, span.Top - 3, 6, 6);
+                        g.FillEllipse(teal, x + dx*(1-k) - 3, span.Bottom - 3, 6, 6);
+                    }
+                    else
+                    {
+                        g.FillEllipse(gold, span.Left - 3, y + dy*k - 3, 6, 6);
+                        g.FillEllipse(teal, span.Right - 3, y + dy*(1-k) - 3, 6, 6);
+                    }
+                }
+            }
         }
 
         private static void Label(Graphics g, Shape shape, Rectangle box, Font title, Font detail, Color colour)
@@ -6512,7 +6840,7 @@ namespace Offhand.Companion
             DrawShapes(g, client, font, shapes, span);
         }
 
-        private static void DrawShapes(Graphics g, Rectangle client, Font font, List<Shape> shapes, RectangleF span)
+        private static void DrawShapes(Graphics g, Rectangle client, Font font, List<Shape> shapes, RectangleF span, float emphasis = 0f)
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             if (shapes.Count == 0)
@@ -6535,7 +6863,19 @@ namespace Offhand.Companion
                     if (!shape.Fill.IsEmpty)
                     {
                         using (var fill = new SolidBrush(shape.Fill)) g.FillRectangle(fill, a);
-                        g.DrawRectangle(edge, a.X, a.Y, a.Width, a.Height);
+                        bool game = shape.Fill == GameFill;
+                        bool role = game || shape.Fill == WorkspaceFill;
+                        if (role && tour != null && !SystemInformation.HighContrast && a.Width >= 24 && a.Height >= 18)
+                        {
+                            g.DrawImage(tour, a, new RectangleF(257, game ? 1 : 129, 254, 126), GraphicsUnit.Pixel);
+                            using (var shade = new SolidBrush(Color.FromArgb(150, shape.Fill))) g.FillRectangle(shade, a);
+                        }
+                        if (role)
+                        {
+                            using (var rolePen = new Pen(game ? GameEdge : WorkspaceEdge, (1.5f + emphasis) * unit))
+                                g.DrawRectangle(rolePen, a.X, a.Y, a.Width, a.Height);
+                        }
+                        else g.DrawRectangle(edge, a.X, a.Y, a.Width, a.Height);
                     }
                     Label(g, shape, Rectangle.Round(a), title, detail, shape.Fill.IsEmpty ? muted : Ink);
                 }
@@ -6566,7 +6906,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.9";
+        internal const string BaseVersion = "2.1.9-beta.11";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";
@@ -6639,7 +6979,7 @@ namespace Offhand.Companion
         } }
         internal const string FullVersion = ReleaseLabel == "" ? BaseVersion : BaseVersion + " " + ReleaseLabel;
         internal static string LayoutApplyInstruction { get { return Loc.T("After changing Mainhand or layout, click Span WoW Now, then type /reload in WoW."); } }
-        private static string FirstSetupSpanInstruction { get { return Loc.T("In the WoW setup guide, click Reload UI, check Mainhand, then click Confirm and use this layout."); } }
+        private static string FirstSetupSpanInstruction { get { return Loc.T("In the WoW setup guide, click Reload UI. Check Mainhand and confirm your layout."); } }
         internal static string ReloadLayoutInstruction { get { return FirstSetupSpanInstruction +
             Loc.T(" Later, use /reload only for a new, changed or unloaded layout."); } }
 
@@ -6668,7 +7008,9 @@ namespace Offhand.Companion
         private Label lblAddonStatus;
         private Label lblDisplayInfo;
         private Label lblColorModes;
-        private DisplayPreview displayPreview;
+        private DisplayPreview displayPreview, setupPreview;
+        private Label setupPrompt;
+        private Button swapDisplays, checkAddon;
         private Label lblColorWarning;
         private Label lblScaleInfo;
         private Label lblDisplayAlignment;
@@ -6942,7 +7284,7 @@ namespace Offhand.Companion
             return false;
         }
 
-        private static string MonitorListHelpTooltip { get { return Loc.T("Select exactly two displays for normal use. If a saved display is disconnected, Offhand refuses to span rather than shrinking the UI onto the remaining screen."); } }
+        private static string MonitorListHelpTooltip { get { return Loc.T("Choose two displays here. For up to four, use Advanced > Workspace layout > Multiple workspaces. A disconnected saved display stops the span."); } }
         private int hoveredMonitorIndex = -2;
 
         internal static string FormatMonitorCheckLabel(MonitorSelection.Display display, int index)
@@ -7172,9 +7514,9 @@ namespace Offhand.Companion
             try {
                 using(var dialog=new WorkspaceProfilesDialog(appSettings,ReadDisplays)) {
                     if(dialog.ShowDialog(this)!=DialogResult.OK || RemoteDesktop.Read()!=RemoteDesktop.State.Local)return;
-                    if (dialog.LoadedPlan)
+                    if (dialog.PlanStaged)
                     {
-                        CustomRegionPreferences.Write(configPath, dialog.Settings, ReadDisplays);
+                        CustomRegionPreferences.Write(configPath, dialog.Settings, ReadDisplays, validateProfile: true);
                         if (!layoutNoticeIsFailure) SetLayoutNotice(0, "");
                     }
                     else PreferenceFile.Write(configPath,dialog.Settings);
@@ -7192,7 +7534,7 @@ namespace Offhand.Companion
 
         private void EditPartialSpan() { EditWorkspaceLayout(false); }
 
-        private void EditWorkspaceLayout(bool useStandard)
+        private void EditWorkspaceLayout(bool useStandard, int[] draft = null)
         {
             if (RemoteDesktop.Read() != RemoteDesktop.State.Local) return;
             SuspendUiPolling();
@@ -7203,8 +7545,16 @@ namespace Offhand.Companion
                 int[] standardSelection = null;
                 using (var choice = new CustomRegionModeDialog(appSettings))
                 {
-                    if (!useStandard && choice.ShowDialog(this) != DialogResult.OK) return;
-                    if (useStandard || choice.UseStandard)
+                    if (draft != null)
+                    {
+                        confirmedDisplays = ReadDisplays();
+                        if (!MonitorSelection.SameDisplays(uiDisplays, confirmedDisplays)) {
+                            RefreshDisplayControls(confirmedDisplays, true);
+                            return;
+                        }
+                    }
+                    else if (!useStandard && choice.ShowDialog(this) != DialogResult.OK) return;
+                    if (draft == null && (useStandard || choice.UseStandard))
                     {
                         // Keeping an already-standard layout is a no-op. Opening this
                         // chooser must not rewrite preferences or monitor selection.
@@ -7213,13 +7563,13 @@ namespace Offhand.Companion
                         proposed = CustomRegionPreferences.StandardLayout(appSettings, confirmedDisplays, out standardSelection);
                         if (!ConfirmStandardLayout(confirmedDisplays, standardSelection)) return;
                     }
-                    else if (choice.Flexible) {
+                    else if (draft == null && choice.Flexible) {
                         using(var dialog=new FlexibleWorkspaceEditor(ReadDisplays(),appSettings)) {
                             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                             proposed=dialog.Settings;
                         }
-                    } else if (choice.Multiple) {
-                        using(var dialog=new WorkspaceRegionsDialog(ReadDisplays(),appSettings)) {
+                    } else if (draft != null || choice.Multiple) {
+                        using(var dialog=new WorkspaceRegionsDialog(confirmedDisplays ?? ReadDisplays(), appSettings, draft)) {
                             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                             proposed=dialog.Settings;
                         }
@@ -7496,8 +7846,12 @@ namespace Offhand.Companion
         private Button btnHelp;
         private Button languageButton;
         private CheckBox chkControllerAim;
+        private Label lblControllerAimStatus;
         private ToolStripMenuItem itemMonitor;
         private Button btnCheckUpdates;
+        private bool updateAvailable;
+        private Timer updatePulse;
+        private readonly Stopwatch updatePulseClock = new Stopwatch();
         private RichTextBox logBox;
         private readonly List<string> activityLogEntries = new List<string>();
         private NotifyIcon trayIcon;
@@ -7694,9 +8048,11 @@ namespace Offhand.Companion
             const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
             const int WM_DISPLAYCHANGE = 0x007E;
+            const int WM_SETTINGCHANGE = 0x001A;
             if (m.Msg == WM_DISPLAYCHANGE) standardDisplayModeGeneration++;
             if (m.Msg == WM_ENTERSIZEMOVE) SuspendUiPolling();
             base.WndProc(ref m);
+            if (m.Msg == WM_SETTINGCHANGE && updateAvailable) RefreshUpdatePulse();
             if (m.Msg == WM_EXITSIZEMOVE) ResumeUiPolling();
         }
 
@@ -7769,6 +8125,7 @@ namespace Offhand.Companion
         {
             if (disposing)
             {
+                if (updatePulse != null) updatePulse.Dispose();
                 if (monitorTimer != null)
                 {
                     monitorTimer.Dispose();
@@ -7883,6 +8240,7 @@ namespace Offhand.Companion
 
             if (updateCheckInProgress) return;
             updateCheckInProgress = true;
+            SetUpdateAvailable(false);
             if (btnCheckUpdates != null) btnCheckUpdates.Enabled = false;
             AddLog(Loc.T("Checking GitHub for Companion updates (requested by user)..."));
 
@@ -7907,6 +8265,7 @@ namespace Offhand.Companion
                         {
                             if (latest.Version.CompareTo(current) > 0)
                             {
+                                SetUpdateAvailable(true);
                                 AddLog(Loc.T("UPDATE AVAILABLE: ") + latest.Version.Display);
                                 if (MessageBox.Show("Offhand Companion " + latest.Version.Display + Loc.T(" is available.\n\nOpen the official GitHub release page?"), Loc.T("Update Available"), MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                                     System.Diagnostics.Process.Start(latest.Url ?? "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases");
@@ -7936,13 +8295,14 @@ namespace Offhand.Companion
             QueueDashboardFit();
             if (IsHandleCreated && Visible && !startupIntroductionScheduled) {
                 startupIntroductionScheduled = true;
-                bool tutorial = TutorialNeeded(appSettings);
+                bool first = TutorialNeeded(appSettings) && !appSettings.ContainsKey("CompanionLastSeenVersion");
                 bool news = UpdateNoticeNeeded(appSettings);
-                if (tutorial || news) BeginInvoke(new Action(() => {
+                if (first || news) BeginInvoke(new Action(() => {
                     if (IsDisposed || !Visible || uiInteractionPaused) return;
-                    if (tutorial) {
+                    // Start live on Setup. Help still owns the complete interactive
+                    // tour. Recording this version must not mark that tour as seen.
+                    if (first) {
                         if (RememberCompanionVersion(appSettings)) SaveConfig();
-                        StartDashboardTutorial();
                     }
                     else ShowWhatsNew();
                 }));
@@ -7994,7 +8354,7 @@ namespace Offhand.Companion
             btnCheckUpdates.Text = CompanionDistribution.UpdateButtonText(true, state);
             btnCheckUpdates.AccessibleName = btnCheckUpdates.Text;
             btnCheckUpdates.AccessibleDescription = tip;
-            btnCheckUpdates.ForeColor = state == StoreUpdateState.Available ? cGoldBright : cText;
+            SetUpdateAvailable(state == StoreUpdateState.Available);
             uiToolTips.SetToolTip(btnCheckUpdates, tip);
             if (lblStoreUpdateInfo != null) {
                 lblStoreUpdateInfo.Visible = true;
@@ -8004,6 +8364,68 @@ namespace Offhand.Companion
             if (itemCheckUpdates != null) itemCheckUpdates.Text = state == StoreUpdateState.Available
                 ? Loc.T("Update available in Microsoft Store…") : CompanionDistribution.UpdateMenuText(true);
             if (itemCheckUpdates != null) itemCheckUpdates.ToolTipText = tip;
+        }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern bool SystemParametersInfoW(uint action, uint param, out bool enabled, uint flags);
+
+        private void SetUpdateAvailable(bool available)
+        {
+            updateAvailable = available;
+            btnCheckUpdates.ForeColor = available ? cGoldBright : cText;
+            RefreshUpdatePulse();
+        }
+
+        private void RefreshUpdatePulse()
+        {
+            if (Disposing || IsDisposed || btnCheckUpdates == null || btnCheckUpdates.IsDisposed) return;
+            SetUpdatePulseRunning(updateAvailable && btnCheckUpdates.Visible && AllowDashboardMotion());
+        }
+
+        private bool AllowDashboardMotion()
+        {
+            bool motion;
+            const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+            return WindowState != FormWindowState.Minimized && !SystemInformation.HighContrast
+                && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, out motion, 0) && motion;
+        }
+
+        private void SetUpdatePulseRunning(bool animate)
+        {
+            if (animate)
+            {
+                if (updatePulse == null)
+                {
+                    updatePulse = new Timer { Interval = 40 };
+                    updatePulse.Tick += (s, e) => PaintUpdatePulse(updatePulseClock.Elapsed.TotalSeconds);
+                }
+                if (updatePulse.Enabled) return;
+                updatePulseClock.Restart();
+                PaintUpdatePulse(0);
+                updatePulse.Start();
+            }
+            else
+            {
+                if (updatePulse != null) updatePulse.Stop();
+                updatePulseClock.Reset();
+                btnCheckUpdates.BackColor = cBtnBg;
+                btnCheckUpdates.FlatAppearance.BorderColor = updateAvailable ? cGoldBright : cBorder;
+            }
+        }
+
+        // One slow breath every three seconds. Keep the label and focus cues steady.
+        private void PaintUpdatePulse(double seconds)
+        {
+            double amount = (1 - Math.Cos(seconds * (2 * Math.PI / 3))) / 2;
+            btnCheckUpdates.BackColor = BlendUpdateColor(cBtnBg, Color.FromArgb(85, 61, 22), amount);
+            btnCheckUpdates.FlatAppearance.BorderColor = BlendUpdateColor(cBorder, cGoldBright, amount);
+        }
+
+        private static Color BlendUpdateColor(Color from, Color to, double amount)
+        {
+            return Color.FromArgb(from.R + (int)Math.Round((to.R - from.R) * amount),
+                from.G + (int)Math.Round((to.G - from.G) * amount),
+                from.B + (int)Math.Round((to.B - from.B) * amount));
         }
 
         protected override void OnLoad(EventArgs e)
@@ -8283,12 +8705,29 @@ namespace Offhand.Companion
             };
             statusPanel.Controls.Add(lblAddonReason);
 
+            checkAddon = CreateButton(Loc.T("Check again"), 0, 0, 160, 30, cBtnBg, cText, cBorder);
+            checkAddon.Name = "CheckAddon";
+            checkAddon.Click += (sender, args) => {
+                // Refresh the selected client's files only. A manual check must
+                // never enter the monitor timer's automatic span or repair path.
+                bool anyRunning;
+                using (Process selected = GetWoWProcess(out anyRunning))
+                    UpdateClientStatus(selected == null ? null : TestOffhandAddonStatus(selected), anyRunning);
+            };
+            statusPanel.Controls.Add(checkAddon);
+
             // Ordinary display selection is kept separate from opt-in layout and launch tools.
             Panel configPanel = CreateCardPanel(16, 296, 490, 212, "Configuration");
             this.Controls.Add(configPanel);
             lblDisplayAlignment = new Label { Font = new Font("Segoe UI", 8.5f), ForeColor = cMuted,
                 BackColor = Color.Transparent, UseMnemonic = false, AccessibleName = Loc.T("Windows display alignment") };
             configPanel.Controls.Add(lblDisplayAlignment);
+            setupPrompt = new Label { Name = "SetupPrompt", Text = SetupInstruction(false), ForeColor = cText, UseMnemonic = false };
+            setupPreview = new DisplayPreview { Name = "SetupPreview", AccessibleName = Loc.T("Span displays"),
+                Font = new Font("Segoe UI", 8.5f) };
+            configPanel.Controls.Add(setupPrompt);
+            setupPreview.AllowMotion = AllowDashboardMotion;
+            configPanel.Controls.Add(setupPreview);
             var configLayout = CreateDashboardGrid(configPanel, 1);
             var configLeft = CreateDashboardColumn(new Padding(0, 0, 6, 0));
             var configRight = CreateDashboardColumn(new Padding(6, 0, 0, 0));
@@ -8327,6 +8766,18 @@ namespace Offhand.Companion
             }
             UpdateMainhandDropDownWidth();
             configRight.Controls.Add(cmbMainhand);
+            swapDisplays = CreateButton(Loc.T("Swap screens"), 0, 0, 220, 30, cBtnBg, cText, cBorder);
+            swapDisplays.Margin = new Padding(0, 6, 0, 6);
+            swapDisplays.Enabled = false;
+            swapDisplays.Click += (sender, args) => {
+                // Apply the same edit as a dropdown selection. Never span
+                // or silently confirm a changed physical display here.
+                var connected = ReadDisplays();
+                if (CanSwapDisplays(connected) && RemoteDesktop.Read() == RemoteDesktop.State.Local)
+                    cmbMainhand.SelectedIndex = 1 - cmbMainhand.SelectedIndex;
+                else RefreshDisplayControls(connected, true);
+            };
+            configPanel.Controls.Add(swapDisplays);
 
             chkSingleSplit = new CheckBox { Text = Loc.T("Single-display 32:9 split"), Size = new Size(220, 22), Margin = new Padding(0, 12, 0, 4), Font = new Font("Segoe UI", 9), ForeColor = cText, BackColor = Color.Transparent };
             configRight.Controls.Add(chkSingleSplit);
@@ -8404,6 +8855,9 @@ namespace Offhand.Companion
                 AddLog(Loc.T("Forever gamepad aim ") + (chkControllerAim.Checked ? Loc.T("on") : Loc.T("off")) + Loc.T(". Click Span WoW Now to apply."));
             };
             configRight.Controls.Add(chkControllerAim);
+            lblControllerAimStatus = new Label { AutoSize = true, MaximumSize = new Size(220, 0), Visible = false,
+                Margin = new Padding(0, 2, 0, 0), ForeColor = cMuted, BackColor = Color.Transparent };
+            configRight.Controls.Add(lblControllerAimStatus);
 
             uiToolTips.SetToolTip(lblDisplayAlignment, Loc.T("See your displays to scale in Advanced > Display Diagnostics."));
             uiToolTips.SetToolTip(displaySettings, Loc.T("Identify and rearrange your monitors in Windows, then span WoW again."));
@@ -8533,8 +8987,26 @@ namespace Offhand.Companion
             cmbSingleSide.SelectedIndexChanged += (s, e) => { if(!refreshingDisplayControls)displaySelectionEdited=true;SaveDisplaySettingsFromControls(); };
             clbMonitors.ItemCheck += (s, e) => {
                 if (!this.IsHandleCreated||refreshingDisplayControls) return;
-                displaySelectionEdited=true;
                 int generation = displaySelectionGeneration;
+                if (clbMonitors.Focused && e.NewValue == CheckState.Checked && CanSuggestWorkspaces())
+                {
+                    var draft = DisplaySelectionFeedback.ThirdDisplayDraft(uiDisplays, CheckedDisplayIndices(),
+                        cmbMainhand.SelectedIndex, e.Index);
+                    if (draft != null)
+                    {
+                        // Keep the live pair intact. Only the editor's validated Save
+                        // can change the layout. Never persist a three-check standard plan.
+                        e.NewValue = e.CurrentValue;
+                        BeginInvoke(new Action(() => {
+                            if (!IsDisposed && generation == displaySelectionGeneration && CanSuggestWorkspaces()
+                                && cmbMainhand.SelectedIndex == draft[0] && clbMonitors.CheckedItems.Count == 2
+                                && clbMonitors.GetItemChecked(draft[0]) && clbMonitors.GetItemChecked(draft[1]))
+                                EditWorkspaceLayout(false, draft);
+                        }));
+                        return;
+                    }
+                }
+                displaySelectionEdited=true;
                 this.BeginInvoke(new Action(() => {
                     // ItemCheck is raised for programmatic rebuilds as well as
                     // player clicks. A rebuild advances the generation before
@@ -8596,6 +9068,8 @@ namespace Offhand.Companion
             // Action Buttons
             btnSpanNow = CreateButton(Loc.T("Span WoW Now"), 16, 522, 158, DashboardActionHeight, cBtnPrimaryBg, cGoldBright, cGold);
             btnSpanNow.Click += (s, e) => { InvokeSpanWindow(true); };
+            btnSpanNow.MouseEnter += (s, e) => { if (setupPreview != null) setupPreview.PreviewSpan(); };
+            btnSpanNow.Enter += (s, e) => { if (setupPreview != null && ShowFocusCues) setupPreview.PreviewSpan(); };
             this.Controls.Add(btnSpanNow);
             uiToolTips.SetToolTip(btnSpanNow, (btnSpanNow.Text == "Span WoW Now" ? "" : "Span WoW Now\r\n") +
                 Loc.T("Select Windowed in WoW's Graphics settings before spanning. ") + FirstSetupSpanInstruction +
@@ -8615,7 +9089,8 @@ namespace Offhand.Companion
             displayPreview = new DisplayPreview { Location = new Point(10, 28), Size = new Size(470, 120),
                 Font = new Font("Segoe UI", 8.5f) };
             colorPanel.Controls.Add(displayPreview);
-            uiToolTips.SetToolTip(displayPreview, Loc.T("Your displays to scale: the game area (Mainhand) in green, the Offhand workspace in amber, and the area WoW's window spans outlined."));
+            displayPreview.Name = "DiagnosticPreview";
+            uiToolTips.SetToolTip(displayPreview, Loc.T("Your displays are shown to scale. Gold marks Mainhand, teal marks the Offhand workspace and a dashed line outlines the WoW window."));
             lblColorModes = new Label { Text = Loc.T("Color mode: Checking..."), Location = new Point(10, 28),
                 Size = new Size(470, 38), Font = new Font("Segoe UI", 8.5f), ForeColor = cText, UseMnemonic = false };
             colorPanel.Controls.Add(lblColorModes);
@@ -8666,6 +9141,7 @@ namespace Offhand.Companion
 
             btnCheckUpdates = CreateButton(CompanionDistribution.UpdateButtonText(isStorePackage), 182, 1000, 158, 30, cBtnBg, cText, cBorder);
             btnCheckUpdates.Click += (s, e) => { CheckForUpdates(); };
+            VisibleChanged += (s, e) => RefreshUpdatePulse();
             this.Controls.Add(btnCheckUpdates);
             uiToolTips.SetToolTip(btnCheckUpdates, isStorePackage
                 ? CompanionDistribution.StoreUpdateTip(StoreUpdateState.NotChecked)
@@ -8712,10 +9188,9 @@ namespace Offhand.Companion
 
         internal static bool UpdateNoticeNeeded(Dictionary<string, string> settings)
         {
-            // New installs and older users meeting the tutorial for the first
-            // time get that introduction alone. Legacy 2.1.6 users have the
-            // tutorial flag but no release marker yet, so see this notice once.
-            if (TutorialNeeded(settings)) return false;
+            // Fresh installations see the review alone. Future upgrade
+            // notices do not depend on whether the optional tour was taken.
+            if (TutorialNeeded(settings) && !settings.ContainsKey("CompanionLastSeenVersion")) return false;
             string value;
             CompanionReleaseVersion seen, current;
             if (!CompanionReleaseVersion.TryParse(BaseVersion, out current)) return false;
@@ -8737,7 +9212,7 @@ namespace Offhand.Companion
 
         private List<TutorialStep> CreateTutorialSteps()
         {
-            // The first-run tour pauses polling before the first display status update.
+            // A tour opened from Help pauses live status polling.
             MonitorSelection.Plan plan = null;
             try { plan = GetMonitorPlan(uiDisplays); }
             catch (InvalidOperationException) { /* Show physical displays until the selection is confirmed. */ }
@@ -8937,6 +9412,7 @@ namespace Offhand.Companion
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            if (updateAvailable) RefreshUpdatePulse();
             if (tutorialOverlay != null) RenderDashboardTutorial();
         }
 
@@ -9191,6 +9667,24 @@ namespace Offhand.Companion
             }
         }
 
+        private static string SetupInstruction(bool placed)
+        {
+            return placed ? Loc.T("Mainhand (game)") + " · " + Loc.T("Offhand workspace")
+                : Loc.T("Where do you want to play? Start /offhand guide in WoW before spanning.");
+        }
+
+        private void RefreshSetupInstruction()
+        {
+            var selected = clientSelection.Current;
+            bool placed = selected != null && spannedPids.Contains(selected.Pid) && !restoredPids.Contains(selected.Pid);
+            // Keep placement, retry and return instructions in one place.
+            string instruction = SetupInstruction(placed || layoutNoticeProcessId != 0);
+            if (setupPrompt.Text == instruction) return;
+            setupPrompt.Text = instruction;
+            LayoutDashboardCards();
+            QueueDashboardFit();
+        }
+
         internal void SetLayoutNotice(int processId, string message, bool spanFailed = false)
         {
             layoutNoticeProcessId = processId;
@@ -9201,6 +9695,7 @@ namespace Offhand.Companion
             btnDismissLayoutNotice.AccessibleName = layoutNoticeIsFailure ? Loc.T("Dismiss span failure warning") : Loc.T("Dismiss layout reminder");
             lblLayoutNotice.Text = message;
             layoutNotice.Visible = processId != 0 && dashboardSections[spanGuidance].Expanded;
+            RefreshSetupInstruction();
             LayoutDashboardCards();
             QueueDashboardFit();
         }
@@ -9299,7 +9794,22 @@ namespace Offhand.Companion
 
         private void LayoutDashboardConfiguration(Panel panel, TableLayoutPanel table, int inset, float scale)
         {
-            table.SetBounds(inset, (int)Math.Ceiling(40 * scale), Math.Max(1, panel.Width - 2 * inset), table.Height);
+            int top = (int)Math.Ceiling(40 * scale);
+            int width = Math.Max(1, panel.Width - 2 * inset);
+            if (panel == configurationPanel && setupPreview != null) {
+                int textHeight = TextRenderer.MeasureText(setupPrompt.Text, setupPrompt.Font,
+                    new Size(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+                setupPrompt.SetBounds(inset, top, width, textHeight);
+                int swapWidth = (int)Math.Ceiling(width * .36);
+                int swapHeight = Math.Max((int)Math.Ceiling(36 * scale), TextRenderer.MeasureText(
+                    swapDisplays.Text, swapDisplays.Font, new Size(Math.Max(1, swapWidth - 18), int.MaxValue),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 12);
+                setupPreview.SetBounds(inset, setupPrompt.Bottom + 2, Math.Max(1, width - swapWidth - inset),
+                    Math.Max(swapHeight, (int)Math.Ceiling(90 * scale)));
+                swapDisplays.SetBounds(setupPreview.Right + inset, setupPreview.Top + (setupPreview.Height - swapHeight)/2, swapWidth, swapHeight);
+                top = setupPreview.Bottom + (int)Math.Ceiling(4 * scale);
+            }
+            table.SetBounds(inset, top, width, table.Height);
             table.PerformLayout();
             if (table.Contains(clbMonitors)) {
                 var displayCaption=(Label)clbMonitors.Parent.Controls[0];
@@ -9420,7 +9930,11 @@ namespace Offhand.Companion
                     else if (panel.Controls.Contains(lblWowStatus))
                     {
                         int bottom = LayoutDashboardLabels(panel, new[] { lblWowStatus, lblAddonStatus, lblDisplayInfo, lblAddonReason }, scale);
-                        panel.Height = bottom + inset;
+                        int checkWidth = Math.Max(1, panel.Width - inset * 2);
+                        int height = TextRenderer.MeasureText(checkAddon.Text, checkAddon.Font,
+                            new Size(Math.Max(1, checkWidth - 18), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+                        checkAddon.SetBounds(inset, bottom + inset / 2, checkWidth, Math.Max(height + 10, (int)Math.Ceiling(30 * scale)));
+                        panel.Height = checkAddon.Bottom + inset;
                     }
                     else if (panel.Controls.Contains(lblColorModes))
                     {
@@ -9571,11 +10085,11 @@ namespace Offhand.Companion
         {
             AppendHelpSection(guide, sectionFont, Loc.T("First-time setup: use Companion only"),
                 Loc.T("Companion, FancyZones and manual placement are alternatives. Follow only one method. These steps cover Companion, recommended on Windows."),
-                Loc.T("1. Enter the world and select Windowed. Enable Offhand in WoW and back up your Edit Mode layout and UI addon profiles. Open /offhand guide, choose Use Companion and Already installed, then follow its Windowed-mode step. Leave Auto-span WoW on launch off for this first test."),
+                Loc.T("1. Enter the world with Offhand enabled. Check your Edit Mode backup and save other UI profiles separately. Open /offhand guide and choose Use Companion. Select Already installed and Windowed if asked. Leave Auto-span WoW on launch off for this first test."),
                 Loc.T("2. Identify your screens. On the Setup tab, click Identify Displays. Arrange the numbered displays in Windows Display settings to match your desk, then apply. System Status stays expanded until the addon is detected; click Show or Hide there anytime to check the detected client and installed addon files. Installed files do not confirm that the addon is enabled in WoW."),
                 Loc.T("3. Select your displays. Standard layout is already selected for a new setup. For two full screens, check both under Span displays and select Mainhand (game). For an equal ultrawide split, select one 32:9 or 32:10 screen, enable Single-display 32:9 split and choose Game side. Keep Workspace layout (standard); custom editors are optional."),
                 Loc.T("4. Apply the span. If several WoW clients are open, select the game window by title and PID. Click Span WoW Now at the top of the dashboard. If asked to confirm saved displays, check the game and workspace screens, then choose OK. If they are wrong, cancel and correct the selection before spanning."),
-                Loc.T("5. Return to the open WoW guide and click Reload UI. Type /reload in chat if the guide asks. When it returns, check that the diagram marks your game screen as Mainhand and click Confirm and use this layout, or choose Adjust alignment and scale."));
+                Loc.T("5. Return to the open WoW guide and click Reload UI. Type /reload only if asked. Check Mainhand. Choose Confirm & open map or Confirm & set up HUD if offered. Otherwise, click Confirm and use this layout. To make changes, choose Adjust alignment and scale."));
 
             AppendHelpSection(guide, sectionFont, Loc.T("Calibration: finish in the same guide"),
                 Loc.T("Review display detection, Mainhand orientation, the physical seam and UI size in that order. Companion supplies exact geometry, so locked orientation and seam-width controls are expected. Change screens or Mainhand in Companion only if the selected arrangement is wrong, then span again and reload."),
@@ -9591,7 +10105,7 @@ namespace Offhand.Companion
                 Loc.T("Use custom areas only for unequal widths, part of a second screen or extra workspace regions. Two full monitors need only standard layout. On the Advanced tab, open Workspace layout and enable I want custom workspace areas only when you need one of these changes."),
                 Loc.T("Choose one editor: Custom split on one monitor, Custom area on a second monitor, Custom areas on separate monitors or Flexible custom layout (prototype). ") + WorkspaceEditorLayout.FlexibleAddon,
                 Loc.T("Where available, Select area on monitor lets you drag the area or its edges. Arrow keys move it; Ctrl + arrow moves one pixel and Shift + arrow resizes. Enter accepts and Esc returns. Review the preview and Save plan. To apply changed settings, click Span WoW Now and reload in WoW."),
-                Loc.T("Workspace profiles saves named Multiple workspaces display plans. Loading stages settings: Load selected, then Save changes. Apply them with the same Span and reload sequence, which activates the matching Panel layout in WoW. In-game Profiles controls addon settings, not physical display rectangles."));
+                Loc.T("Workspace profiles saves named display plans, including two full displays and Secondary Areas. Loading stages settings: Load selected, then Save changes. Apply them with the same Span and reload sequence, which activates the matching Panel layout in WoW. In-game Profiles controls addon settings, not physical display rectangles."));
 
             AppendHelpSection(guide, sectionFont, Loc.T("Recovery: choose the matching symptom"),
                 DisplayScaling.BlurrySpanRecovery + " " + DisplayScaling.FullscreenExplanation,
@@ -9724,6 +10238,8 @@ namespace Offhand.Companion
                     AppendHelpSection(guide, sectionFont, Loc.T("WoW Forever"),
                         Loc.T("With monitoring on and auto-span off, Companion can reselect WoW Forever after a restart. If more than one client is open, choose one yourself. Span when you are ready."));
                     AppendHelpSection(guide, sectionFont, Loc.T("New features"),
+                        Loc.T("Setup opens first. Preview your screens and use Swap screens when available. The full tutorial is in Help."),
+                        Loc.T("Available updates now highlight the update button. The highlight stays still with high contrast or Windows animations off."),
                         Loc.T("When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span."));
                     AppendHelpSection(guide, sectionFont, Loc.T("Memory warnings"),
                         Loc.T("Companion warns you when Windows is low on memory. Save your work, close unused apps and check again. Critical pressure pauses auto-span."));
@@ -10047,6 +10563,37 @@ namespace Offhand.Companion
             AddLog(message);
         }
 
+        private void UpdateControllerAimControl(bool local, string wowDir, MonitorSelection.Plan plan, bool applied, bool clientRunning)
+        {
+            bool forever = ClassicGraphicsRecovery.IsSupportedClient(wowDir, ClassicGraphicsRecovery.ClientScope.Forever);
+            bool overridden = ForeverControllerAim.HasProfileOverride(appSettings);
+            bool enabled = ForeverControllerAim.Enabled(appSettings);
+            bool show = local && (!clientRunning || forever || string.IsNullOrEmpty(wowDir));
+            chkControllerAim.Visible = show;
+            lblControllerAimStatus.Visible = show;
+            Rectangle previewBounds;
+            bool eligible = ForeverControllerAim.TryBounds(plan, out previewBounds);
+            chkControllerAim.Enabled = (!clientRunning || forever) && !overridden && (eligible || enabled);
+            chkControllerAim.Checked = enabled;
+            string state = applied ? (enabled ? Loc.T("Applied") : Loc.T("Off after next span"))
+                : enabled ? Loc.T("Saved for the next span") : Loc.T("Off");
+
+            string source = overridden ? Loc.T("Change this plan’s aim setting in Workspace profiles.")
+                : Loc.T("If hover or pings miss the white dot on Mainhand, enable alignment, span WoW and reload.");
+            string preview = ForeverControllerAim.Preview(plan);
+            bool canConfigure = !clientRunning || forever;
+            string guidance = canConfigure ? source + "\r\n" + preview
+                : Loc.T("Start WoW Forever or select its client before setting gamepad aim alignment.");
+            string status = eligible ? state : preview;
+            if (overridden && canConfigure) status += "\r\n" + source;
+            lblControllerAimStatus.Text = canConfigure ? status : guidance;
+            if (chkControllerAim.AccessibleDescription != guidance)
+            {
+                chkControllerAim.AccessibleDescription = guidance;
+                uiToolTips.SetToolTip(chkControllerAim, guidance);
+            }
+        }
+
         private void RefreshSelectedColorStatus()
         {
             var displays = ReadDisplays();
@@ -10158,14 +10705,66 @@ namespace Offhand.Companion
             catch (System.Threading.ThreadStateException) { MessageBox.Show(this, Loc.T("Clipboard access is unavailable in this session."), Loc.T("Display Diagnostics")); }
         }
 
+        internal static bool OrdinaryPair(IList<MonitorSelection.Display> displays)
+        {
+            if (displays == null || displays.Count != 2) return false;
+            foreach (var display in displays)
+                if (string.IsNullOrWhiteSpace(display.StableId) || DisplayIdentity.IsMirror(display.StableId)) return false;
+            return !string.Equals(displays[0].StableId, displays[1].StableId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool CanSwapDisplays(List<MonitorSelection.Display> displays)
+        {
+            return remoteState == RemoteDesktop.State.Local && !refreshingDisplayControls && !IsCustomSelection()
+                && OrdinaryPair(displays) && MonitorSelection.SameDisplays(uiDisplays, displays)
+                && cmbMainhand.Items.Count == 2 && cmbMainhand.SelectedIndex >= 0
+                && clbMonitors.CheckedItems.Count == 2 && !requiresDisplayIdentityConfirmation
+                && MonitorSelection.InspectSavedDisplays(appSettings, displays) == MonitorSelection.SavedDisplayState.Available;
+        }
+
+        private bool CanSuggestWorkspaces()
+        {
+            string version;
+            return remoteState == RemoteDesktop.State.Local && !refreshingDisplayControls && !IsCustomSelection()
+                && uiDisplays != null && uiDisplays.Count >= 3 && clbMonitors != null && cmbMainhand != null
+                && chkSingleSplit != null && !chkSingleSplit.Checked && clbMonitors.CheckedItems.Count == 2
+                && clbMonitors.CheckedIndices.Contains(cmbMainhand.SelectedIndex)
+                && (!appSettings.TryGetValue("DisplayIdentityVersion", out version) || version == "1" || version == "2");
+        }
+
+        internal static string SetupDisplayNote(string alignment, bool mixed, bool suggestWorkspaces)
+        {
+            var lines = new List<string>();
+            if (mixed) lines.Add(Loc.T("Mixed HDR/SDR may affect brightness. See Advanced > Display Diagnostics before spanning."));
+            if (!string.IsNullOrEmpty(alignment)) lines.Add(alignment);
+            if (suggestWorkspaces) lines.Add(Loc.T("Check a third display to review Multiple workspaces. You can use up to four displays."));
+            return string.Join("\r\n", lines.ToArray());
+        }
+
         private void RefreshColorStatus(List<MonitorSelection.Display> displays, MonitorSelection.Plan plan, string planFailure = null)
         {
             if (displayPreview != null) displayPreview.SetLayout(displays, plan);
+            if (setupPreview != null) {
+                bool swap = CanSwapDisplays(displays);
+                swapDisplays.Enabled = swap;
+                // On a fresh machine the proposed arrangement has no saved
+                // identity yet. Draw the selected pair without persisting it.
+                var proposal = plan;
+                if (proposal == null && swap) {
+                    try {
+                        proposal = MonitorSelection.CreatePlan(displays[0].StableId + "|" + displays[1].StableId,
+                            null, null, displays[cmbMainhand.SelectedIndex].StableId, null, false, false, displays);
+                    } catch (InvalidOperationException) { swapDisplays.Enabled = false; }
+                }
+                setupPreview.SetLayout(displays, proposal);
+            }
             if (lblColorModes == null) return;
-            lblDisplayAlignment.Text = remoteState == RemoteDesktop.State.Local
-                ? MonitorSelection.AlignmentGuidance(plan, displays, true) ?? "" : "";
+            bool local = remoteState == RemoteDesktop.State.Local;
+            bool suggest = CanSuggestWorkspaces() && MonitorSelection.SameDisplays(uiDisplays, displays);
             if (plan == null)
             {
+                lblDisplayAlignment.Text = SetupDisplayNote(null, false, suggest);
+                lblDisplayAlignment.ForeColor = cMuted;
                 lblColorModes.Text = Loc.T("Display layout is not confirmed. Copy Display Diagnostics includes selection and monitor identity details.");
                 lblColorWarning.Text = "";
                 lblColorWarning.ForeColor = cMuted;
@@ -10207,6 +10806,8 @@ namespace Offhand.Companion
                 scaleSummary=DisplayScaling.Summary(scales);
             }
             // Each TextChanged event sizes the dashboard. Publish only the final values.
+            lblDisplayAlignment.Text = local ? SetupDisplayNote(MonitorSelection.AlignmentGuidance(plan, displays, true), mixed, suggest) : "";
+            lblDisplayAlignment.ForeColor = local && mixed ? cYellow : cMuted;
             lblColorModes.Text = colorSummary;
             lblColorWarning.Text = mixed ? Loc.T("Mixed HDR/SDR displays: WoW may appear too bright or washed out. See Display Troubleshooting.")
                 : unknown ? Loc.T("Windows could not confirm every color mode. See Display Troubleshooting for guidance.")
@@ -10221,6 +10822,9 @@ namespace Offhand.Companion
             Rectangle aimWindow;
             bool planAim = clientSelection.Current != null && ForeverControllerAim.Applies(appSettings,
                 remoteState == RemoteDesktop.State.Local, lastObservedWowDir, plan);
+            if (remoteState == RemoteDesktop.State.Local && (clientSelection.Current == null
+                || ClassicGraphicsRecovery.IsSupportedClient(lastObservedWowDir, ClassicGraphicsRecovery.ClientScope.Forever)))
+                detail.AppendLine(ForeverControllerAim.Preview(plan));
             if (planAim)
                 detail.AppendLine(ForeverControllerAim.TryBounds(plan, out aimWindow)
                     ? MonitorSelection.WindowPixelSummary(plan, aimWindow)
@@ -10418,9 +11022,11 @@ namespace Offhand.Companion
 
             bool anyWoWProcess;
             Process proc = GetWoWProcess(out anyWoWProcess);
-            if (proc == null) chkControllerAim.Visible = false;
+            if (proc == null)
+                UpdateControllerAimControl(local, null, currentDisplayPlan, false, clientRunning: false);
             if (layoutNoticeProcessId != 0 && (!anyWoWProcess || (proc != null && proc.Id != layoutNoticeProcessId)))
                 SetLayoutNotice(0, "");
+            RefreshSetupInstruction();
             if (monitorTimer != null) monitorTimer.Interval = proc == null && !anyWoWProcess ? 5000 : 2000;
 
             if (proc != null)
@@ -10428,8 +11034,6 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id && GetWoWWindowHandle(proc) != remoteSpan.Handle)
                     InvalidateRemoteSpan();
                 AddonStatus status = TestOffhandAddonStatus(proc);
-                chkControllerAim.Visible = local && ForeverControllerAim.SupportsLayout(currentDisplayPlan)
-                    && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
                 ObserveWindowCoverage(proc, status, local, currentDisplays);
                 UpdateClientStatus(status, true);
                 RememberWowDirectory(status.WowDir);
@@ -10441,6 +11045,7 @@ namespace Offhand.Companion
                     AddLog(Loc.T("Addon verification: ") + status.Reason);
                 }
                 bool windowBoundsMatch = false;
+                bool paddedAim = false;
                 bool trialOnHold = currentDisplayPlan != null && appSettings.ContainsKey(
                     AutoSpanAttemptPolicy.TrialHoldKey(currentDisplayPlan, currentDisplays));
                 IntPtr observedHandle = IntPtr.Zero;
@@ -10450,7 +11055,6 @@ namespace Offhand.Companion
                     NativeMethods.RECT observedRect = new NativeMethods.RECT();
                     bool hasWindow = observedHandle != IntPtr.Zero && NativeMethods.GetWindowRect(observedHandle, out observedRect);
                     Rectangle aimBounds;
-                    bool paddedAim = false;
                     if (hasWindow && local && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
                         && ForeverControllerAim.TryBounds(currentDisplayPlan, out aimBounds)
                         && observedRect.Left == aimBounds.Left && observedRect.Top == aimBounds.Top
@@ -10486,6 +11090,7 @@ namespace Offhand.Companion
                         }
                     }
                 }
+                UpdateControllerAimControl(local, status.WowDir, currentDisplayPlan, paddedAim, clientRunning: true);
                 // Addon managers and local deployments replace the generated
                 // bridge with the packaged placeholder. Repair only the layout
                 // already applied to this window. Two plans can share bounds.
@@ -11054,10 +11659,11 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id) InvalidateRemoteSpan();
                 
                 spannedPids.Remove(proc.Id);
-                clientSelection.ForgetForeverRelaunch();
+                bool manualLocalRestore = manual && !fillConnectedMainhand && activeRemoteSpan == null;
+                clientSelection.OnWindowRestored(manualLocalRestore);
                 appliedTopologies.Remove(proc.Id);
                 restoredPids.Add(proc.Id);
-                if (manual && !fillConnectedMainhand && activeRemoteSpan == null)
+                if (manualLocalRestore)
                     standardRestoreOwner = clientSelection.Current;
                 if ((manual || recoveringCoADisplay) && !fillConnectedMainhand && activeRemoteSpan == null)
                     clientSelection.WatchCoARelaunch();
@@ -11413,7 +12019,7 @@ namespace Offhand.Companion
                 {
                     Rectangle aimBounds;
                     if (!ForeverControllerAim.TryBounds(plan, out aimBounds))
-                        throw new InvalidOperationException(Loc.T("Gamepad aim alignment exceeds the supported window size for these displays. Turn off Align Gamepad Aim to use the ordinary span."));
+                        throw new InvalidOperationException(Loc.T("Gamepad aim alignment exceeds the supported window size for these displays. Turn off Align Gamepad Aim in Setup or in the active workspace profile to use the ordinary span."));
                     plan.Bounds = aimBounds;
                     AddLog(Loc.T("Gamepad aim alignment, physical window bounds ") + aimBounds +
                         Loc.T(". Aim height is 60% from the bottom of Mainhand."));
@@ -11463,7 +12069,7 @@ namespace Offhand.Companion
                     NativeMethods.RECT current;
                     Size client = !NativeMethods.IsIconic(handle) && NativeMethods.GetClientRect(handle, out current)
                         ? new Size(current.Width, current.Height) : Size.Empty;
-                    using (var review = new LayoutTrialReviewDialog(plan, client))
+                    using (var review = new LayoutTrialReviewDialog(plan, client, !remote && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)))
                         if (review.ShowDialog(this) != DialogResult.OK) return false;
                     AddLog(MonitorSelection.CompareWindowPixels(plan, client));
                     if (confirmedGeneration != remoteGeneration || !MonitorSelection.SameDisplays(displays, ReadDisplays()))

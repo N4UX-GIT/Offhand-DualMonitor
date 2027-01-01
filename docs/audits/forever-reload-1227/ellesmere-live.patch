@@ -1,0 +1,401 @@
+diff --git a/Bridges/EllesmereUI/Layout.lua b/Bridges/EllesmereUI/Layout.lua
+--- a/Bridges/EllesmereUI/Layout.lua
++++ b/Bridges/EllesmereUI/Layout.lua
+@@ -2301,19 +2301,20 @@
+ -- Keep their transient anchors independent of the linked HUD and of each
+ -- other. Only replace a verified default or our last translation of it.
+ local alerts = {}
+-local function MovableAlert(frame)
+-    return Scale(frame) and frame:GetParent() == UIParent and not frame:IsProtected()
++local function MovableAlert(frame, parent)
++    return Scale(frame) and frame:GetParent() == (parent or UIParent) and not frame:IsProtected()
+         and not (frame.IsUserPlaced and frame:IsUserPlaced())
+ end
+ 
+-local function FitAlert(key, frame, point, x, y, dx, dy, feedRect, tolerance)
++local function FitAlert(key, frame, point, x, y, dx, dy, feedRect, tolerance, relative, parent)
+     local old = alerts[key]
+     if old and old.frame ~= frame then
+-        if MovableAlert(old.frame) and SameOffset(CurrentPoint(old.frame), old.applied)
++        if MovableAlert(old.frame, old.parent) and SameOffset(CurrentPoint(old.frame), old.applied)
+             and not API.UpdateBridgePoint("EllesmereUI", "release."..key, old.frame, old.original) then return end
+         alerts[key], old = nil, nil
+     end
+-    if not MovableAlert(frame) then alerts[key] = nil; return end
++    if not MovableAlert(frame, parent) or (old and parent ~= old.parent) then alerts[key] = nil; return end
++    relative = relative or point
+     local current = CurrentPoint(frame)
+     local owned = old and SameOffset(current, old.applied)
+     local original = owned and old.original or current
+@@ -2322,7 +2323,7 @@
+     -- stricter ownership comparison above for points we have written.
+     -- A scale change must not invalidate the original snap on an owned point.
+     tolerance = owned and old.tolerance or tolerance or .51
+-    if not original or original[1] ~= point or original[3] ~= point
++    if not original or original[1] ~= point or original[3] ~= relative
+         or math.abs(original[4]-x) > tolerance or math.abs(original[5]-y) > tolerance then
+         alerts[key] = nil
+         return
+@@ -2349,9 +2350,9 @@
+             dx, dy = dx + (tx-left), dy + (ty-bottom)
+         end
+     end
+-    local target = {point, UIParent, point, original[4]+dx/ratio, original[5]+dy/ratio}
++    local target = {point, UIParent, relative, original[4]+dx/ratio, original[5]+dy/ratio}
+     if not SameOffset(current, target) and API.UpdateBridgePoint("EllesmereUI", "fit."..key, frame, target) then
+-        alerts[key] = {frame=frame, original=original, applied=target, tolerance=tolerance}
++        alerts[key] = {frame=frame, original=original, applied=target, tolerance=tolerance, parent=parent}
+     end
+ end
+ 
+@@ -2383,9 +2384,9 @@
+ -- independent of the moving world-space navigation marker.
+ local essentials, quality = "EllesmereUIForeverEssentials", "EllesmereUIQoL"
+ local optionalAlerts = {
+-    {key="EUI_ActiveForm", folder=essentials, field="_ActiveForm", name="EllesmereUIActiveForm", y=-200, snap=true},
++    {key="EUI_ActiveForm", folder=essentials, field="_ActiveForm", name="EllesmereUIActiveForm", y=-200},
+     {key="EUI_FishingBobber", folder=essentials, field="_Fishing", y=-180},
+-    {key="EUI_JunkList", folder=essentials, field="_JunkItems", name="EllesmereUIJunkList", y=0, snap=true},
++    {key="EUI_JunkList", folder=essentials, field="_JunkItems", name="EllesmereUIJunkList", y=0},
+     {key="EUI_WaypointArrow", folder=quality, field="WaypointArrow", y=220},
+ }
+ 
+@@ -2420,10 +2421,10 @@
+     if not MovableAlert(frame) or frame:GetName() ~= spec.name or (spec.name and _G[spec.name] ~= frame) then
+         return FitAlert(key)
+     end
+-    -- SnapCenterForDim can move the origin by half a physical pixel,
+-    -- slightly more than 0.5 UI units on 1080p at 65% scale.
++    -- The Unlock pass also snaps the anonymous arrow and bobber after
++    -- initial placement. Permit half a physical pixel on verified defaults.
+     local pixel = eui.PP and eui.PP.perfect
+-    local tolerance = spec.snap and PublicNumber(pixel) and pixel > 0 and pixel / Scale(UIParent) / 2 or 0
++    local tolerance = PublicNumber(pixel) and pixel > 0 and pixel / Scale(UIParent) / 2 or 0
+     FitAlert(key, frame, "CENTER", 0, spec.y, (rect.left+rect.right-rect.screenWidth)/2,
+         (rect.bottom+rect.top-rect.screenHeight)/2, nil, tolerance+.01)
+ end
+@@ -2470,16 +2471,119 @@
+         (rect.bottom+rect.top-rect.screenHeight)/2)
+ end
+ 
+-function ns.RefreshAlerts(warningOnly)
++local function AlertContext()
+     local eui = _G.EllesmereUI
+     if not eui or InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive()
+-        or API.IsInputReserved() or eui._unlockActive or (eui.IsUnlockModeActive and eui:IsUnlockModeActive())
++        or API.IsInputReserved() or eui._applyingSavedPositions or eui._unlockActive
++        or (eui.IsUnlockModeActive and eui:IsUnlockModeActive())
+         or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive()) then return end
+     local rect = API.IsEnabled() and ModuleVersion("EllesmereUI") == "10.2.5" and API.GetMainhandRect
+         and not API.IsNativeGamepadInterface() and not API.IsControllerOwned() and API.GetMainhandRect()
+     if rect and (rect.screenWidth ~= UIParent:GetWidth() or rect.screenHeight ~= UIParent:GetHeight()) then return end
+     local active = rect and rect.isSpanned and Scale(UIParent)
+         and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
++    return eui, active and rect
++end
++
++-- Action Bars owns these two holders only when its replacement is selected.
++-- Its "ExtraActionButton" is explicitly removed on Forever. EncounterBar
++-- belongs to Edit Mode, and neither has a holder to move here.
++local function RefreshProgress(eui, rect, key, y)
++    local el = eui._unlockRegisteredElements and eui._unlockRegisteredElements[key]
++    if not el or el.key ~= key or el.folder ~= actionBars or type(el.loadPosition) ~= "function"
++        or ModuleVersion(actionBars) ~= "10.2.5" or ModuleVersion("EllesmereUI") ~= "10.2.5" then
++        return FitAlert(key)
++    end
++    local provider = eui.Lite and eui.Lite.GetAddon and eui.Lite.GetAddon(actionBars, true)
++    local profile = provider and provider.db and provider.db.profile
++    if not profile or type(profile.barPositions) ~= "table" then return FitAlert(key) end
++    if profile.barPositions[key] or el.loadPosition(key) or not Unlinked(eui, key) then
++        alerts[key] = nil
++        return
++    end
++    if not rect or profile.useBlizzardDataBars ~= false then return FitAlert(key) end
++    local frame = _G["EllesmereEAB_"..key]
++    if not frame or frame ~= ElementFrame(eui, key) then return FitAlert(key) end
++    FitAlert(key, frame, "TOP", 0, y, (rect.left+rect.right-rect.screenWidth)/2, rect.top-rect.screenHeight)
++end
++
++-- Listen only to the provider's presentation callbacks. No child search,
++-- message inspection or keyboard handler is needed to identify these frames.
++local levelToast, copyDialog, copyDimmer
++local watchedArrival, watchedStay, watchedChat
++local function PlaceLevel(eui, rect)
++    if not rect or not levelToast then return FitAlert("levelUp") end
++    local y = eui.PP.Scale(-284)
++    if PublicNumber(y) then
++        FitAlert("levelUp", levelToast, "BOTTOM", 0, y, (rect.left+rect.right-rect.screenWidth)/2,
++            rect.top-rect.screenHeight, nil, .01, "TOP")
++    end
++end
++
++local function ShowLevel(frame)
++    local eui, rect = AlertContext()
++    if not rect or ModuleVersion(quality) ~= "10.2.5" or not MovableAlert(frame)
++        or frame:GetName() or frame:GetFrameStrata() ~= "FULLSCREEN_DIALOG"
++        or math.abs(frame:GetWidth()-640) > .01 then return end
++    levelToast = frame
++    PlaceLevel(eui, rect)
++end
++
++local function RefreshLevel(eui, rect)
++    if rect and not (watchedArrival and watchedStay) and hooksecurefunc
++        and type(eui._previewLevelUpToast) == "function" and eui.Motion and eui.Motion.Toast
++        and eui.PP and eui.PP.Scale and not (EllesmereUIDB and EllesmereUIDB.levelUpToast == false) then
++        -- Toast() returns the same motion table even with animations off.
++        local motion = eui.Motion.Toast()
++        if not watchedArrival and motion and type(motion.Arrive) == "function" then
++            hooksecurefunc(motion, "Arrive", function(f, kind)
++                if kind == "toast" then API.CallBridgeFeature("EllesmereUI", "alert.levelUp", ShowLevel, f) end
++            end)
++            watchedArrival = true
++        end
++        if not watchedStay and motion and type(motion.Stay) == "function" then
++            hooksecurefunc(motion, "Stay", function(f)
++                if f and f == levelToast then API.CallBridgeFeature("EllesmereUI", "alert.levelUp", ShowLevel, f) end
++            end)
++            watchedStay = true
++        end
++    end
++    PlaceLevel(eui, rect)
++end
++
++local function PlaceCopy(rect)
++    if not rect or not copyDialog then return FitAlert("copyChat") end
++    FitAlert("copyChat", copyDialog, "CENTER", 0, 60, (rect.left+rect.right-rect.screenWidth)/2,
++        (rect.bottom+rect.top-rect.screenHeight)/2, nil, .01, "CENTER", copyDimmer)
++end
++
++local function ShowCopy(dimmer)
++    local dialog = dimmer and dimmer._popup
++    if not dialog or dialog._dimmer ~= dimmer or not dialog._textBox or not dialog._editBox then return end
++    local _, rect = AlertContext()
++    if not rect or ModuleVersion(chat) ~= "10.2.5" or not MovableAlert(dialog, dimmer)
++        or dialog:GetName() or dialog:GetFrameStrata() ~= "FULLSCREEN_DIALOG"
++        or math.abs(dialog:GetWidth()-520) > .01 or math.abs(dialog:GetHeight()-340) > .01 then return end
++    copyDialog, copyDimmer = dialog, dimmer
++    PlaceCopy(rect)
++end
++
++local function RefreshCopy(eui, rect)
++    local mod = eui._ModuleNS and eui._ModuleNS[chat]
++    local host = mod and mod.ECHAT
++    if rect and host and host ~= watchedChat and hooksecurefunc and type(host.HostPopup) == "function" then
++        hooksecurefunc(host, "HostPopup", function(f)
++            API.CallBridgeFeature("EllesmereUI", "alert.copyChat", ShowCopy, f)
++        end)
++        watchedChat = host
++    end
++    PlaceCopy(rect)
++end
++
++function ns.RefreshAlerts(warningOnly)
++    local eui, rect = AlertContext()
++    if not eui then return end
++    local active = rect
+     local qol = active and ModuleVersion(quality) == "10.2.5"
+     if qol and type(eui.QoLExtrasGet) == "function" and type(eui._durWarnPreviewShown) == "function" then
+         API.CallBridgeFeature("EllesmereUI", "alert.durability", RefreshWarning, eui, rect)
+@@ -2487,6 +2591,12 @@
+         API.CallBridgeFeature("EllesmereUI", "alert.durability", FitAlert, "durability")
+     end
+     if warningOnly then return end
++    if levelToast or (qol and eui._previewLevelUpToast) then
++        API.CallBridgeFeature("EllesmereUI", "alert.levelUp", RefreshLevel, eui, qol and rect)
++    end
++    if copyDialog or (rect and eui._ModuleNS and eui._ModuleNS[chat]) then
++        API.CallBridgeFeature("EllesmereUI", "alert.copyChat", RefreshCopy, eui, rect and ModuleVersion(chat) == "10.2.5" and rect)
++    end
+     local forever = active and ModuleVersion(essentials) == "10.2.5"
+     if forever and eui._LootFeed then
+         API.CallBridgeFeature("EllesmereUI", "alert.lootFeed", RefreshFeed, eui, rect)
+@@ -2495,12 +2605,49 @@
+     end
+     if IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")
+         or IsMouseButtonDown("MiddleButton")) then return end
++    local elements = eui._unlockRegisteredElements
++    if alerts.XPBar or (rect and elements and elements.XPBar) then
++        API.CallBridgeFeature("EllesmereUI", "alert.XPBar", RefreshProgress, eui, rect, "XPBar", -100)
++    end
++    if alerts.RepBar or (rect and elements and elements.RepBar) then
++        API.CallBridgeFeature("EllesmereUI", "alert.RepBar", RefreshProgress, eui, rect, "RepBar", -84)
++    end
+     for _, spec in ipairs(optionalAlerts) do
+         local enabled = (spec.folder == essentials and forever) or (spec.folder == quality and qol)
+         if alerts[spec.key] or (enabled and eui._unlockRegisteredElements and eui._unlockRegisteredElements[spec.key]) then
+             API.CallBridgeFeature("EllesmereUI", "alert."..spec.key, RefreshOptional, eui, enabled and rect, spec)
+         end
+     end
++end
++
++-- These defaults can exist before the first display refresh, even when
++-- neither Unit Frames nor the main action bar is loaded. Recheck after
++-- the provider finishes replaying positions and registers its data bars.
++function ns.BeginAlerts(eui)
++    if ModuleVersion("EllesmereUI") ~= "10.2.5" then return end
++    local busy
++    local function refresh()
++        if busy or _G.EllesmereUI ~= eui or not API.IsEnabled() then return end
++        busy = true
++        API.CallBridgeFeature("EllesmereUI", "alerts", ns.RefreshAlerts)
++        busy = false
++    end
++    if hooksecurefunc and type(eui._EnsureFallbackWatchers) == "function" then
++        pcall(hooksecurefunc, eui, "_EnsureFallbackWatchers", refresh)
++    end
++    if hooksecurefunc and type(eui.RegisterUnlockElements) == "function" then
++        pcall(hooksecurefunc, eui, "RegisterUnlockElements", function(owner, elements, folder)
++            if owner ~= eui or folder ~= actionBars or type(elements) ~= "table" then return end
++            for _, el in ipairs(elements) do
++                if type(el) == "table" and (el.key == "XPBar" or el.key == "RepBar") then
++                    refresh()
++                    return
++                end
++            end
++        end)
++    end
++    refresh()
++    if C_Timer and C_Timer.After then C_Timer.After(0, refresh) end
+ end
+ 
+ -- A tall workspace chat can cover both the tracker and the bag buttons
+diff --git a/Bridges/EllesmereUI/Windows.lua b/Bridges/EllesmereUI/Windows.lua
+--- a/Bridges/EllesmereUI/Windows.lua
++++ b/Bridges/EllesmereUI/Windows.lua
+@@ -558,8 +558,11 @@
+ function bridge:BeginSession()
+     if startupChecked then return end
+     startupChecked = true -- once per login or reload, never on later zone changes
+-    if not API.IsForeverClient() or not API.IsEnabled() or not ns.RefreshRecovery
+-        or not _G.EllesmereUI or not C_Timer or not C_Timer.After
++    if not API.IsForeverClient() or not API.IsEnabled() or not _G.EllesmereUI then return end
++    if ns.BeginAlerts then
++        API.CallBridgeFeature("EllesmereUI", "beginAlerts", ns.BeginAlerts, _G.EllesmereUI)
++    end
++    if not ns.RefreshRecovery or not C_Timer or not C_Timer.After
+         or not ns.ReviewedHUD or not ns.ReviewedHUD() then return end
+ 
+     if ns.ReviewedModule("EllesmereUIActionBars") then HookWizard(_G.EllesmereUI) end
+diff --git a/tests/forever-ellesmere-defaults.lua b/tests/forever-ellesmere-defaults.lua
+--- a/tests/forever-ellesmere-defaults.lua
++++ b/tests/forever-ellesmere-defaults.lua
+@@ -76,6 +76,30 @@
+ local junk=register("EUI_JunkList",EllesmereUI,"_JunkItems",0,"EllesmereUIJunkList",1)
+ local arrow=register("EUI_WaypointArrow",qol,"WaypointArrow",220,nil,.8)
+ stance.x,stance.point[4]=.547,.547
++-- Even without a snap in the original place function these points land
++-- on a pixel boundary in the live client.
++bobber.x,bobber.point[4]=.38,.38
++bobber.y,bobber.point[5]=-180.19,-180.19
++arrow.y,arrow.point[5]=220.19,220.19
++-- No main bar, unit frames or regular DisplaySettled pass yet.
++local hooks={}
++EllesmereUI._EnsureFallbackWatchers=function() end
++EllesmereUI.RegisterUnlockElements=function() end
++hooksecurefunc=function(owner,key,cb)
++    assert(owner==EllesmereUI and not hooks[key])
++    hooks[key]=cb
++end
++bridges:BeginSession()
++bridges:BeginSession()
++assert(writes==4)
++local replay,registered=hooks._EnsureFallbackWatchers,hooks.RegisterUnlockElements
++arrow.point[4]=0
++EllesmereUI._applyingSavedPositions=true; replay(); tick(); assert(writes==4)
++EllesmereUI._applyingSavedPositions=nil; replay(); assert(writes==5)
++junk.point[4]=0
++registered(EllesmereUI,{{key="Bar2"}},"EllesmereUIActionBars"); assert(writes==5)
++registered(EllesmereUI,{{key="XPBar"}},"EllesmereUIActionBars"); assert(writes==6)
++hooksecurefunc=nil
+ verify()
+ span(5120,1440,.7,true)
+ local n=writes
+@@ -88,6 +112,7 @@
+ r.isSpanned=false; verify()
+ -- Provider lays the frame out afresh when size or style changes.
+ stance.x,stance.point[4]=0,0
++bobber.x,bobber.point[4]=0,0
+ span(3840,1080,.65,true); verify()
+ addon.db.enabled=false; verify(); addon.db.enabled=true
+ -- Even an explicit saved point identical to the default is user-owned.
+@@ -121,7 +146,7 @@
+ arrow.settings.pos=nil; arrow.point[4]=0; r.isSpanned=true; verify()
+ -- Releasing an owned point may never write to a newly protected or reparented frame.
+ stance.parent={}; bobber.secure=true; junk.forbidden=true; arrow.point[4]=73
+-r.isSpanned=false; n=writes; tick(); assert(writes==n); check(arrow,73,220)
++r.isSpanned=false; n=writes; tick(); assert(writes==n); check(arrow,73,arrow.y)
+ assert(not bridges.errors.EllesmereUI,bridges.errors.EllesmereUI)
+ -- An optional provider error cannot suppress recovery of its siblings.
+ r.isSpanned=true; arrow.point[4]=0
+diff --git a/tests/forever-ellesmere-alerts.lua b/tests/forever-ellesmere-alerts.lua
+--- a/tests/forever-ellesmere-alerts.lua
++++ b/tests/forever-ellesmere-alerts.lua
+@@ -102,4 +102,68 @@
+ assert(loot.point[4]==-2248 and loot.point[5]==468, "clear the tracker and both unit frames")
+ addon.db.enabled=false; tick()
+ assert(loot.point[4]==-320 and warn.point[4]==0 and scans==2)
++
++-- 10.2.5. The two dialogs appear before or without the action bar suite.
++local ui,motion,host,hooks=EllesmereUI,{},{},{}
++hooksecurefunc=function(obj,k,fn)
++    assert(not hooks[k] and (obj==motion or obj==host))
++    hooks[k]=fn
++end
++function motion.Arrive() end
++function motion.Stay() end
++function host.HostPopup() end
++ui.Motion={Toast=function() return motion end}
++ui._previewLevelUpToast=function() end
++ui.PP={Scale=function(n) assert(n==-284);return -283.43 end}
++ui._ModuleNS={EllesmereUIChat={ECHAT=host}}
++version.EllesmereUIChat="10.2.5"
++addon.db.enabled=true;tick();tick()
++local toast=frame("BOTTOM",0,-283.43)
++toast.point[3]="TOP"
++function toast:GetWidth() return 640 end
++function toast:GetFrameStrata() return "FULLSCREEN_DIALOG" end
++function toast:GetName() end
++local popup=frame("CENTER",0,60)
++local dimmer={_popup=popup}
++popup._dimmer=dimmer
++popup._textBox,popup._editBox={},{}
++function popup:GetParent() return dimmer end
++function popup:GetName() end
++function popup:GetFrameStrata() return "FULLSCREEN_DIALOG" end
++function popup:GetWidth() return 520 end
++function popup:GetHeight() return 340 end
++hooks.Arrive(toast,"panel"); hooks.HostPopup({_eb={}})
++assert(toast.point[4]==0 and popup.point[4]==0)
++combat=true; hooks.Arrive(toast,"toast"); hooks.HostPopup(dimmer)
++assert(toast.point[4]==0 and popup.point[4]==0); combat=false
++hooks.Arrive(toast,"toast"); hooks.HostPopup(dimmer)
++assert(toast.point[4]==-960 and toast.point[3]=="TOP" and popup.point[4]==-960)
++toast.point[4]=0; hooks.Stay(toast); assert(toast.point[4]==-960)
++local barProfile={useBlizzardDataBars=false,barPositions={}}
++ui.Lite={GetAddon=function(id) assert(id=="EllesmereUIActionBars"); return {db={profile=barProfile}} end}
++version.EllesmereUIActionBars="10.2.5"
++local function bar(key,y)
++    local b=frame("TOP",0,y)
++    function b:GetName() return "EllesmereEAB_"..key end
++    _G[b:GetName()]=b
++    ui._unlockRegisteredElements[key]={folder="EllesmereUIActionBars",key=key,
++        getFrame=function() return b end,loadPosition=function() return barProfile.barPositions[key] end}
++    return b
++end
++local xp,rep=bar("XPBar",-100),bar("RepBar",-84)
++links.sub={target="XPBar"};barProfile.barPositions.RepBar={point="TOP"}
++tick();assert(xp.point[4]==0 and rep.point[4]==0)
++links.sub=nil;barProfile.barPositions.RepBar=nil;barProfile.useBlizzardDataBars=true
++tick();assert(xp.point[4]==0 and rep.point[4]==0)
++barProfile.useBlizzardDataBars=false;tick();assert(xp.point[4]==-960 and rep.point[4]==-960)
++local applied=writes;tick();assert(writes==applied)
++r.left,r.right=1920,3840;tick()
++assert(xp.point[4]==960 and rep.point[4]==960 and popup.point[4]==960 and toast.point[4]==960)
++popup.point[4]=120; xp.point[4]=190; tick()
++r.isSpanned=false;tick()
++assert(toast.point[4]==0 and popup.point[4]==120 and xp.point[4]==190 and rep.point[4]==0)
++popup.point[4]=0;version.EllesmereUIChat="10.2.6";version.EllesmereUIQoL="10.2.6"
++r.isSpanned=true;hooks.Arrive(toast,"toast");hooks.HostPopup(dimmer);tick()
++assert(popup.point[4]==0 and toast.point[4]==0)
++print("PASS level toast, copy panel and custom XP/reputation bars")
+ print("PASS independent Forever loot and durability defaults, late creation, custom positions and restoration")

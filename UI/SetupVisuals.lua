@@ -1,4 +1,4 @@
--- Addon-owned setup artwork. No native frames, world input or recurring work.
+-- Addon-owned setup artwork. Only visible explanatory illustrations loop.
 local _, Offhand = ...
 local Controls, L = Offhand.UIControls, Offhand.L
 local Visuals = {}
@@ -17,6 +17,44 @@ local function Text(parent, width, font)
     text:SetWordWrap(true)
     text:SetJustifyH("CENTER")
     return text
+end
+
+-- Shared with the website layout tour and the Companion screen selector.
+-- Use text labels as well as colour. These are presentation roles only.
+local gold, teal = { .92, .77, .45 }, { .32, .79, .78 }
+-- The counter has its own row. Keep the rules clear of translated text
+-- and omit them when the wizard's side buttons leave too little room.
+function Visuals:SetStepHeading(parent, label, message, width)
+    label:SetText(message)
+    label:SetTextColor(gold[1], gold[2], gold[3])
+    label:SetJustifyH("CENTER")
+    label:SetWidth(0)
+    local gap = math.ceil(Controls.MeasureSingleLine(label, message) / 2) + 10
+    label:SetWidth(width)
+    local length = math.min(60, math.floor(width / 2) - gap - 6)
+    if not label.stepRules then
+        label.stepRules = {}
+        for i = 1, 2 do
+            local line = parent:CreateTexture(nil, "ARTWORK")
+            line:SetTexture("Interface\\Buttons\\WHITE8X8")
+            line:SetVertexColor(.47, .39, .24)
+            label.stepRules[i] = line
+        end
+    end
+    for i, line in ipairs(label.stepRules) do
+        if length >= 12 then
+            line:SetSize(length, 1)
+            line:ClearAllPoints()
+            line:SetPoint(i == 1 and "RIGHT" or "LEFT", label, "CENTER", i == 1 and -gap or gap, 0)
+            line:Show()
+        else
+            line:Hide()
+        end
+    end
+end
+
+function Visuals:GuideStages(currentTask)
+    return { L.SETUP_STAGE_START, L.SETUP_STAGE_PLACE, currentTask or L.SETUP_STAGE_CALIBRATE }
 end
 
 function Visuals:CreateProgress(parent, width)
@@ -63,12 +101,12 @@ function Visuals:CreateProgress(parent, width)
                 cell:Show()
                 if i == current then
                     cell:SetBackdropColor(.12, .115, .09, 1)
-                    cell:SetBackdropBorderColor(.58, .48, .22, 1)
+                    cell:SetBackdropBorderColor(gold[1], gold[2], gold[3], 1)
                     cell.text:SetTextColor(1, .94, .77, 1)
                 elseif i < current then
                     cell:SetBackdropColor(.055, .14, .12, 1)
-                    cell:SetBackdropBorderColor(.15, .58, .4, 1)
-                    cell.text:SetTextColor(.55, .91, .73, 1)
+                    cell:SetBackdropBorderColor(.14, .40, .40, 1)
+                    cell.text:SetTextColor(teal[1], teal[2], teal[3], 1)
                 else
                     cell:SetBackdropColor(.07, .08, .11, 1)
                     cell:SetBackdropBorderColor(.17, .19, .24, 1)
@@ -85,7 +123,219 @@ local function Number(value)
     if type(value) == "number" and value == value and math.abs(value) < math.huge then return value end
 end
 
+-- Four inset tiles shared with the website and Windows preview. Every
+-- example is local to this frame. Nothing here can apply a screen layout.
+local function Panel(box, tile, left, right, top, bottom)
+    if box:GetWidth() <= 4 or box:GetHeight() <= 4 then return end
+    if not box.scene then
+        local scene = box:CreateTexture(nil, "BACKGROUND", nil, 1)
+        if not scene.SetTexCoord then return end
+        scene:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupTour.blp")
+        box.scene = scene
+    end
+    box.scene:ClearAllPoints()
+    box.scene:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -2)
+    box.scene:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 2)
+    local u, v = (tile % 2) * 256, math.floor(tile / 2) * 128
+    box.scene:SetTexCoord((u + 1 + 254 * (left or 0)) / 512, (u + 1 + 254 * (right or 1)) / 512,
+        (v + 1 + 126 * (top or 0)) / 256, (v + 1 + 126 * (bottom or 1)) / 256)
+    box.scene:Show()
+end
+
+-- Keep the atlas tiles in proportion. On a narrow display place the map
+-- above the equipment and bags instead of squeezing three panels abreast.
+local function WorkspacePanel(box)
+    local width, height = box:GetWidth()-4, box:GetHeight()-4
+    if width < 1 or height < 1 then return end
+    local tall = width/height < 1.25
+    Panel(box, tall and 2 or 3)
+    local image = box.scene
+    if not image then return end
+    image:ClearAllPoints()
+    if tall then
+        local scale = math.min(width, (height-2)/1.3)
+        if scale < 8 then image:Hide(); return end
+        image:SetSize(scale, scale*.5)
+        image:SetPoint("BOTTOM", box, "CENTER", 0, 1-scale*.15)
+        if not box.equipment then
+            box.equipment = box:CreateTexture(nil, "BACKGROUND", nil, 1)
+            box.equipment:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupTour.blp")
+            box.equipment:SetTexCoord(405/512, 506/512, 134/256, 215/256)
+            box.equipment:SetPoint("TOP", image, "BOTTOM", 0, -2)
+        end
+        box.equipment:SetSize(scale, scale*.8)
+        box.equipment:Show()
+    else
+        local w = math.min(width, height*2)
+        image:SetSize(w, w/2)
+        image:SetPoint("CENTER", box, "CENTER")
+    end
+end
+
+-- Crop both screens out of the same scene, including any physical gap.
+local function Panorama(box, rect, width)
+    Panel(box, 0, rect.x/width, (rect.x+rect.w)/width,
+        1-(rect.y+rect.h)/90, 1-rect.y/90)
+end
+
+local illustrations = setmetatable({}, { __mode = "k" })
+
+function Visuals:IsMotionReduced()
+    return OffhandDB and OffhandDB.onboarding and OffhandDB.onboarding.reduceMotion == true or false
+end
+
+function Visuals:SetMotionReduced(reduce)
+    if not OffhandDB then return end
+    OffhandDB.onboarding = OffhandDB.onboarding or {}
+    OffhandDB.onboarding.reduceMotion = reduce == true
+    -- Refresh visible diagrams without restarting setup or one-shot feedback.
+    for art in pairs(illustrations) do art:RefreshMotion() end
+    if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:RefreshMotion() end
+end
+
+local function CanAnimate()
+    return not Visuals:IsMotionReduced() and not Offhand._displayGeometryTransitionActive
+        and not (InCombatLockdown and InCombatLockdown())
+        and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+end
+
+-- Only explanatory artwork repeats. A settled frame stays still for most
+-- of each cycle. Hidden cards have no driver and no pending callbacks.
+local period, motion = 4, 1.25
+local function Step(f, dt)
+    local age = f.cycle + dt
+    if age >= period then
+        age = age % period
+        f.lastDraw = nil
+    end
+    f.cycle = age
+    if age >= motion and f.lastDraw == 1 then return end
+    if not CanAnimate() or (f.blocked and f.blocked()) then
+        if f.lastDraw ~= 1 then f:Draw(1); f.lastDraw = 1 end
+        return
+    end
+    local t = math.min(1, age / motion)
+    if f.lastDraw == t or (t < 1 and f.lastDraw and t > f.lastDraw
+        and (t - f.lastDraw) * motion < 1/30) then return end
+    f.lastDraw = t
+    f:Draw(t*t*(3-2*t))
+end
+
+function Visuals:BindExample(f, blocked)
+    illustrations[f] = true
+    f.blocked = blocked
+    function f:Stop()
+        self:SetScript("OnUpdate", nil)
+        self.cycle, self.lastDraw = nil, nil
+        if self.Draw then self:Draw(1) end
+    end
+    function f:RefreshMotion()
+        if not self.playable or Visuals:IsMotionReduced()
+            or not self:IsShown() or (self.IsVisible and not self:IsVisible()) then
+            self:Stop()
+        elseif not self.cycle then
+            self.cycle = 0
+            self:SetScript("OnUpdate", Step)
+            Step(self, 0)
+        end
+    end
+    f:SetScript("OnHide", f.Stop)
+    f:SetScript("OnShow", f.RefreshMotion)
+end
+
+local function AddPlayback(art)
+    Visuals:BindExample(art)
+    art.moving = Surface(art)
+    if art.moving.SetFrameLevel and art.GetFrameLevel then art.moving:SetFrameLevel(art:GetFrameLevel()+3) end
+    art.moving:Hide()
+
+    function art:Draw(t)
+        local ghost = self.moving
+        if t == 1 then ghost:Hide(); return end
+        if self.kind == "WINDOW" then
+            -- Trace the title bar only. Both examples and their labels stay put.
+            ghost:SetAlpha(.9 * math.sin(math.pi*t))
+        elseif self.kind == "PREVIEW" then
+            ghost:SetAlpha(1-t)
+        else
+            ghost:SetAlpha(math.min(1, t*8, (1-t)*8))
+        end
+        ghost:ClearAllPoints()
+        ghost:SetPoint("CENTER", self, "BOTTOMLEFT",
+            self.x+(self.tx-self.x)*t, self.y+(self.ty-self.y)*t)
+        ghost:Show()
+    end
+
+    function art:Prepare()
+        local hud, split = self.kind == "HUD", self.kind == "PREVIEW"
+        local main, work, ghost = self.boxes[1], self.boxes[2], self.moving
+        if hud or split then main, work = self.boxes[3], self.boxes[4] end
+        local _, _, _, x, y = main:GetPoint(1)
+        local _, _, _, tx, ty = work:GetPoint(1)
+        local size = math.min(main:GetWidth(), main:GetHeight(), work:GetWidth(), work:GetHeight()) * .86
+        if size < 8 then self.playable = false; return end
+        x, y = x + main:GetWidth()/2, y + main:GetHeight()/2
+        tx, ty = tx + work:GetWidth()/2, ty + work:GetHeight()/2
+        if ghost.scene then ghost.scene:Hide() end
+        ghost:SetBackdropColor(.055,.065,.085,1)
+        ghost:SetBackdropBorderColor(.92,.77,.45,1)
+        if self.kind == "WINDOW" then
+            local width = work:GetWidth()-36
+            x, tx = tx-width/2, tx+width/2
+            y, ty = ty+work:GetHeight()/2-3, ty+work:GetHeight()/2-3
+            ghost:SetSize(36, 3)
+            ghost:SetBackdropColor(.92,.77,.45,1)
+        elseif split then
+            x, y = tx, ty
+            ghost:SetSize(work:GetWidth(), work:GetHeight())
+            Panorama(ghost, self.plan.workspace, (self:GetWidth()-36)/2)
+            ghost:SetBackdropBorderColor(.57,.63,.71,1)
+        elseif hud then
+            tx, ty = x, y - main:GetHeight()/2 + 7
+            x = self:GetWidth() - 12 - (self:GetWidth()-36)/4
+            y = self.hudBase + 7
+            ghost:SetSize(math.max(1, main:GetWidth()*.6), 6)
+            ghost:SetBackdropColor(.92,.77,.45,1)
+        else
+            ghost:SetSize(size, size * .5)
+            Panel(ghost, 2)
+        end
+        self.x, self.y, self.tx, self.ty = x, y, tx, ty
+    end
+end
+
+-- Animate the existing marker only when the recommendation changes.
+-- Never retarget focus, hook a native button or delay a click.
+function Visuals:CueAction(button, active)
+    local arrow = button.recommendationArrow
+    if not arrow or not arrow.SetAlpha then return end
+    local cue = button.setupCue
+    if not active or not CanAnimate() then
+        if cue then cue:Hide() end
+        return
+    end
+    if not cue then
+        cue = Controls.CreateFrame("Frame", nil, button)
+        cue:EnableMouse(false)
+        cue:SetScript("OnHide", function(self)
+            self:SetScript("OnUpdate", nil)
+            arrow:SetAlpha(1)
+        end)
+        button.setupCue = cue
+    end
+    cue.elapsed = 0
+    cue:SetScript("OnUpdate", function(self, dt)
+        self.elapsed = self.elapsed + dt
+        if self.elapsed >= .36 or not CanAnimate() then self:Hide(); return end
+        arrow:SetAlpha(.4 + self.elapsed / .6)
+    end)
+    cue:Show()
+end
+
 local readyCue
+function Visuals:HideWorkspaceReady()
+    if readyCue then readyCue:Hide() end
+end
 
 function Visuals:ShowWorkspaceReady(metrics)
     if not metrics or not metrics.isSpanned then return end
@@ -102,7 +352,7 @@ function Visuals:ShowWorkspaceReady(metrics)
                 self:Hide()
                 return
             end
-            self:SetAlpha(math.min(1, self.elapsed / .25, 6 - self.elapsed))
+            self:SetAlpha(Visuals:IsMotionReduced() and 1 or math.min(1, self.elapsed / .25, 6 - self.elapsed))
         end)
     end
     for _, frame in pairs(readyCue.regions) do frame:Hide() end
@@ -118,11 +368,11 @@ function Visuals:ShowWorkspaceReady(metrics)
             local frame = readyCue.regions[i]
             if not frame then
                 frame = Surface(readyCue)
-                frame:SetBackdropColor(1, .75, .15, .07)
-                frame:SetBackdropBorderColor(1, .79, .30, .75)
+                frame:SetBackdropColor(.08, .61, .58, .06)
+                frame:SetBackdropBorderColor(teal[1], teal[2], teal[3], .85)
                 frame.label = Text(frame, 1, "GameFontHighlightLarge")
                 frame.label:SetPoint("CENTER", frame, "CENTER", 0, 0)
-                frame.label:SetTextColor(1, .92, .68, 1)
+                frame.label:SetTextColor(.74, 1, .95, 1)
                 readyCue.regions[i] = frame
             end
             frame:ClearAllPoints()
@@ -137,7 +387,7 @@ function Visuals:ShowWorkspaceReady(metrics)
     end
     if shown then
         readyCue.elapsed = 0
-        readyCue:SetAlpha(0)
+        readyCue:SetAlpha(Visuals:IsMotionReduced() and 1 or 0)
         readyCue:Show()
     else
         readyCue:Hide()
@@ -166,7 +416,9 @@ function Visuals:Plan(metrics, width, height, manualSide)
         example = overlapX > 0.001 and overlapY > 0.001
     end
     if example then
-        if manualSide == "RIGHT" then
+        if not manualSide then
+            game, work = {x=1600,y=0,w=1600,h=900}, {x=0,y=0,w=1600,h=900}
+        elseif manualSide == "RIGHT" then
             game, work = {x=0,y=0,w=1600,h=900}, {x=1600,y=0,w=700,h=1200}
         elseif manualSide == "TOP" then
             game, work = {x=0,y=0,w=1600,h=900}, {x=0,y=900,w=1600,h=900}
@@ -180,12 +432,28 @@ function Visuals:Plan(metrics, width, height, manualSide)
     end
     local left, bottom = math.min(game.x,work.x), math.min(game.y,work.y)
     local right, top = math.max(game.x+game.w,work.x+work.w), math.max(game.y+game.h,work.y+work.h)
+    -- The primary workspace remains the animation target. Fit the whole
+    -- layout once so a second or third workspace cannot disappear or crowd it.
+    local extra = {}
+    if not example and m.primaryWorkspaceRegion then
+        for _, region in ipairs(m.workspaceRegions or {}) do
+            if region.id ~= m.primaryWorkspaceRegion and #extra < 2 then
+                local x,y,w,h = Number(region.x),Number(region.y),Number(region.width),Number(region.height)
+                if x and y and w and h and w>0 and h>0 then
+                    extra[#extra+1]={x=x,y=y,w=w,h=h}
+                    left,bottom=math.min(left,x),math.min(bottom,y)
+                    right,top=math.max(right,x+w),math.max(top,y+h)
+                end
+            end
+        end
+    end
     local factor = math.min(width/(right-left), height/(top-bottom))
     local dx,dy=(width-(right-left)*factor)/2,(height-(top-bottom)*factor)/2
     local function Fit(r)
         return {x=dx+(r.x-left)*factor,y=dy+(r.y-bottom)*factor,w=r.w*factor,h=r.h*factor}
     end
-    return {game=Fit(game),workspace=Fit(work),example=example}
+    for i,r in ipairs(extra) do extra[i]=Fit(r) end
+    return {game=Fit(game),workspace=Fit(work),extra=extra,example=example}
 end
 
 function Visuals:CreateIllustration(parent, width)
@@ -199,7 +467,7 @@ function Visuals:CreateIllustration(parent, width)
     art.legend = Text(art, width - 24)
     art.legend:SetPoint("BOTTOM", art, "BOTTOM", 0, 10)
     art.boxes, art.bars = {}, {}
-    for i = 1, 4 do
+    for i = 1, 8 do
         local box = Surface(art)
         box.label = Text(box, 200)
         box.label:SetPoint("TOP", box, "TOP", 0, -8)
@@ -214,10 +482,20 @@ function Visuals:CreateIllustration(parent, width)
     art.placement = Visuals:CreateProgress(art, width - 24)
     art.placement:SetPoint("CENTER", art, "CENTER", 0, -2)
     art.placement:Hide()
+    AddPlayback(art)
     art:Hide()
     function art:Update(kind, metrics, phase, manualSide)
+        local playable = kind == "WINDOW" or kind == "POSITION" or kind == "PREVIEW" or kind == "HUD"
+        local changed = self.kind ~= kind or self.side ~= manualSide
+        self.playable, self.side = playable, manualSide
+        if changed then self:Stop() end
         self.kind = kind
-        for _, f in ipairs(self.boxes) do f:Hide();f.chrome:SetText("") end
+        for _, f in ipairs(self.boxes) do
+            f:Hide()
+            f.chrome:SetText("")
+            if f.scene then f.scene:Hide() end
+            if f.equipment then f.equipment:Hide() end
+        end
         for _, f in ipairs(self.bars) do f:Hide() end
         self.placement:Hide()
         local caption = L["SETUP_VISUAL_" .. kind]
@@ -233,6 +511,9 @@ function Visuals:CreateIllustration(parent, width)
             self.caption:SetPoint("TOP", self, "TOP", 0, -10)
             self.before:Hide()
         end
+        self.caption:SetHeight(0)
+        self.before:SetHeight(0)
+        self.legend:SetHeight(0)
         self.caption:SetText(caption)
         local captionHeight = Controls.MeasureWrappedText(self.caption, caption, captionWidth)
         if compare then
@@ -241,8 +522,8 @@ function Visuals:CreateIllustration(parent, width)
         end
         self.caption:SetHeight(captionHeight)
         self.legend:SetText("")
-        self:SetHeight(130 + captionHeight)
         local baseY = 30
+        self:SetHeight(100 + baseY + captionHeight)
         local function Box(i,x,y,w,h,r,g,b)
             local box=self.boxes[i]
             box:ClearAllPoints();box:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",x,y)
@@ -258,17 +539,32 @@ function Visuals:CreateIllustration(parent, width)
             bar:SetSize(math.max(1,w),math.max(1,h))
             bar:SetBackdropColor(r,g,b,1);bar:SetBackdropBorderColor(r,g,b,1);bar:Show()
         end
+        local function OtherWorkspaces(plan, dx, side, panorama)
+            for i,r in ipairs(plan.extra) do
+                local index=4+(side-1)*2+i
+                if panorama then
+                    local box=Box(index,dx+r.x,baseY+r.y,r.w,r.h,.57,.63,.71)
+                    Panorama(box,r,half)
+                else
+                    Box(index,dx+r.x,baseY+r.y,r.w,r.h,.15,.66,.77):SetBackdropColor(.05,.24,.30,1)
+                end
+            end
+        end
         if compare then
             -- Use identical geometry on both sides. No mock HUD or panel
             -- positions, since those are chosen separately after confirmation.
-            local plan = Visuals:Plan(metrics, half, 90)
+            local plan = Visuals:Plan(metrics, half, 90, manualSide)
             self.plan = plan
+            OtherWorkspaces(plan,12,1,true)
+            OtherWorkspaces(plan,half+24,2)
             for i, rect in ipairs({plan.game, plan.workspace}) do
                 local x, y = rect.x + 12, rect.y + baseY
                 Box(i, x, y, rect.w, rect.h, .57, .63, .71):SetBackdropColor(.19, .24, .31, 1)
+                Panorama(self.boxes[i], rect, half)
                 local nextX = x + half + 12
                 if i == 1 then
                     Box(3, nextX, y, rect.w, rect.h, 1, .741, .04):SetBackdropColor(.31, .22, .06, 1)
+                    Panel(self.boxes[3], 0)
                 else
                     Box(4, nextX, y, rect.w, rect.h, .15, .66, .77):SetBackdropColor(.05, .24, .30, 1)
                 end
@@ -302,15 +598,17 @@ function Visuals:CreateIllustration(parent, width)
             self.legend:SetText(L.WIZARD_LABEL_UI_SCALE .. " " .. string.format("%.0f%%", Controls.GetHUDScale()*100))
         elseif kind == "HUD" then
             local half=(self:GetWidth()-36)/2
-            local plan=Visuals:Plan(metrics,half,60)
+            local plan=Visuals:Plan(metrics,half,60,manualSide)
             self.plan=plan
             for side=1,2 do
                 local dx=12+(side-1)*(half+12)
+                OtherWorkspaces(plan,dx,side)
                 local g,w=plan.game,plan.workspace
                 local main=Box((side-1)*2+1,dx+g.x,baseY+g.y,g.w,g.h,1,.741,.04)
                 Box((side-1)*2+2,dx+w.x,baseY+w.y,w.w,w.h,.15,.66,.77)
+                Panel(main, 0)
                 main.label:SetWidth(math.max(1,g.w-4))
-                main.label:SetText(g.w>=100 and (side==1 and L.SETUP_VISUAL_EXAMPLE or L.SETUP_STAGE_HUD) or "")
+                main.label:SetText(g.w>=100 and g.h>=38 and (side==1 and L.SETUP_VISUAL_EXAMPLE or L.SETUP_STAGE_HUD) or "")
                 if side==1 then Bar(1,self,dx+(half-80)/2,baseY+4,80,6,.85,.18,.15)
                 else Bar(2,main,g.w*.2,4,g.w*.6,6,1,.741,.04) end
             end
@@ -319,10 +617,11 @@ function Visuals:CreateIllustration(parent, width)
             local plan=Visuals:Plan(metrics,self:GetWidth()-24,90,manualSide)
             self.plan=plan
             local g,w=plan.game,plan.workspace
+            OtherWorkspaces(plan,12,1)
             local main=Box(1,g.x+12,g.y+baseY,g.w,g.h,1,.741,.04)
             local off=Box(2,w.x+12,w.y+baseY,w.w,w.h,.15,.66,.77)
-            for i=1,3 do Bar(i,main,g.w*.25+(i-1)*g.w*.17,5,g.w*.14,6,1,.741,.04) end
-            Bar(4,off,4,4,math.max(1,w.w-8),math.max(1,w.h*.45),.09,.29,.35)
+            Panel(main, 1)
+            WorkspacePanel(off)
             if kind == "SEAM" then
                 local vertical=math.abs(g.x-(w.x+w.w))<2 or math.abs(w.x-(g.x+g.w))<2
                 if vertical then
@@ -349,13 +648,17 @@ function Visuals:CreateIllustration(parent, width)
                     box:ClearAllPoints();box:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",x,y+extra)
                 end
             end
-            if self.bars[5]:IsShown() then
-                local bar=self.bars[5]
+            local index = kind == "HUD" and 1 or 5
+            if self.bars[index]:IsShown() then
+                local bar=self.bars[index]
                 local _,_,_,x,y=bar:GetPoint(1)
                 bar:ClearAllPoints();bar:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",x,y+extra)
             end
             self:SetHeight(self:GetHeight()+extra)
         end
+        self.hudBase = baseY + math.max(0,legendHeight-15)
+        if playable then self:Prepare() end
+        self:RefreshMotion()
     end
     return art
 end

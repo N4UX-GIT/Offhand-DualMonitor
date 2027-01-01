@@ -180,6 +180,9 @@ reporterPlan.companionVersion = "2.1.8"
 reserved = true
 expectSkipped()
 reserved = false
+addon._loggingOut = true
+expectSkipped()
+addon._loggingOut = nil
 OffhandCompanionTopology = split
 physicalWidth, physicalHeight, canvasWidth, canvasHeight = 5120, 1440, 5120, 1440
 expectSkipped()

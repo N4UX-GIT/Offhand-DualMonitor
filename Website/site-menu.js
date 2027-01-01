@@ -2,9 +2,28 @@
 // and auto-expand any collapsed <details> ancestor when a hash points inside it.
 const siteMenu = document.querySelector('.site-menu');
 
+// The desk's optional reference viewer already supplies navigation and Close.
+if (window.parent !== window && window.name === 'offhand-desk-reference') {
+    document.body.classList.add('desk-reference');
+    for (const node of document.querySelectorAll('.navbar, footer, nav[aria-label="Breadcrumb"]')) {
+        node.style.display = 'none';
+    }
+    for (const link of document.querySelectorAll('a[href^="https://"]')) {
+        link.target = '_blank';
+        link.relList.add('noopener');
+    }
+}
+
 function openDetailsForHash(hashId) {
     if (!hashId || typeof document.getElementById !== 'function') return;
-    const target = document.getElementById(decodeURIComponent(hashId));
+    let id;
+    try {
+        id = decodeURIComponent(hashId);
+    } catch {
+        // A truncated escape in a shared URL should behave like an unknown anchor.
+        return;
+    }
+    const target = document.getElementById(id);
     if (!target) return;
     let openedAny = false;
     let cursor = target;

@@ -1,6 +1,14 @@
 # Offhand Companion release runbook
 
-Next Companion update: **2.1.6**, EXE **2.1.6.1**, Store MSIX
+For the Beta 56 onboarding build, start with the [release audit and manual
+checklist](BETA56-READINESS.md) and [current Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md).
+Beta 10 is reserved for historical QA. The [local Beta 11 Store draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md)
+uses 2.1.911.0. Verify Partner Center version availability before submission.
+Keep public download links pinned until the new files are available.
+
+## Historical November 2026 packages
+
+The November Companion update used **2.1.6**, EXE **2.1.6.1**, Store MSIX
 **2.1.600.0**. Public Submission 7 (`1152921505702364011`) was accepted into
 certification on 2026-11-10, with automatic publication after approval. It remains
 unpublished and uses the existing compatible Beta 28
@@ -9,7 +17,7 @@ and `scripts/New-Companion216Candidate.ps1`; do not use historical candidate
 scripts for this version. Existing release-tag/artifact publication lanes remain
 unchanged until the owner requests publication.
 
-Current coordinated publication: **add-on 2.1.5 Pre-Release Beta 28** and
+The coordinated publication used **add-on 2.1.5 Pre-Release Beta 28** and
 **Companion 2.1.5**, file build **2.1.5.1**, Store package **2.1.500.0**.
 Use [the current preparation record](PUBLICATION-2.1.5-PREPARATION-20261109.md)
 and `scripts/Prepare-215Publication.ps1`. Frozen exact native assets are under
@@ -17,10 +25,8 @@ and `scripts/Prepare-215Publication.ps1`. Frozen exact native assets are under
 Partner Center on 2026-11-10. Historical 2.1.3/Beta 20 workflows below
 remain frozen reference lanes; do not use them for new tags.
 
-This document is the operational source of truth for preparing, publishing,
-validating, and communicating Offhand Companion releases through GitHub and the
-Microsoft Store. It covers public betas and stable releases. The CurseForge
-artifact remains the in-game addon only.
+Use the procedures below with the approved versions and hashes for each release.
+The CurseForge artifact remains the in-game addon only.
 
 ## Release objectives
 

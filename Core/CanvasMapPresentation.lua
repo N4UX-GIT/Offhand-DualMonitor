@@ -83,7 +83,7 @@ function Map.InstallBehavior(Canvas, services)
     local RegisterSpecialFrame = services.RegisterSpecialFrame
     local UnregisterSpecialFrame = services.UnregisterSpecialFrame
     local EvictWorkspacePanelSlot = services.EvictWorkspacePanelSlot
-    function Canvas:PreserveExternalWorldMapOpenState(map)
+    local function CanProtect(self, map)
         if not Compatibility.SupportsExternalWorldMapEscapeProtection(map)
             or not map.IsShown or not map:IsShown() then return false end
         if Offhand.isForever and (Map.IsNativeGamepadOwned(self) or InCombatLockdown()
@@ -104,6 +104,33 @@ function Map.InstallBehavior(Canvas, services)
             -- could commit an intermediate size in its grip's OnHide.
             return false, true
         end
+        return true
+    end
+
+    -- The free window may still be on Mainhand. Release only its Blizzard
+    -- slot before the workspace hold, without saving the free geometry.
+    function Canvas:PrepareExternalMapDock(map)
+        if not CanProtect(self, map) or IsPanelEvicting(map) then return false end
+        local lifecycle = Offhand.CanvasPanelLifecycle
+        if lifecycle.OccupiesPanelSlot(map) then
+            if not EvictWorkspacePanelSlot(map) or lifecycle.OccupiesPanelSlot(map) then return false end
+            if not CanProtect(self, map) then return false end
+        end
+        return true
+    end
+
+    -- A docked map cannot safely be hidden and shown to release a slot.
+    -- Commit only the Escape policy and the verified open workspace state.
+    function Canvas:ConfirmExternalMapDock(map)
+        if map:IsShown() and not InCombatLockdown() and IsFrameOnWorkspace(map) then
+            self:SetWorkspacePanelOpen(map, true)
+            UnregisterSpecialFrame("WorldMapFrame")
+        end
+    end
+
+    function Canvas:PreserveExternalWorldMapOpenState(map)
+        local allowed, deferred = CanProtect(self, map)
+        if not allowed then return false, deferred end
         local ok, workspace = pcall(IsFrameOnWorkspace, map)
         if not ok then return false end
         if not workspace then
@@ -615,7 +642,10 @@ function Map.InstallConfiguration(Canvas, services)
         local pos = Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["WorldMapFrame"]
         local isWorkspaceMap = destination == "WORKSPACE" or (destination ~= "MAINHAND" and (pos or
             (not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame) and IsFrameOnWorkspace(map))))
-        Map.FitWindow(map, m, isWorkspaceMap)
+        local zones = Offhand.WorkspaceZones
+        local zoned = destination ~= "MAINHAND" and zones and zones:Restore(map, "WorldMapFrame", m)
+        isWorkspaceMap = zoned or isWorkspaceMap
+        if not zoned then Map.FitWindow(map, m, isWorkspaceMap) end
         self:RefreshWrathQuestArea(map)
 
         if isWorkspaceMap then

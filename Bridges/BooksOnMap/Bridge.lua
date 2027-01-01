@@ -39,6 +39,39 @@ local fitter = Shared.NewAnchorFitter({
     BooksOnMapForeverWelcome = { "CENTER", "CENTER", 0, 0 },      -- modules/Welcome.lua create
     BooksOnMapForeverWhatsNew = { "CENTER", "CENTER", 0, 40 },    -- modules/WhatsNew.lua create
 })
+-- The 3.0 intro is created lazily. Its final tween keeps resetting the anchor
+-- to UIParent centre when both windows have the same centre. Refit only that
+-- exact anchor, leaving widths, timings, custom destinations and home alone.
+local introName = "BooksOnMapForeverIntro"
+local intro = Shared.NewOwnedFitter("BooksOnMap", {
+    [introName] = { "CENTER", "CENTER", 0, 0, refit = true },
+})
+local waiting
+local function watchIntro()
+    intro:Watch(introName)
+end
+
+local function discoverIntro()
+    watchIntro()
+    if _G[introName] then return end
+    if type(SlashCmdList) == "table" then
+        Shared.HookOnce(SlashCmdList, "BOOKSONMAP", "BooksOnMap:Intro", watchIntro)
+    end
+    -- First-run launch bypasses the slash handler. Watch only while a first
+    -- run is pending and stop as soon as Books publishes the curtain.
+    local db = _G.BooksOnMapForeverDB
+    if waiting or type(db) ~= "table" or not db.introPending then return end
+    waiting = CreateFrame("Frame")
+    local elapsed = 0
+    waiting:SetScript("OnUpdate", function(self, dt)
+        elapsed = elapsed + dt
+        if _G[introName] or elapsed > 10 or not db.introPending then
+            self:SetScript("OnUpdate", nil)
+            if _G[introName] then watchIntro() end
+        end
+    end)
+end
+
 local bridge = {}
 
 -- ---------------------------------------------------------------------
@@ -82,8 +115,25 @@ end
 -- Bridge
 -- ---------------------------------------------------------------------
 
+-- The first slash open builds the library on demand. AnimateOpen has already
+-- captured home, but its tween will not consume those offsets until OnUpdate.
+-- Fit the exact stock anchor and update the same home before the first draw.
+local function opened()
+    for _, name in ipairs(ANIMATED) do
+        local f = _G[name]
+        if f and f:IsShown() then
+            fitter:Watch(name)
+            syncHome(name)
+        end
+    end
+end
+
 function bridge:Refresh(reason)
     fitter:Refresh()
+    if type(SlashCmdList) == "table" then
+        Shared.HookOnce(SlashCmdList, "BOOKSONMAP", "BooksOnMap:Windows", opened)
+    end
+    API.CallBridgeFeature("BooksOnMap", "intro", discoverIntro)
     if type(self.IsDefaultOnMainhand) ~= "function" then return end
     for _, name in ipairs(ANIMATED) do pcall(syncHome, name) end
 end

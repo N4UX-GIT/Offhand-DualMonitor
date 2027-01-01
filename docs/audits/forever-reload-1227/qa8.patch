@@ -1,0 +1,1699 @@
+diff --git a/Bridges/Baganator/Bags.lua b/Bridges/Baganator/Bags.lua
+--- a/Bridges/Baganator/Bags.lua
++++ b/Bridges/Baganator/Bags.lua
+@@ -137,16 +137,20 @@
+ -- Export the current verified root from the same discovery used by Bag Persistence.
+ -- With several visible vendor roots there is no unique backpack to assign.
+ local lastZoneRoot
++-- Zone placement can be persisted. Review the backpack and inventory
++-- provider together. The 879 diff only touched sorting and junk tags.
++local zoneVersions = {["878"]="296", ["879"]="296"}
+ local function GetWorkspaceZoneBackpack()
+     if not callbackServices or not IsBaganatorLoaded() or not IsVendorGlobal()
+-        or not (C_AddOns and C_AddOns.GetAddOnMetadata)
+-        or C_AddOns.GetAddOnMetadata("Baganator", "Version") ~= "878"
+-        or C_AddOns.GetAddOnMetadata("Syndicator", "Version") ~= "296" then return end
++        or not (C_AddOns and C_AddOns.GetAddOnMetadata) then return end
++    local dependency = zoneVersions[C_AddOns.GetAddOnMetadata("Baganator", "Version")]
++    if not dependency or C_AddOns.GetAddOnMetadata("Syndicator", "Version") ~= dependency then return end
+     local roots = callbackServices.GetRoots()
+-    local visible, only, multiple
++    local visible, only, multiple, cached
+     for name, frame in pairs(roots) do
+-        if _G[name] == frame and IsBaganatorBackpackRoot(name, frame)
+-            and not (frame.IsForbidden and frame:IsForbidden()) then
++        if _G[name] == frame and type(frame.IsForbidden) == "function" and not frame:IsForbidden()
++            and IsBaganatorBackpackRoot(name, frame) and type(frame.IsVisible) == "function" then
++            if frame == lastZoneRoot then cached = frame end
+             if only then multiple = true else only = frame end
+             if frame:IsVisible() then
+                 if visible then return end
+@@ -154,12 +158,8 @@
+             end
+         end
+     end
+-    if visible then lastZoneRoot = visible end
+-    if lastZoneRoot then
+-        local name = lastZoneRoot:GetName()
+-        if _G[name] == lastZoneRoot and roots[name] == lastZoneRoot
+-            and not (lastZoneRoot.IsForbidden and lastZoneRoot:IsForbidden()) then return lastZoneRoot end
+-    end
++    lastZoneRoot = visible or cached
++    if lastZoneRoot then return lastZoneRoot end
+     if not multiple then return only end
+ end
+ 
+diff --git a/Bridges/Chattynator/Bridge.lua b/Bridges/Chattynator/Bridge.lua
+--- a/Bridges/Chattynator/Bridge.lua
++++ b/Bridges/Chattynator/Bridge.lua
+@@ -51,11 +51,37 @@
+ end
+ 
+ local function PrimaryWindow()
+-    local provider = _G.Chattynator and _G.Chattynator.API
+-    local handler = provider and provider.GetHyperlinkHandler and provider.GetHyperlinkHandler()
+-    local frame = handler and not handler:IsForbidden() and select(2,handler:GetPoint(1))
+-    if frame and not (frame.IsForbidden and frame:IsForbidden()) and frame:GetParent() == handler
+-        and frame:GetID() == 1 then return frame end
++    local provider = type(_G.Chattynator) == "table" and _G.Chattynator.API
++    if type(provider) ~= "table" or type(provider.GetHyperlinkHandler) ~= "function" then return end
++    local ok, handler = pcall(provider.GetHyperlinkHandler)
++    if not ok or type(handler) ~= "table" or type(handler.IsForbidden) ~= "function"
++        or handler:IsForbidden() or type(handler.GetPoint) ~= "function" then return end
++    local frame = select(2,handler:GetPoint(1))
++    if type(frame) == "table" and type(frame.IsForbidden) == "function" and not frame:IsForbidden()
++        and type(frame.GetParent) == "function" and frame:GetParent() == handler
++        and type(frame.GetID) == "function" and frame:GetID() == 1 then return frame end
++end
++
++-- A native inset leaves GetPoint and GetSize intact. On new builds also
++-- prove the handler's identity and the primary window's child hierarchy.
++-- This never grants permission to reanchor, scale, or serialize a window.
++local function ChildOf(child, parent)
++    return type(child) == "table" and type(child.IsForbidden) == "function" and not child:IsForbidden()
++        and type(child.GetParent) == "function" and child:GetParent() == parent
++end
++
++local function PadWindow(frame)
++    if not frame or type(hooksecurefunc) ~= "function"
++        or not API.HasBridgeMethods("Chattynator","padInset",frame,"IsProtected","IsVisible",
++            "GetPoint","GetNumPoints","GetWidth","GetHeight","GetEffectiveScale","GetScale",
++            "GetClampRectInsets","SetClampRectInsets","IsClampedToScreen","SetClampedToScreen",
++            "StartMoving","StartSizing") or not frame.ScrollingMessages or not frame.ButtonsBar
++        or not frame.TabsBar then return false end
++    if ReviewedVersion() then return true end
++    return frame:GetParent() == _G.ChattynatorHyperlinkHandler
++        and ChildOf(frame.ScrollingMessagesWrapper,frame)
++        and ChildOf(frame.ScrollingMessages,frame.ScrollingMessagesWrapper)
++        and ChildOf(frame.ButtonsBar,frame) and ChildOf(frame.TabsBar,frame)
+ end
+ 
+ local function SetInset(frame, right, top, bottom, left)
+@@ -99,6 +125,8 @@
+     local old = fit
+     local frame = old.frame
+     if not h.CanLayoutAddonOptions(frame) then return end
++    if not old.scale and not old.external and not API.HasBridgeMethods("Chattynator","releaseInset",
++        frame,"GetClampRectInsets","SetClampRectInsets","IsClampedToScreen","SetClampedToScreen") then return end
+     fit = nil
+     if old.scale then
+         if frame:GetScale() == old.scale then frame:SetScale(1) end
+@@ -152,9 +180,8 @@
+     local saved = API.GetBridgeCharacterSetting("Chattynator","chattyPadFit")
+     if not request and type(saved) ~= "table" then return end
+     local player = _G.PlayerFrame
+-    if not ReviewedVersion() or not player or player:IsForbidden() or not player:IsVisible()
++    if not PadWindow(frame) or not player or player:IsForbidden() or not player:IsVisible()
+         or not h.CanLayoutAddonOptions(frame) or not frame:IsVisible() or API.IsHUDEditing()
+-        or not frame.ScrollingMessages or not frame.ButtonsBar or not frame.TabsBar
+         or not Near(frame:GetEffectiveScale(),UIParent:GetEffectiveScale()) then return end
+     local p, u = h.ReadWindowPoint(frame), h.ReadWindowPoint(player)
+     if not p or p[1] ~= "BOTTOM" or p[2] ~= UIParent or p[3] ~= "BOTTOM"
+@@ -167,6 +194,7 @@
+     if x >= r or x+w <= l or y >= t or y+hgt <= b or limit-w < m.gameLeft+12
+         or x < m.gameLeft or x+w > m.gameRight or y < m.gameBottom or y+hgt > m.gameTop then return end
+     local profile = _G.CHATTYNATOR_CURRENT_PROFILE
++    if type(profile) ~= "string" or not profile:find("%S") then return end
+     if not request and (saved.profile ~= profile or not Near(p[4],saved.x) or not Near(p[5],saved.y)
+         or not Near(w,saved.w) or not Near(hgt,saved.h) or not Near(u[4],saved.playerX)
+         or not Near(u[5],saved.playerY) or not Near(r-l,saved.playerW) or not Near(t-b,saved.playerH)) then return end
+@@ -315,7 +343,7 @@
+ -- "UIParent" for an unnamed frame. Move an anonymous copy of that reference
+ -- rectangle, retaining the vendor's original point, offsets and window size.
+ local ZoneChat = {}
+-local zoneAnchor, zone
++local zoneAnchor, zone, entryWindow
+ local function SetZoneOffset(x, y)
+     zoneAnchor:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",x,y)
+     zoneAnchor:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",x,y)
+@@ -323,10 +351,11 @@
+ 
+ function ZoneChat:GetWindow()
+     if not ReviewedVersion() or InCombatLockdown() or API.IsLoggingOut() or API.IsInputReserved()
+-        or API.IsGeometryTransitionActive() or API.IsControllerOwned() or API.IsNativeGamepadInterface()
++        or (API.IsGeometryTransitionActive() and not entryWindow) or API.IsControllerOwned() or API.IsNativeGamepadInterface()
+         or API.IsHUDEditing() or (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then return end
+     local h, frame = API.GetOptionsWindowHelpers(), PrimaryWindow()
+-    if not h or not frame or not h.CanLayoutAddonOptions(frame) or not frame.ScrollingMessages
++    if not h or not frame or (entryWindow and frame ~= entryWindow)
++        or not h.CanLayoutAddonOptions(frame) or not frame.ScrollingMessages
+         or not frame.ButtonsBar or not frame.TabsBar or type(frame.SavePosition) ~= "function"
+         or type(frame.SaveSize) ~= "function" then return end
+     local point = h.ReadWindowPoint(frame)
+@@ -413,18 +442,31 @@
+ API.GetBridgeNamespace("Chattynator").WorkspaceZone = ZoneChat
+ 
+ -- At world entry the display debounce can still be pending after a reload.
+--- Only restore an approved native clamp on a verified, current rectangle.
+--- Never start a zone transfer or ask for consent from this early callback.
++-- Replay only the existing assignment for this exact window before the
++-- loading screen clears. Later resizes and profile changes still debounce.
+ function bridge:BeginSession()
+     if fit or correction or zone or state.frame or not _G.Chattynator or not API.IsEnabled()
+-        or not API.GetBridgeCharacterSetting("Chattynator","chattyPadFit")
+-        or InCombatLockdown() or API.IsLoggingOut() or not API.IsNativeGamepadInterface()
++        or InCombatLockdown() or API.IsLoggingOut() or entryWindow
+         or API.IsControllerOwned() or API.IsInputReserved() or not GetPhysicalScreenSize then return end
++    local pad, zones = API.IsNativeGamepadInterface(), Offhand.WorkspaceZones
++    if pad then
++        if not API.GetBridgeCharacterSetting("Chattynator","chattyPadFit") then return end
++    elseif Offhand._hasEnteredWorld or not zones or not ReviewedVersion()
++        or not zones:HasPanel("PrimaryChatWindow") then return end
+     local m, h, frame = API.GetViewportMetrics(), API.GetOptionsWindowHelpers(), PrimaryWindow()
+     local pw, ph = GetPhysicalScreenSize()
+-    if not m or not h or not frame or not frame:IsShown() or not Near(m.physicalWidth,pw)
++    if not m or not h or not frame or type(frame.IsShown) ~= "function" or not frame:IsShown() or not Near(m.physicalWidth,pw)
+         or not Near(m.physicalHeight,ph) or not Near(UIParent:GetWidth(),m.screenWidth)
+         or not Near(UIParent:GetHeight(),m.screenHeight) then return end
++    if not pad then
++        if not m.isSpanned or not m.companionTopology or m.topologyStatus ~= "READY"
++            or manual == frame or API.IsHUDEditing() then return end
++        entryWindow = frame
++        local ok, err = pcall(zones.Restore,zones,frame,"PrimaryChatWindow",m)
++        entryWindow = nil
++        if not ok then error(err,0) end
++        return
++    end
+     local aligned = m.isSpanned and m.topologyStatus == "READY" and m.paddedDualDisplay and m.controllerAimActive
+     local single = not m.isSpanned and (m.topologyStatus == "RESTORED" or m.topologyStatus == "MISMATCH")
+         and m.screenWidth < 2.5*m.screenHeight
+@@ -517,6 +559,7 @@
+     if not h then return end
+     if correction and not restored then KeepClamp(h) end
+     local frame = PrimaryWindow()
++    if frame and type(frame.IsShown) ~= "function" then frame = nil end
+     local zones = Offhand.WorkspaceZones
+     if (candidate or ((metrics or restored) and frame and API.IsNativeGamepadInterface()))
+         and reason ~= "padChatFit" then CheckOffer(frame,h) end
+@@ -548,7 +591,8 @@
+     if correction and restored then KeepClamp(h, frame) end
+     if correction then return end
+     if state.frame or (metrics and metrics.paddedDualDisplay) then
+-        h.FitPaddedWindow(frame, state, metrics, "Chattynator")
++        local padded = ReviewedVersion() and metrics or nil
++        if state.frame or padded then h.FitPaddedWindow(frame, state, padded, "Chattynator") end
+     end
+     if fit or not state.frame then FitChat(frame,h,metrics,reason == "padChatFit") end
+     if restored and not state.frame and not fit then RestoreChat(frame, h) end
+diff --git a/Bridges/EllesmereUI/Layout.lua b/Bridges/EllesmereUI/Layout.lua
+--- a/Bridges/EllesmereUI/Layout.lua
++++ b/Bridges/EllesmereUI/Layout.lua
+@@ -38,12 +38,24 @@
+ local actionBars = "EllesmereUIActionBars"
+ local minimap = "EllesmereUIMinimap"
+ local units = "EllesmereUIUnitFrames"
+--- The 10.2.5 layout replay covers the core anchor resolver and these two
++-- Private operations have different dependencies. An entry here covers
++-- runtime layout only. Never use it for imports, profile writes or setup.
++local reviews = {
++    ["10.2.5"] = {hud=true, bars=true, chat=true, quality=true, essentials=true},
++    ["10.2.6"] = {hud=true, bars=true, chat=true, quality=true, essentials=true},
++}
++local function Reviewed(feature, folder)
++    local version = ModuleVersion("EllesmereUI")
++    local row = reviews[version]
++    return row and row[feature] and (not folder or ModuleVersion(folder) == version)
++end
++
++-- The layout replay covers the core anchor resolver and these two
+ -- modules as a set. Keep unrelated provider features on their own reviews.
+ local function ReviewedHUD()
+     local version = ModuleVersion(actionBars)
+-    if version == "10.2.5" then
+-        return ModuleVersion("EllesmereUI") == version and ModuleVersion(units) == version
++    if reviews[version] then
++        return Reviewed("hud",actionBars) and ModuleVersion(units) == version
+     end
+     return version == "10.2" or version == "10.2.2"
+ end
+@@ -515,7 +527,21 @@
+     return {"TOPLEFT", UIParent, "BOTTOMLEFT", left/ratio, top/ratio}
+ end
+ 
++-- An explicit CENTER pick is indistinguishable from a wizard default
++-- in GetPoint. 10.2.6 also restores this choice on Unlock discard.
++local function ChatDefaults(eui)
++    if ReviewedModule("EllesmereUI") then return ReviewedModule(chat) end
++    if not Reviewed("chat",chat) or eui._applyingSavedPositions then return false end
++    local module = eui._ModuleNS and eui._ModuleNS[chat]
++    local panel = module and module.ECHAT
++    if not panel or type(panel.DB) ~= "function" or module._chatSizingActive
++        or module._chatCanonPending or module._chatReanchor or module._chatUnlockReset then return false end
++    local cfg = panel.DB()
++    return type(cfg) == "table" and cfg.chatScreenPoint == nil and not cfg.chatSize
++end
++
+ local function ReadMover(eui, key, name, uiScale, rect, includeHidden, unit, existingOnly)
++    if key == "ECHAT_MainChat" and not ChatDefaults(eui) then return end
+     local frame
+     if existingOnly then
+         -- QoL keeps these anchors even when their Unlock entry is absent
+@@ -896,7 +922,7 @@
+ -- Blizzard defaults (including the menu and right column) to Mainhand.
+ local function NativePreset()
+     local eui = _G.EllesmereUI
+-    return eui and ModuleVersion(actionBars) == "10.2.5" and ReviewedHUD()
++    return eui and Reviewed("hud",actionBars) and ReviewedHUD()
+         and _G.EABBar_MainBar and ElementFrame(eui, "MainBar") == _G.EABBar_MainBar
+         and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
+         and ForeverClassic(eui, API.GetMainhandRect())
+@@ -1514,12 +1540,11 @@
+ 
+ local ns = API.GetBridgeNamespace("EllesmereUI")
+ function ns.NativeChat()
+-    return API.IsNativeGamepadInterface() and ModuleVersion(chat) == "10.2.5"
+-        and ModuleVersion("EllesmereUI") == "10.2.5"
++    return API.IsNativeGamepadInterface() and Reviewed("chat",chat)
+ end
+ 
+ local function ReviewedSides()
+-    return ModuleVersion(actionBars) == "10.2.5" and ModuleVersion("EllesmereUI") == "10.2.5"
++    return Reviewed("bars",actionBars)
+ end
+ 
+ function ns.NativeSides()
+@@ -1538,7 +1563,7 @@
+     local cfg = panel.DB()
+     local saved = cfg and cfg.chatPosition
+     -- Match SetupWizard_Layout.CenterPos rounding, including half units.
+-    if saved and not cfg.chatSize and saved.point == "CENTER" and saved.relPoint == "CENTER"
++    if saved and cfg.chatScreenPoint == nil and not cfg.chatSize and saved.point == "CENTER" and saved.relPoint == "CENTER"
+         and PublicNumber(saved.x) and PublicNumber(saved.y)
+         and saved.x == math.floor(275 - (slot.centerX + 160) + .5)
+         and saved.y == math.floor(221.5 - (260.5 - slot.centerY) + .5) then return saved end
+@@ -1547,11 +1572,11 @@
+ -- Switching back to keyboard with aim padding still active keeps the
+ -- larger span scale. Check the complete Classic chat panel, including
+ -- the provider's input strip, against the linked stance buttons.
+-local function ClearClassicStance(eui, rect, scale, plan)
++local function ClearClassicStance(eui, rect, scale, plan, pendingScale)
+     local cf, stance = _G.ChatFrame1, _G.EABBar_StanceBar
+     local fit = cf and plan[cf]
+     local link = EllesmereUIDB.unlockAnchors.StanceBar
+-    if not fit or fit.key ~= "ECHAT_MainChat" or ModuleVersion(chat) ~= "10.2.5"
++    if not fit or fit.key ~= "ECHAT_MainChat" or not Reviewed("chat",chat)
+         or not stance or stance ~= ElementFrame(eui, "StanceBar") or not Scale(stance)
+         or not stance:IsVisible() or ElementHidden(eui, "StanceBar")
+         or type(link) ~= "table" or link.target ~= "Bar2" or link.mode ~= "POINT" or link.edge
+@@ -1567,11 +1592,32 @@
+     local box = FrameBounds(cf, scale)
+     if not bg or not bar or not box or Scale(cf) ~= scale or fit.applied[1] ~= "CENTER"
+         or fit.applied[3] ~= "CENTER" or math.abs(box.width-430) > 1 or math.abs(box.height-170) > 1
+-        or math.abs(box.bottom-bg.bottom-48) > 1 or math.abs(bg.width-470) > 1 then return end
+-    local x = rect.screenWidth/2 + fit.applied[4] - box.width/2 + bg.left - box.left
+-    local y = rect.screenHeight/2 + fit.applied[5] - box.height/2 + bg.bottom - box.bottom
+-    local dy = bar.bottom + bar.height + 6 - y
+-    if x+bg.width <= bar.left or x >= bar.left+bar.width or dy <= 0 or dy > 100
++        or math.abs(bg.width-470) > 1 then return end
++    local il, ib, barBottom = bg.left-box.left, bg.bottom-box.bottom, bar.bottom
++    if pendingScale then
++        -- PositionChatPanel queues the numeric backdrop one update behind
++        -- ChatFrame1. Prefer its verified insets to that previous rectangle.
++        local ins = panel._bgIns
++        if type(ins) == "table" and PublicNumber(ins.l) and PublicNumber(ins.b)
++            and math.abs(ins.l+20)<1 and math.abs(ins.b+48)<1 then il,ib = ins.l,ins.b end
++        -- The bottom chain can still have its original CENTER offsets.
++        -- Subtract only a displacement explained by the scale change.
++        local main = _G.EABBar_MainBar
++        local base = main and main == ElementFrame(eui,"MainBar") and FrameBounds(main,scale)
++        local delta = rect.screenHeight/2 * (1 - 1/pendingScale)
++        if base and math.abs(base.bottom - delta - EllesmereUIDB.unlockAnchors.MainBar.offsetY)<1 then
++            barBottom = barBottom - delta
++        end
++    end
++    if math.abs(ib+48) > 1 then return end
++    local x = rect.screenWidth/2 + fit.applied[4] - box.width/2 + il
++    local y = rect.screenHeight/2 + fit.applied[5] - box.height/2 + ib
++    local dy = barBottom + bar.height + 6 - y
++    -- The stance chain follows SCREEN_BOTTOM's midpoint. During login
++    -- predict that midpoint at the queued scale relative to Mainhand left.
++    local barLeft = bar.left
++    if pendingScale then barLeft = barLeft + rect.width/2 * (1/pendingScale - 1) end
++    if x+bg.width <= barLeft or x >= barLeft+bar.width or dy <= 0 or dy > 100
+         or y+dy+bg.height+40 > rect.top then return end
+     fit.applied[5] = fit.applied[5] + dy
+     local toast = _G.BNToastFrame and plan[_G.BNToastFrame]
+@@ -1656,7 +1702,7 @@
+ 
+ -- Only ECHAT owns this chat. Never opt the rest of the Gamepad HUD into
+ -- keyboard recovery. Verify BOTH the wizard save and its live replay.
+-local function NativeChatPlan(eui, rect, scale)
++local function WizardChatPlan(eui, rect, scale, keyboard)
+     local key = "ECHAT_MainChat"
+     local saved = rect.isSpanned and WizardChatPoint(eui)
+     if not saved then return end
+@@ -1665,6 +1711,14 @@
+     local p = row.original
+     if p[1] ~= "CENTER" or p[3] ~= "CENTER"
+         or math.abs(p[4]-saved.x) >= 1 or math.abs(p[5]-saved.y) >= 1 then return end
++    if keyboard then
++        -- Same rounded source and unrounded destination as ClassicPlan.
++        local slot = eui.GetActiveProfileData().tooltipFixedPos
++        local plan = {}
++        PlanOffset(plan, row, rect.left + slot.centerX + 160 - rect.screenWidth/2,
++            rect.bottom + 260.5 - slot.centerY - rect.screenHeight/2)
++        return plan
++    end
+     -- Keep the wizard sidebar inset. Leave the lower half free for
+     -- controller actions and the upper edge for the input legend.
+     local left, bottom = rect.left+275-row.width/2, rect.bottom+rect.height*2/3-row.height/2
+@@ -1689,9 +1743,13 @@
+     if not point or point[1] ~= "CENTER" or point[3] ~= "CENTER"
+         or math.abs(point[4] - row.original[4]) >= 1 or math.abs(point[5] - row.original[5]) >= 1
+         or SameOffset(point, row.applied) or eui ~= watch.eui
+-        or not API.IsEnabled() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved()
++        or not API.IsEnabled() or API.IsLoggingOut() or API.IsInputReserved()
+         or API.IsNativeGamepadInterface() ~= (row.nativeChat == true) or API.IsControllerOwned()
+-        or (row.nativeChat and (not ns.NativeChat() or frame:IsProtected() or not Unlinked(eui, row.key)))
++        or not ChatDefaults(eui)
++        or (row.nativeChat and not ns.NativeChat())
++        or (not ReviewedModule(chat) and (frame:IsProtected() or not frame:IsVisible()
++            or not Unlinked(eui, row.key) or (not row.nativeChat and not ReviewedHUD())
++            or API.IsHUDEditing() or (IsMouseButtonDown and IsMouseButtonDown("LeftButton"))))
+         or UnlockOwnsChat(eui)
+         or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive())
+         or eui.GetActiveProfileData() ~= watch.profile or HasOverrides(watch.profile)
+@@ -1701,8 +1759,14 @@
+         or module._chatCanonPending or module._chatUnlockReset then return end
+     local cfg = watch.panel.DB()
+     local saved = cfg and cfg.chatPosition
+-    if not saved or cfg.chatSize or saved.point ~= "CENTER" or saved.relPoint ~= "CENTER"
++    if not saved or cfg.chatScreenPoint ~= nil or cfg.chatSize or saved.point ~= "CENTER" or saved.relPoint ~= "CENTER"
+         or saved.x ~= watch.x or saved.y ~= watch.y then return end
++    if API.IsGeometryTransitionActive() then
++        -- Only in the first two updates, while the display cache may
++        -- precede the provider's scale change. Rebuild from live bounds.
++        if ns.entryChat == eui and row.entry then ns.EntryChat(eui) end
++        return
++    end
+     local rect = API.GetMainhandRect()
+     if not rect or not rect.isSpanned or rect.left ~= watch.left or rect.right ~= watch.right
+         or rect.top ~= watch.top or rect.bottom ~= watch.bottom or rect.screenWidth ~= watch.sw
+@@ -1726,12 +1790,12 @@
+ local function WatchChatProjection(eui, panel, frame, rect)
+     if not rect.isSpanned or not hooksecurefunc or not eui.GetActiveProfileData
+         or type(panel.PositionChatPanelsNow) ~= "function" or type(panel.DB) ~= "function"
+-        or not (ReviewedModule(chat) or ns.NativeChat()) then return end
++        or not (ReviewedModule(chat) or (Reviewed("chat",chat) and (ns.NativeChat() or ReviewedHUD()))) then return end
+     local row, profile, cfg = recovered[frame], eui.GetActiveProfileData(), panel.DB()
+     local saved = cfg and cfg.chatPosition
+     -- A player-resized chat has its own drift correction. Never compete
+     -- with that loop, a custom point, or a pending edit.
+-    if not row or not profile or not saved or cfg.chatSize or saved.point ~= "CENTER"
++    if not row or not profile or not saved or cfg.chatSize or cfg.chatScreenPoint ~= nil or saved.point ~= "CENTER"
+         or saved.relPoint ~= "CENTER" or not PublicNumber(saved.x) or not PublicNumber(saved.y)
+         or row.original[1] ~= "CENTER" or row.original[3] ~= "CENTER"
+         or math.abs(saved.x - row.original[4]) > 1 or math.abs(saved.y - row.original[5]) > 1 then return end
+@@ -1743,14 +1807,20 @@
+         width=bounds.width, height=bounds.height}
+     if watchedPanel then return end
+     local busy
+-    hooksecurefunc(panel, "PositionChatPanelsNow", function()
++    local function Reapply()
+         local current = recovered[_G.ChatFrame1]
+         if busy or not current or not current.chat or current.chat.panel ~= panel or InCombatLockdown() then return end
+         busy = true
+         API.CallBridgeFeature("EllesmereUI", "chatReapply", RestoreChatProjection, _G.ChatFrame1, current)
+         busy = nil
+-    end)
++    end
++    hooksecurefunc(panel, "PositionChatPanelsNow", Reapply)
+     watchedPanel = panel
++    -- The deferred Unlock pass restores the centre without positioning
++    -- panels. This is its final notification, after the apply flag clears.
++    if Reviewed("chat",chat) and type(eui._EnsureFallbackWatchers) == "function" then
++        hooksecurefunc(eui, "_EnsureFallbackWatchers", Reapply)
++    end
+ end
+ 
+ local function SyncChatPanel(eui, key, frame, rect)
+@@ -1761,6 +1831,78 @@
+         API.CallBridgeFeature("EllesmereUI", "chatPanel", panel.PositionChatPanel, frame)
+         if rect then API.CallBridgeFeature("EllesmereUI", "chatWatch", WatchChatProjection, eui, panel, frame, rect) end
+     end
++end
++
++-- The provider can change UIParent scale during entry. Sample just this
++-- reviewed, unlinked default from current geometry until normal recovery.
++function ns.EntryChat(eui, onUpdate)
++    if not Reviewed("chat",chat) or not GetPhysicalScreenSize or not API.GetViewportMetrics
++        or InCombatLockdown() or not API.IsEnabled() or API.IsLoggingOut() or API.IsInputReserved()
++        or API.IsControllerOwned() or API.IsHUDEditing() or eui ~= _G.EllesmereUI
++        or type(eui._unlockRegisteredElements) ~= "table" or not ChatDefaults(eui)
++        or eui._unlockActive or UnlockOwnsChat(eui) or (IsMouseButtonDown and IsMouseButtonDown("LeftButton"))
++        or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive()) then return end
++    local m, scale = API.GetViewportMetrics(), Scale(UIParent)
++    local pw, ph = GetPhysicalScreenSize()
++    if not scale or not m or not m.isSpanned or not m.companionTopology or m.topologyStatus ~= "READY"
++        or m.physicalWidth ~= pw or m.physicalHeight ~= ph or m.screenWidth ~= UIParent:GetWidth()
++        or m.screenHeight ~= UIParent:GetHeight() then return end
++    local rect = {left=m.gameLeft, right=m.gameRight, top=m.gameTop, bottom=m.gameBottom,
++        width=m.gameRight-m.gameLeft, height=m.gameTop-m.gameBottom,
++        screenWidth=m.screenWidth, screenHeight=m.screenHeight, isSpanned=true}
++    local keyboard = not API.IsNativeGamepadInterface()
++    if keyboard and (not ReviewedHUD() or not ForeverClassic(eui,rect)) then return end
++    local plan = WizardChatPlan(eui, rect, scale, keyboard)
++    local frame = _G.ChatFrame1
++    local row = plan and plan[frame]
++    if not row then return end
++    if m.controllerAimActive and m.paddedDualDisplay then
++        local target = API.GetTargetHUDScale and API.GetTargetHUDScale(m)
++        local ratio = target and target / scale
++        -- Keep the message frame's lower left fixed in physical pixels
++        -- across the provider-to-HUD scale handoff. Never change UIParent.
++        if not ratio or math.abs(ratio - 1) < .0001 or rect.bottom ~= 0
++            or math.abs(rect.left + rect.right - rect.screenWidth) > .01 then ratio = nil end
++        if keyboard then ClearClassicStance(eui,rect,scale,plan,ratio) end
++        if ratio then
++            local b = FrameBounds(frame,scale)
++            if not b then return end
++            local x = (rect.screenWidth/2 + row.applied[4] - b.width/2 - rect.left) * ratio
++            local y = rect.screenHeight/2 + row.applied[5] - b.height/2
++            if keyboard then y = y * ratio else y = rect.height*2/3 - b.height/2 * ratio end
++            if x >= 40 and x + b.width + 40 <= rect.width and y >= 60 and y + b.height + 60 <= rect.height then
++                row.applied[4] = rect.left + x + b.width/2 - rect.screenWidth/2
++                row.applied[5] = y + b.height/2 - rect.screenHeight/2
++            end
++        end
++    end
++    if not SameOffset(CurrentPoint(frame),row.applied)
++        and API.UpdateBridgePoint("EllesmereUI","fit." .. row.key,frame,row.applied) then
++        row.entry = true
++        recovered[frame] = row
++        SyncChatPanel(eui,row.key,frame,rect)
++    end
++    if onUpdate and recovered[frame] and SameOffset(CurrentPoint(frame),row.applied) then
++        -- Synchronize only the primary backdrop from our own update.
++        -- Leave the normal queued pass in place for the provider's tabs.
++        local panel = eui._ModuleNS[chat].ECHAT
++        if type(panel._PositionChatPanelNow) == "function" then panel._PositionChatPanelNow(frame) end
++    end
++end
++
++function ns.BeginChat(eui)
++    if not Reviewed("chat",chat) or not CreateFrame or not GetPhysicalScreenSize then return end
++    local pulse, count = CreateFrame("Frame"), 0
++    ns.entryChat = eui
++    pulse:SetScript("OnUpdate",function(self)
++        count = count + 1
++        if count == 2 then
++            self:SetScript("OnUpdate",nil)
++            ns.entryChat = nil
++        end
++        API.CallBridgeFeature("EllesmereUI","entryChat",ns.EntryChat,eui,true)
++    end)
++    ns.EntryChat(eui)
+ end
+ 
+ -- A provider callback can reuse the last fit only while the same profile,
+@@ -1941,7 +2083,7 @@
+         local scale = Scale(UIParent)
+         if rect and scale and rect.screenWidth == UIParent:GetWidth() and rect.screenHeight == UIParent:GetHeight() then
+             if nativeChat or nativeSides then
+-                if nativeChat then plan = NativeChatPlan(eui, rect, scale) end
++                if nativeChat then plan = WizardChatPlan(eui, rect, scale) end
+             elseif ForeverClassic(eui, rect) and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData())) then
+                 if rect.isSpanned then projection = rect end
+                 plan = ClassicPlan(eui, rect, scale)
+@@ -2574,8 +2716,22 @@
+ local function RefreshOptional(eui, rect, spec)
+     local key = spec.key
+     local element = eui._unlockRegisteredElements and eui._unlockRegisteredElements[key]
+-    if not element or (not rect and (ModuleVersion("EllesmereUI") ~= "10.2.5"
+-        or ModuleVersion(spec.folder) ~= "10.2.5")) then return FitAlert(key) end
++    if type(element) ~= "table" then return FitAlert(key) end
++    local reviewed = spec.folder == essentials and Reviewed("essentials",essentials)
++        or spec.folder == quality and Reviewed("quality",quality)
++    if not reviewed then
++        -- Only already-created named visual roots can qualify by shape.
++        -- Never probe an unknown lazy getter to discover its frame.
++        local version = ModuleVersion("EllesmereUI")
++        local root = spec.name and _G[spec.name]
++        if type(version) ~= "string" or not version:find("%S") or ModuleVersion(spec.folder) ~= version
++            or not root or type(eui.GetActiveProfileData) ~= "function"
++            or type(eui.GetActiveProfileData()) ~= "table" or not EllesmereUIDB
++            or type(EllesmereUIDB.unlockAnchors) ~= "table"
++            or not API.HasBridgeMethods("EllesmereUI","visual."..key,root,"GetName","GetParent","IsProtected",
++                "IsUserPlaced","IsForbidden","GetEffectiveScale","GetNumPoints","GetPoint","SetPoint")
++            or not MovableAlert(root) or root:GetName() ~= spec.name then return FitAlert(key) end
++    end
+     local owner = eui
+     if spec.folder == quality then owner = eui._ModuleNS and eui._ModuleNS[quality] end
+     local feature = owner and owner[spec.field]
+@@ -2658,14 +2814,16 @@
+         or API.IsInputReserved() or eui._applyingSavedPositions or eui._unlockActive
+         or (eui.IsUnlockModeActive and eui:IsUnlockModeActive())
+         or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive()) then return end
+-    local rect = API.IsEnabled() and ModuleVersion("EllesmereUI") == "10.2.5" and API.GetMainhandRect
++    local rect = API.IsEnabled() and API.GetMainhandRect
+         and not API.IsControllerOwned() and API.GetMainhandRect()
+     if rect and (rect.screenWidth ~= UIParent:GetWidth() or rect.screenHeight ~= UIParent:GetHeight()) then return end
+     local active = rect and rect.isSpanned and Scale(UIParent)
+         and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
+     -- Only the independent durability warning and captured rows have
+     -- also been reviewed alongside Blizzard's native Gamepad interface.
+-    return eui, active and not API.IsNativeGamepadInterface() and rect, active and rect
++    local keyboard = active and not API.IsNativeGamepadInterface() and rect
++    if not reviews[ModuleVersion("EllesmereUI")] then return eui, nil, nil, keyboard end
++    return eui, keyboard, active and rect, keyboard
+ end
+ 
+ -- Action Bars captures the hidden Blizzard rows on first login. The wizard
+@@ -2768,7 +2926,7 @@
+     end
+ 
+     function ns.RefreshCapturedBars(eui, rect)
+-        if ModuleVersion(actionBars) ~= "10.2.5" or ModuleVersion("EllesmereUI") ~= "10.2.5"
++        if not ReviewedSides()
+             or not EditModeManagerFrame or not EditModeManagerFrame.GetDefaultAnchor
+             or not eui._unlockRegisteredElements or not eui.Lite or not eui.Lite.GetAddon then return end
+         local ab = eui.Lite.GetAddon(actionBars, true)
+@@ -2868,7 +3026,7 @@
+ local function RefreshProgress(eui, rect, key, y)
+     local el = eui._unlockRegisteredElements and eui._unlockRegisteredElements[key]
+     if not el or el.key ~= key or el.folder ~= actionBars or type(el.loadPosition) ~= "function"
+-        or ModuleVersion(actionBars) ~= "10.2.5" or ModuleVersion("EllesmereUI") ~= "10.2.5" then
++        or not ReviewedSides() then
+         return FitAlert(key)
+     end
+     local provider = eui.Lite and eui.Lite.GetAddon and eui.Lite.GetAddon(actionBars, true)
+@@ -2899,7 +3057,7 @@
+ 
+ local function ShowLevel(frame)
+     local eui, rect = AlertContext()
+-    if not rect or ModuleVersion(quality) ~= "10.2.5" or not MovableAlert(frame)
++    if not rect or not Reviewed("quality",quality) or not MovableAlert(frame)
+         or frame:GetName() or frame:GetFrameStrata() ~= "FULLSCREEN_DIALOG"
+         or math.abs(frame:GetWidth()-640) > .01 then return end
+     levelToast = frame
+@@ -2938,7 +3096,7 @@
+     local dialog = dimmer and dimmer._popup
+     if not dialog or dialog._dimmer ~= dimmer or not dialog._textBox or not dialog._editBox then return end
+     local _, rect = AlertContext()
+-    if not rect or ModuleVersion(chat) ~= "10.2.5" or not MovableAlert(dialog, dimmer)
++    if not rect or not Reviewed("chat",chat) or not MovableAlert(dialog, dimmer)
+         or dialog:GetName() or dialog:GetFrameStrata() ~= "FULLSCREEN_DIALOG"
+         or math.abs(dialog:GetWidth()-520) > .01 or math.abs(dialog:GetHeight()-340) > .01 then return end
+     copyDialog, copyDimmer = dialog, dimmer
+@@ -2958,11 +3116,11 @@
+ end
+ 
+ function ns.RefreshAlerts(warningOnly)
+-    local eui, rect, independent = AlertContext()
++    local eui, rect, independent, visual = AlertContext()
+     if not eui then return end
+     local active = rect
+-    local qol = active and ModuleVersion(quality) == "10.2.5"
+-    if independent and ModuleVersion(quality) == "10.2.5" and type(eui.QoLExtrasGet) == "function"
++    local qol = active and Reviewed("quality",quality)
++    if independent and Reviewed("quality",quality) and type(eui.QoLExtrasGet) == "function"
+         and type(eui._durWarnPreviewShown) == "function" then
+         API.CallBridgeFeature("EllesmereUI", "alert.durability", RefreshWarning, eui, independent)
+     else
+@@ -2973,9 +3131,9 @@
+         API.CallBridgeFeature("EllesmereUI", "alert.levelUp", RefreshLevel, eui, qol and rect)
+     end
+     if copyDialog or (rect and eui._ModuleNS and eui._ModuleNS[chat]) then
+-        API.CallBridgeFeature("EllesmereUI", "alert.copyChat", RefreshCopy, eui, rect and ModuleVersion(chat) == "10.2.5" and rect)
+-    end
+-    local forever = active and ModuleVersion(essentials) == "10.2.5"
++        API.CallBridgeFeature("EllesmereUI", "alert.copyChat", RefreshCopy, eui, rect and Reviewed("chat",chat) and rect)
++    end
++    local forever = active and Reviewed("essentials",essentials)
+     if forever and eui._LootFeed then
+         API.CallBridgeFeature("EllesmereUI", "alert.lootFeed", RefreshFeed, eui, rect)
+     else
+@@ -2994,9 +3152,9 @@
+         API.CallBridgeFeature("EllesmereUI", "alert.RepBar", RefreshProgress, eui, rect, "RepBar", -84)
+     end
+     for _, spec in ipairs(optionalAlerts) do
+-        local enabled = (spec.folder == essentials and forever) or (spec.folder == quality and qol)
+-        if alerts[spec.key] or (enabled and eui._unlockRegisteredElements and eui._unlockRegisteredElements[spec.key]) then
+-            API.CallBridgeFeature("EllesmereUI", "alert."..spec.key, RefreshOptional, eui, enabled and rect, spec)
++        local target = (spec.name and visual) or (((spec.folder == essentials and forever) or (spec.folder == quality and qol)) and rect)
++        if alerts[spec.key] or (target and eui._unlockRegisteredElements and eui._unlockRegisteredElements[spec.key]) then
++            API.CallBridgeFeature("EllesmereUI", "alert."..spec.key, RefreshOptional, eui, target, spec)
+         end
+     end
+ end
+@@ -3005,7 +3163,7 @@
+ -- neither Unit Frames nor the main action bar is loaded. Recheck after
+ -- the provider finishes replaying positions and registers its data bars.
+ function ns.BeginAlerts(eui)
+-    if ModuleVersion("EllesmereUI") ~= "10.2.5" then return end
++    if not reviews[ModuleVersion("EllesmereUI")] then return end
+     local busy
+     local function refresh()
+         if busy or _G.EllesmereUI ~= eui or not API.IsEnabled() then return end
+diff --git a/Bridges/EllesmereUI/Scale.lua b/Bridges/EllesmereUI/Scale.lua
+--- a/Bridges/EllesmereUI/Scale.lua
++++ b/Bridges/EllesmereUI/Scale.lua
+@@ -125,24 +125,33 @@
+     Compatibility:Refresh()
+ end
+ 
+--- Both reviewed versions of ApplyFontsForBar also change bindings, anchors and visibility.
++-- ApplyFontsForBar also changes bindings, anchors and visibility. For
++-- unfamiliar builds require the actual bar parent and all three explicit
++-- sizes. Viewport independently checks font ownership and measured drift.
+ -- Only expose the suite's own numbered action buttons, never pet/stance.
+ function bridge:VisitResizeFonts(visit)
+     local modules = _G.EllesmereUI and EllesmereUI._ModuleNS
+     local bars = modules and modules.EllesmereUIActionBars
+     local db = bars and bars.EAB and bars.EAB.db
+     local settings = db and db.profile and db.profile.bars
+-    if not settings or not bars.barButtons or not C_AddOns or not C_AddOns.GetAddOnMetadata then return end
++    if type(settings) ~= "table" or type(bars.barButtons) ~= "table" or not C_AddOns or not C_AddOns.GetAddOnMetadata then return end
+     local version = C_AddOns.GetAddOnMetadata("EllesmereUIActionBars", "Version")
+-    if version ~= "10.2.2" and version ~= "10.2.5" then return end
++    local core = C_AddOns.GetAddOnMetadata("EllesmereUI", "Version")
++    local legacy = version == "10.2.2" or version == "10.2.5"
++    if type(version) ~= "string" or not version:find("%S") or (core ~= version and (core or not legacy)) then return end
+     for id = 1, 10 do
+         local key = id == 1 and "MainBar" or "Bar" .. id
+         local buttons, style = bars.barButtons[key], settings[key]
+-        if buttons and style then
++        local parent = _G["EABBar_"..key]
++        if type(buttons) == "table" and type(style) == "table" and (legacy or
++            (parent and type(style.keybindFontSize) == "number" and type(style.macroFontSize) == "number"
++                and type(style.countFontSize) == "number")) then
+             for index = 1, 12 do
+                 local b = buttons[index]
+-                local name = b and not b:IsForbidden() and b:GetName()
+-                if name and name:match("^EABButton%d+$") and _G[name] == b then
++                local name = type(b) == "table" and type(b.IsForbidden) == "function" and not b:IsForbidden()
++                    and type(b.GetName) == "function" and b:GetName()
++                if type(name) == "string" and name:match("^EABButton%d+$") and _G[name] == b
++                    and (legacy or (type(b.GetParent) == "function" and b:GetParent() == parent)) then
+                     visit(b, style.keybindFontSize or 12, style.macroFontSize or 12, style.countFontSize or 12)
+                 end
+             end
+diff --git a/Bridges/EllesmereUI/Windows.lua b/Bridges/EllesmereUI/Windows.lua
+--- a/Bridges/EllesmereUI/Windows.lua
++++ b/Bridges/EllesmereUI/Windows.lua
+@@ -570,6 +570,7 @@
+     if ns.ReviewedModule("EllesmereUIActionBars") then HookWizard(_G.EllesmereUI) end
+ 
+     local remaining, eui, busy = 12, _G.EllesmereUI
++    if ns.BeginChat then API.CallBridgeFeature("EllesmereUI","beginChat",ns.BeginChat,eui) end
+     local function Recover()
+         if remaining < 0 or busy or _G.EllesmereUI ~= eui or API.IsLoggingOut()
+             or not API.IsEnabled() or InCombatLockdown() then return end
+diff --git a/Core/Bridges.lua b/Core/Bridges.lua
+--- a/Core/Bridges.lua
++++ b/Core/Bridges.lua
+@@ -1653,6 +1653,12 @@
+     return viewport and viewport:GetMetrics() or nil
+ end
+ 
++-- Read the span's intended root scale without applying it.
++function Offhand.API.GetTargetHUDScale(metrics)
++    local viewport = Offhand.Viewport
++    if viewport and viewport.GetTargetHUDScale then return viewport:GetTargetHUDScale(metrics) end
++end
++
+ -- The workspace region metrics resolve to (x, y, width, height in UIParent
+ -- units), or nil without workspace regions.
+ function Offhand.API.GetWorkspaceRegion(metrics)
+diff --git a/Core/Viewport.lua b/Core/Viewport.lua
+--- a/Core/Viewport.lua
++++ b/Core/Viewport.lua
+@@ -433,6 +433,10 @@
+     local geometryScale = math.min(gameHeight / physicalHeight,
+         gameWidth * 768 / (1100 * physicalHeight))
+     return math.max(0.05, geometryScale * Viewport:GetHUDScale())
++end
++
++function Viewport:GetTargetHUDScale(metrics)
++    return DesiredHUDScale(metrics)
+ end
+ 
+ local function WorldTextFineTune()
+diff --git a/docs/BRIDGE-AUDIT.md b/docs/BRIDGE-AUDIT.md
+--- a/docs/BRIDGE-AUDIT.md
++++ b/docs/BRIDGE-AUDIT.md
+@@ -5,7 +5,7 @@
+ Reviewed 185 Lua files across 148 integration folders and Shared in 6 manifests.
+ Each count below is a number of folders. Some use several paths.
+ 
+-**anchor** 88 | **bag** 8 | **data** 46 | **dispatch** 2 | **feature** 11 | **in-place** 8 | **map** 3 | **options** 5 | **placement** 21 | **probe** 4 | **rect** 5 | **registry** 29 | **secondary** 11 | **shared** 91 | **special** 7
++**anchor** 88 | **bag** 8 | **data** 46 | **dispatch** 2 | **feature** 11 | **in-place** 8 | **map** 3 | **options** 5 | **placement** 21 | **probe** 5 | **rect** 5 | **registry** 29 | **secondary** 11 | **shared** 91 | **special** 7
+ 
+ Shared startup and direct registry callbacks use core isolation. Data covers declarative registrations. Anchor, secondary and rect denote owned fitters. Placement and in-place denote verified writes. Options identifies shared window fitting. Probe means an explicit provider method check. Feature and dispatch mark additional protected entry points. Bag and map indicate provider declarations. Special operations are listed below.
+ 
+@@ -82,7 +82,7 @@
+ | [DragonUI](../Bridges/DragonUI/) | DragonUI | feature, placement, registry | [dragonui-layout.lua](../tests/dragonui-layout.lua) |
+ | [DungeonsForever](../Bridges/DungeonsForever/) | DungeonsForever | anchor, shared | [bridge-dungeonsforever.lua](../tests/bridge-dungeonsforever.lua) |
+ | [EasyFishing](../Bridges/EasyFishing/) | EasyFishing | anchor, placement, shared | [bridge-easyfishing.lua](../tests/bridge-easyfishing.lua) |
+-| [EllesmereUI](../Bridges/EllesmereUI/) | EllesmereUI, EllesmereUIBags | bag, data, feature, in-place, placement, registry, secondary | [popup-bounds.lua](../tests/popup-bounds.lua) |
++| [EllesmereUI](../Bridges/EllesmereUI/) | EllesmereUI, EllesmereUIBags | bag, data, feature, in-place, placement, probe, registry, secondary | [popup-bounds.lua](../tests/popup-bounds.lua) |
+ | [ElvUI](../Bridges/ElvUI/) | ElvUI | bag, data, registry, special | [suite-hud-editors.lua](../tests/suite-hud-editors.lua) |
+ | [EnhanceQoL](../Bridges/EnhanceQoL/) | EnhanceQoL | anchor, shared | [bridge-enhanceqol.lua](../tests/bridge-enhanceqol.lua) |
+ | [FlareUI](../Bridges/FlareUI/) | FlareUI | data | [bridge-data-registration.lua](../tests/bridge-data-registration.lua) |
+diff --git a/docs/BRIDGE_UPDATES.md b/docs/BRIDGE_UPDATES.md
+new file mode 100644
+--- /dev/null
++++ b/docs/BRIDGE_UPDATES.md
+@@ -0,0 +1,60 @@
++# Handling addon updates on Forever
++
++## Findings and design
++
++The [QA7d investigation](audits/forever-reload-1227/qa7d-release.md) measured 520 pixels of overlap after Chattynator 250 → 251. Publisher files 10366901 and 10688436 have identical API/Main.lua and Display/Main.lua after newline normalization. Display/Main.lua saves a window's point and dimensions on resize. We can adjust a native clamp without writing either value. A new release number alone should never disable that option.
++
++EllesmereUI files 10637894 and 10675455 show the opposite risk. Between 10.2.5 and 10.2.6 Unlock Mode added handling for explicit chat screen points on discard. A saved center choice can look exactly like a wizard default. Never infer permission from coordinates alone. [EllesmereUI's plugin API](https://github.com/EllesmereGaming/EllesmereUI/blob/main/PLUGINS_API.md) versions public capabilities separately. Existing Offhand integrations also depend on private registrations, callbacks and linked positions, outside the scope of a [public semantic version contract](https://semver.org/).
++
++Use [feature detection](https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Testing/Feature_detection) for reversible operations. Validate ownership, methods, user intent and current geometry together. Revalidate on the existing refresh cycle, release only adjustments we still own, and retry when the provider is ready. Do not remember permissions by version alone. For operations that can write a profile, move a chain, identify anonymous widgets or change saved anchors, require a feature-specific review. Keep existing safety guards for combat, input, Edit Mode, handoff and logout.
++
++## Implementation plan
++
++| Step | Recommended model and effort | Reason | Dependency | Acceptance check |
++| --- | --- | --- | --- | --- |
++| 1. Compare installed and archived sources by feature | Sol Medium | Distinguish harmless rebuilds from changed semantics | Forever 1.60.1.71619 and the QA7d baseline | Identify affected files on real upgrade pairs and a same-version edit |
++| 2. Challenge write boundaries | Astra High | A transient point can become a persistent edit | Step 1 | Review consent, unknown versions, mixed modules and cleanup independently |
++| 3. Change the two affected bridges | Sol Medium | Keep checks beside the code that owns each operation | Steps 1–2 | A compatible unseen Chattynator can use approved Gamepad insets. Named, registered visual defaults can survive a compatible EllesmereUI update. Unsafe features remain restricted |
++| 4. Automate update triage | Sol Medium | Give maintainers a focused list of changed dependencies and retests | Step 1 | Compare local sources without executing them, distinguish source and metadata drift, report partial installs, and fail a strict check on drift |
++| 5. Validate and stage privately | Sol Medium | Separate source replays, simulated changes and real interactions | Steps 3–4 | Run Lua, checker, bridge audit and publisher replays. Compare installed files. Record the live scopes actually exercised, preserve profiles and remove test-only files |
++
++## Review rules
++
++* Chattynator Gamepad fit requires the primary window, a nonempty profile and approval for this placement. On an unfamiliar version require the known handler and child relationships. Leave zone serialization, point changes, local scaling and provider recovery on reviewed paths.
++* EllesmereUI named defaults require consistent module identity, existing named frames, known default and live points, and no links or explicit position. Keep chat, linked bars, captured rows, private hooks and anonymous frames on reviewed module sets. Evaluate the core and the particular module together. Keep transfer and profile editing on their previous separate reviews.
++* Maintain a source inventory per feature. File changes request inspection. Metadata changes request a version review. Neither grants write permission. Before advancing a baseline review additions, deletions and relevant diffs, replay the installed provider and exercise the affected paths in the target client. Keep release receipts separate.
++* For other bridges, prioritize high-impact failures found by the same comparison. Reuse the ownership and cleanup tests before promoting any operation to version-independent behavior. Do not relax editor, save or import paths from the results of a visual-only test.
++
++## Chat startup checks
++
++Record the primary frame at world entry, loading screen dismissal, and each of the first updates. Include enough time to catch the deferred EllesmereUI saved-position pass. A steady final screenshot can miss a one-update return to the old point. Check keyboard reload, Gamepad reload, mode return, both workspace sides and the single window. Log coordinates and scale only. A geometry trace cannot show which updates reached a physical display.
++
++Replay a reviewed Chattynator keyboard zone only on the first entry with an exact Companion rectangle. Leave other panels on their ordinary display timer. For EllesmereUI check the wizard point, module versions, independent ownership, hidden state, custom screen point, sizing and pending edits before fitting chat. Recheck after the provider positions its panels and completes its deferred saved-position pass. Stop early correction after the second update, even when the provider is unavailable.
++
++## Checking an update
++
++The regular compatibility command automatically compares tracked local providers when the installed Offhand path is under `_forever_/Interface/AddOns`. The JSON report has a `provider_updates` section. For an offline copy, pass the AddOns directory to the standalone tool. The scan never loads provider code.
++
++```powershell
++$addons = "C:/Games/World of Warcraft/_forever_/Interface/AddOns"
++python scripts/bridge_updates.py $addons --strict
++python scripts/check-compatibility.py --installed "$addons/Offhand" --report dist/compatibility.json
++```
++
++Use `--candidate-id` with the installed private build. Add `--require-unchanged-providers` to make unexpected changes fail the installed check. A missing optional addon is listed as absent. A missing required core, mixed suite, new tracked module, malformed metadata or changed files requires review. The strict check also fails an empty scan. The normal check reports changes without blocking the investigation. The existing release check remains independent.
++
++The [source inventory](bridge-sources.json) records the observed versions and grouped SHA-256 digests of Lua, XML and TOC files under the tracked folders. It includes files for inactive clients. A digest change can come from a comment or an unused file. Compare the relevant files before deciding what to change. The scanner normalizes newline encoding, a UTF-8 BOM and the primary manifest's version line. It includes file paths, load order and other manifest fields. No provider source, profile or chat content is stored. A matching inventory establishes only source identity.
++
++For an update to a private integration, inspect the affected settings and callbacks, including cancellation, pending work and persistence. Use the real provider version in replays. In the combined Forever QA checkout run the relevant commands below, then check the live return to a single display and both Mainhand orientations. Track skipped cases separately.
++
++```powershell
++python scripts/check-zone-providers.py --installed-addons $addons --replay
++lua scripts/test-ellesmere-layouts.lua "$addons/EllesmereUI"
++lua scripts/test-ellesmere-bridge.lua "$addons/EllesmereUI"
++python scripts/audit-ellesmere-anchors.py $addons
++python scripts/bridge_updates.py $addons --snapshot dist/provider-candidate.json
++```
++
++The zone provider check compares the latest stable file once per publisher project. A new file fails that check while tests for previously reviewed, digest-matched archives continue. Compare an installed addon against its own reviewed version. A publisher upgrade alone never authorizes executing new source.
++
++The snapshot must be new and outside AddOns. Compare it with the checked-in inventory and adopt only the inspected entries. Record the test evidence separately. The optional full-suite anchor audit has its own baseline. A changed runtime source or ZIP still needs the applicable live release checks.
+diff --git a/docs/bridge-sources.json b/docs/bridge-sources.json
+new file mode 100644
+--- /dev/null
++++ b/docs/bridge-sources.json
+@@ -0,0 +1,121 @@
++{
++  "Baganator": {
++    "groups": {
++      "manifests": "5ed035e6f9ca9a0f033d8357f7d9fc26c314e48c4921d761e87632b572712691",
++      "other sources": "1a02ef2b111c2f1f5266ea7ddc332f02715b434c35eca5a69f49239bb5098a81",
++      "view and persistence": "00903b7e3249be6157bcc3c536b72804525f3f9c7b74fc0afc80a5ade27affef"
++    },
++    "version": "878"
++  },
++  "Chattynator": {
++    "groups": {
++      "manifests": "e6ee2dbb3298dfd0c03f3a54d9f0beb1ee0f2c918463f47bd80e692764e9142a",
++      "other sources": "13f25367ff31532136c72e9c644afb875e23961103665a344c5e29abcdfad12e",
++      "profile and lifecycle": "6e7108e15582f9a113dbc913b867b11e5144411123153f348d0ed804e75cf8a5",
++      "tabs and messages": "68329c31934420fc0bcd6102a16bd83aa0d4a3cb9b933ebce14a0bc9679b02de",
++      "window and handler": "18c42524b89e1285458569eec1d0838c03c66bb8bfb04c40524b10373d9c5337"
++    },
++    "version": "251"
++  },
++  "DefaultUIPlusPlus": {
++    "groups": {
++      "manifests": "f8d61c3c58857e8492534b123f9dc9647b2ecb2979831081294fba19f9366fd6",
++      "other sources": "665e22d286eee84c2913ca1edee639f7e66e671512b35740244de82947ab95f6"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_ActionBars": {
++    "groups": {
++      "manifests": "aa2a7ea7310bfc30dcfd13be870ecbd42182502a4ac8c558685f04ef2ff68a6b",
++      "other sources": "b8d19cbf0bea78ab09389bf77c2531180c0ff922fd8b25d4dda8cfd43591874a"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_UnitFrames": {
++    "groups": {
++      "manifests": "c156ee11981a53aa7f483c5d1f61849d5d574f9255348412d8d1873ce1267d81",
++      "other sources": "3694b4dacc137001c370742897d0551c23a0d31da4e32be38d3674fd9e59a120"
++    },
++    "version": "v0.8.8"
++  },
++  "EllesmereUI": {
++    "groups": {
++      "manifests": "341dbaa81c83591bad63c1f3dfb5a4153afe8443d290a70d922968a2dcf98617",
++      "other sources": "ee2f8ab7f4be71e48404b14de361b5a5977b08715d855e7b0c7c7c699bc5434e",
++      "unlock and anchors": "3fef153e501dd0b216760420806cb2e04c40330daf2f69dc773c833dc2212108",
++      "wizard and profiles": "73a0d1271552240790256a6328329576bcc51560995424c8e54a104e46928a9a"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIActionBars": {
++    "groups": {
++      "labels and buttons": "7a4520fa4f2c32775d8d5743fa6b3c919049f0852b7d63783761e12c36592403",
++      "manifests": "5c32ac849dafbb1cc4be721d0d092f03f7e26185efbea11674c8a2eeae8b6978",
++      "other sources": "2691a7f7296f9fe434f182044d0c1e5e345b0170dc8ba36643d1551f0243b219",
++      "placement and capture": "09a8659df85792f85652416ecfdce086e75ea0a1cab31d914ab3a6161dd66a1e"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIChat": {
++    "groups": {
++      "manifests": "e5b3c4f8f4ed8aca467c8bccc7c0d6f8becc3d1ae1d80cfaf6e077a0a72dc973",
++      "other sources": "a7ae880830d52cfdc1b00094904c15e00334a664b76725c75574cf21ab4690f4",
++      "position and restore": "f714a4e81540b918d7af8dafa887db679a7b73575531e54998acfb99497ae2a9"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIForeverEssentials": {
++    "groups": {
++      "manifests": "3924d7b00fa27be0a4eaf04d5508ee80a107d07c5776ccd742f49d1247309a4b",
++      "other sources": "98e82092a6a51a2c348f17a93a60a240a266b335459e796817e9c5db238ec61d",
++      "visual defaults": "95ac2b4ad5b9ea3bfdee1983c74e095b05de172237eab5893001bc5ca9d051f9"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIQoL": {
++    "groups": {
++      "alerts and arrow": "01e59b9f50614bb1d1f6261b60a0c18a14b5ddb2db31f3686b938709781ef80f",
++      "manifests": "c0f31c22462c3cd35db2c9fe4cfadb07d21f0e32d2669c3754154207e853b294",
++      "other sources": "2a8b870cedc142261f36edb586e31a0d4b9da74a2f18c9ae090db9cfee39095b"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIUnitFrames": {
++    "groups": {
++      "layout and lifecycle": "054aa90bc2ab80c67fa59b36f30572b8ea75aba8a9eccff0d8ae70973f21d7da",
++      "manifests": "db5e18e9c7412a0935609ef49395fc5913ea12f4920f34f839d48bbba8fb887d",
++      "other sources": "4dec07ad2943ee7d9ed9d904148d690e43b685625d04c9f196f60ec450ad4654"
++    },
++    "version": "10.2.6"
++  },
++  "ElvUI": {
++    "groups": {
++      "editor and HUD": "b8f962ba88cbbe0f4e0278c07929bb238c1db0b155b2e186f9f6a011dcc72361",
++      "manifests": "90f0debc66a0e81d72fa47cfc08c6a629d0e6350b22fdfbf48f08c3a8a4274fc",
++      "other sources": "87a8f100ffe98d52b022ce60679dc8c7238530e1dae5806adcb32f8b3f438f35"
++    },
++    "version": "v16.04"
++  },
++  "Formwise": {
++    "groups": {
++      "manifests": "44533529c583e2a681f373207a309d937aa60fde92efadf339f7b9739a8d28f5",
++      "other sources": "c4eab90a2c341fa8aa2f63e81360246898620e391d1f5d19dc292203bd2bd5e6"
++    },
++    "version": "1.7.0"
++  },
++  "OpenMap": {
++    "groups": {
++      "manifests": "99263f56909a2585921a3bd438b11e8554cb2a1b482862bf18a6c0f916a3a827",
++      "other sources": "ab421374ae2aa9379eb29ff9f50b45b757efee852b2fb75ae207e50f563de019",
++      "window": "475e1177327f8714449be3b4368bb2e2586cf35829dddd203de985fa70979524"
++    },
++    "version": "v0.8.19.2"
++  },
++  "Syndicator": {
++    "groups": {
++      "manifests": "b41c37c80c87ff178ac7835d1311e230e7213c81df5c7e2f6e1c7c6e3353f4c1",
++      "other sources": "a581631905f020c53409f01dae9348740480ce04983cd684c155ecbfdfbaf2a3"
++    },
++    "version": "296"
++  }
++}
+diff --git a/scripts/bridge_updates.py b/scripts/bridge_updates.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/bridge_updates.py
+@@ -0,0 +1,153 @@
++"""Compare local Forever provider sources without importing or running addon code."""
++import argparse
++import hashlib
++import json
++from pathlib import Path
++import re
++import sys
++
++BASELINE = Path(__file__).resolve().parents[1] / "docs" / "bridge-sources.json"
++# First matching rule wins. Cover every other source in the module too,
++# including added files and changes to TOC loading order.
++RULES = {
++    "Chattynator": [
++        ("window and handler", r"^(API/Main|Display/Main)\.lua$"),
++        ("profile and lifecycle", r"^Core/(Config|Initialize|Constants|Utilities)\.lua$"),
++        ("tabs and messages", r"^Display/")],
++    "EllesmereUI": [
++        ("unlock and anchors", "Unlock|Anchor"),
++        ("wizard and profiles", "Wizard|Migration|Profile|SpecOverrides")],
++    "EllesmereUIActionBars": [
++        ("placement and capture", r"_(Layout|Setup|Bars|ApplyAll)\.lua$"),
++        ("labels and buttons", "Font|Secure|Button|Keybind")],
++    "EllesmereUIChat": [("position and restore", "Position|Init")],
++    "EllesmereUIUnitFrames": [("layout and lifecycle", "Lifecycle|Layout|Position|Init|Engine")],
++    "EllesmereUIForeverEssentials": [("visual defaults", "JunkItems|ActiveForm|Fishing|LootFeed")],
++    "EllesmereUIQoL": [("alerts and arrow", "Alert|Waypoint|Durability")],
++    "Baganator": [("view and persistence", "View|Backpack|Anchor|Position|Config")],
++    "Syndicator": [], "Formwise": [],
++    "OpenMap": [("window", r"^(API|Core|Init|Map/(Window|WorldMap))\.lua$")],
++    "DefaultUIPlusPlus": [], "DefaultUIPlusPlus_ActionBars": [], "DefaultUIPlusPlus_UnitFrames": [],
++    "ElvUI": [("editor and HUD", "Mover|Profile|ActionBar|UnitFrame")],
++}
++RETEST = {
++    "Chattynator": "Gamepad fit, drag/resize, workspace reload and disable",
++    "EllesmereUI": "wizard replay, both Mainhand sides, Unlock discard and restore",
++    "EllesmereUIChat": "explicit chat anchors, Gamepad and keyboard return",
++    "EllesmereUIActionBars": "bar cascade, 4–8, label scaling and custom positions",
++    "EllesmereUIUnitFrames": "player/target, profile and side switch",
++    "EllesmereUIForeverEssentials": "named defaults, linked/custom widgets and restore",
++    "EllesmereUIQoL": "warnings, waypoint and restore",
++    "Baganator": "backpack handoff, toggle, close and restart",
++    "Syndicator": "Baganator load order and view handoff",
++    "Formwise": "resize and font ownership",
++    "OpenMap": "reviewed OpenMap replays and workspace restart",
++    "ElvUI": "editor ownership and resize",
++}
++VERSION = re.compile(rb"(?im)^##[ \t]*Version[ \t]*:[ \t]*([^\n]*)$")
++
++
++def fingerprint(folder):
++    groups = {}
++    version = None
++    toc = folder / (folder.name + "_Camelot.toc")
++    if not toc.is_file():
++        toc = folder / (folder.name + ".toc")
++    for path in sorted(folder.rglob("*")):
++        suffix = path.suffix.lower()
++        if suffix not in (".lua", ".xml", ".toc") or not path.is_file():
++            continue
++        if not path.resolve().is_relative_to(folder.resolve()):
++            raise ValueError(f"External source in {folder.name}")
++        name = path.relative_to(folder).as_posix()
++        source = path.read_bytes().removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n").replace(b"\r", b"\n")
++        if path == toc:
++            fields = VERSION.findall(source)
++            if len(fields) == 1:
++                version = fields[0].decode("utf-8").strip()
++                source = VERSION.sub(b"## Version:", source)
++        group = next((label for label, pattern in RULES[folder.name] if re.search(pattern, name, re.I)), "other sources")
++        if suffix == ".toc":
++            group = "manifests"
++        # Include the path so additions, renames and removals are observable.
++        groups.setdefault(group, []).append(name.encode() + b"\0" + hashlib.sha256(source).digest())
++    return {"version": version, "groups": {
++        key: hashlib.sha256(b"".join(sorted(values))).hexdigest() for key, values in groups.items()}}
++
++
++def inventory(root):
++    if not root.is_dir():
++        raise ValueError("Expected a Forever AddOns folder")
++    return {name: fingerprint(root / name) for name in RULES if (root / name).is_dir()}
++
++
++def changes(expected, current):
++    for name, new in sorted(current.items()):
++        old = expected.get(name, {})
++        before, after = old.get("groups", {}), new["groups"]
++        groups = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
++        reasons = []
++        if not new["version"]:
++            reasons.append("missing or ambiguous version")
++        if not old:
++            reasons.append("new provider")
++        elif groups:
++            reasons.append("source")
++        elif old.get("version") != new["version"]:
++            reasons.append("metadata only")
++        suite = next((s for s in ("EllesmereUI", "DefaultUIPlusPlus") if name != s and name.startswith(s)), None)
++        if suite and (suite not in current or current[suite]["version"] != new["version"]):
++            reasons.append("missing or mismatched core")
++        if name == "Baganator" and "Syndicator" not in current:
++            reasons.append("missing Syndicator")
++        if reasons:
++            yield {"module": name, "from": old.get("version"), "to": new["version"], "reasons": reasons,
++                   "groups": groups, "retest": RETEST.get(name, "HUD layout and editor handoff")}
++
++
++def compare(root, baseline=BASELINE):
++    expected = json.loads(baseline.read_text(encoding="utf-8"))
++    current = inventory(root)
++    return {"checked": sorted(current), "absent": sorted(expected.keys() - current.keys()),
++            "review": list(changes(expected, current))}
++
++
++def display(result):
++    print(f"Forever provider sources: {len(result['checked'])} installed, {len(result['review'])} need review")
++    for row in result["review"]:
++        print(f"  {row['module']} {row['from']} -> {row['to']} ({', '.join(row['reasons'])})")
++        if row["groups"]:
++            print("    Changed: " + ", ".join(row["groups"]))
++        print("    Retest: " + row["retest"])
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("addons", type=Path)
++    parser.add_argument("--baseline", type=Path, default=BASELINE)
++    parser.add_argument("--snapshot", type=Path, help="Create a new comparison file outside AddOns")
++    parser.add_argument("--strict", action="store_true", help="Fail on changes or an empty scan")
++    args = parser.parse_args()
++    if args.snapshot and args.strict:
++        parser.error("Snapshot creation cannot certify a comparison")
++    try:
++        if args.snapshot:
++            if args.snapshot.resolve().is_relative_to(args.addons.resolve()):
++                raise ValueError("Keep snapshots outside AddOns")
++            data = inventory(args.addons)
++            if not data or any(not module["version"] for module in data.values()):
++                raise ValueError("No supported modules or incomplete provider metadata")
++            with args.snapshot.open("x", encoding="utf-8", newline="\n") as out:
++                json.dump(data, out, indent=2, sort_keys=True)
++                out.write("\n")
++            return 0
++        result = compare(args.addons, args.baseline)
++        display(result)
++        return int(args.strict and (not result["checked"] or bool(result["review"])))
++    except (OSError, ValueError) as error:
++        print(f"Scan incomplete: {error}", file=sys.stderr)
++        return 2
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/check-compatibility.py b/scripts/check-compatibility.py
+--- a/scripts/check-compatibility.py
++++ b/scripts/check-compatibility.py
+@@ -261,11 +261,21 @@
+     parser.add_argument("--require-fresh-live", action="store_true",
+                         help="Fail if recorded live evidence predates the relevant source; does not certify deferred cases")
+     parser.add_argument("--report", help="Optional JSON report output path")
++    parser.add_argument("--require-unchanged-providers", action="store_true",
++                        help="Fail on changes to installed Forever provider sources or versions")
+     args = parser.parse_args()
+     if args.candidate_id is not None and (not args.installed or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", args.candidate_id)):
+         parser.error("--candidate-id requires --installed and a valid package candidate ID")
+     try:
+         result = run_checks(ROOT, args)
++        if args.installed:
++            addons = Path(args.installed).resolve().parent
++            if addons.parent.parent.name.casefold() == "_forever_" or args.require_unchanged_providers:
++                from bridge_updates import compare, display
++                result["provider_updates"] = compare(addons)
++                display(result["provider_updates"])
++        elif args.require_unchanged_providers:
++            parser.error("--require-unchanged-providers requires --installed")
+         if args.report:
+             report = Path(args.report)
+             report.parent.mkdir(parents=True, exist_ok=True)
+@@ -293,6 +303,11 @@
+                 print(f"  {name}")
+             if status["deferred"]:
+                 print("  Still deferred: " + ", ".join(status["deferred"]))
++        if args.require_unchanged_providers:
++            updates = result["provider_updates"]
++            if not updates["checked"] or updates["review"]:
++                print("Provider review required or no supported providers found")
++                return 1
+         if result["installed_differences"]:
+             print("Installed addon differs from this checkout:")
+             for name in result["installed_differences"]:
+diff --git a/scripts/check-zone-providers.py b/scripts/check-zone-providers.py
+--- a/scripts/check-zone-providers.py
++++ b/scripts/check-zone-providers.py
+@@ -9,14 +9,16 @@
+ import subprocess
+ import tempfile
+ from urllib.request import Request, urlopen
+-from zipfile import ZipFile
++from zipfile import BadZipFile, ZipFile
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ FOREVER = 88568
+ REVIEWED = (
+     ("Baganator", 914482, 878, 10537166, "85f0a11b1824d34de5f0ce59f4bab6b0846b9a290a7158bcd34359490fd1cba1"),
++    ("Baganator", 914482, 879, 10692411, "50245aa6b61cc02202a78ccb6427763506ca2976e15547a432afcad5f371fa7d"),
+     ("Syndicator", 988370, 296, 10457115, "4c1dd25119d40c6d83553afce170dbaba4657555cb1d8f839b51d775e02ea80f"),
+     ("Chattynator", 1273281, 250, 10366901, "892f6549d3e968c4fda29eeecfcc9a705836180492ad709801900c8ba8c23657"),
++    ("Chattynator", 1273281, 251, 10688436, "aeb995e9260ef27bf013599ac41e3b361f54f31bc6ccc0a7e29f5f91c9aa1734"),
+ )
+ RUNTIME = {".lua", ".toc", ".xml"}
+ 
+@@ -42,11 +44,15 @@
+     return max(candidates, key=lambda row: (row["dateCreated"], row["id"]))
+ 
+ 
+-def check(name, project, version, file_id, digest):
++def check_latest(name, project, version, file_id, digest):
+     filename = f"{name}-{version}.zip"
+     latest = current_forever_file(project)
+     if latest["id"] != file_id or latest["fileName"] != filename:
+         raise ValueError(f"{name} has an unreviewed Forever file {latest['id']} ({latest['fileName']})")
++
++
++def check(name, project, version, file_id, digest):
++    filename = f"{name}-{version}.zip"
+     folder, file = divmod(file_id, 1000)
+     data = fetch(f"https://edge.forgecdn.net/files/{folder}/{file}/{filename}", 8 * 1024 * 1024)
+     if hashlib.sha256(data).hexdigest() != digest:
+@@ -73,7 +79,7 @@
+     lua = shutil.which("lua") or shutil.which("lua.exe")
+     if not lua:
+         raise ValueError("Lua 5.1 is required for the provider replay")
+-    source = chat_archive.read("Chattynator/Display/Main.lua").decode("utf-8-sig")
++    source = chat_archive.read("Chattynator/Display/Main.lua").decode("utf-8-sig").replace("\r\n", "\n")
+     vendor_saves = ["local addonTable = ..."]
+     for method in ("SavePosition", "SaveSize"):
+         pattern = rf"^function addonTable\.Display\.ChatFrameMixin:{method}\(\).*?^end$"
+@@ -85,8 +91,48 @@
+         vendor = Path(directory) / "vendor-saves.lua"
+         vendor.write_text("\n".join(vendor_saves), encoding="utf-8")
+         subprocess.run([lua, "tests/workspace-chattynator.lua", str(vendor)], cwd=ROOT, check=True)
+-    for test in ("workspace-zones.lua", "baganator-persistence.lua", "bridge-baganator-seam.lua"):
+-        subprocess.run([lua, f"tests/{test}"], cwd=ROOT, check=True)
++
++
++def review(addons, run_tests):
++    failures = []
++    errors = (ValueError, OSError, KeyError, TypeError, BadZipFile, subprocess.CalledProcessError)
++    for name in dict.fromkeys(row[0] for row in REVIEWED):
++        pins = {row[2]: row for row in REVIEWED if row[0] == name}
++        try:
++            check_latest(*pins[max(pins)])
++        except errors as exc:
++            failures.append(f"{name} latest: {exc}")
++        installed = None
++        if addons:
++            try:
++                toc = (addons / name / f"{name}.toc").read_text(encoding="utf-8-sig")
++                versions = re.findall(r"(?mi)^##[ \t]*Version:[ \t]*(\d+)[ \t]*$", toc)
++                if len(versions) != 1 or int(versions[0]) not in pins:
++                    raise ValueError(f"unreviewed or ambiguous installed version {versions}")
++                installed = int(versions[0])
++            except errors as exc:
++                failures.append(f"{name} installed: {exc}")
++        # Check only pinned archives. Drift must fail the gate, but never
++        # suppress evidence from the other providers or trigger a new replay.
++        for version, entry in pins.items():
++            try:
++                with check(*entry) as archive:
++                    if version == installed:
++                        try:
++                            compare_installed(archive, name, addons)
++                        except errors as exc:
++                            failures.append(f"{name} {version} installed: {exc}")
++                    if name == "Chattynator" and run_tests:
++                        replay(archive)
++            except errors as exc:
++                failures.append(f"{name} {version}: {exc}")
++    if run_tests:
++        for test in ("workspace-zones.lua", "baganator-persistence.lua", "bridge-baganator-seam.lua"):
++            try:
++                subprocess.run(["lua", f"tests/{test}"], cwd=ROOT, check=True)
++            except errors as exc:
++                failures.append(f"{test}: {exc}")
++    return failures
+ 
+ 
+ def main():
+@@ -94,16 +140,9 @@
+     parser.add_argument("--installed-addons", type=Path, help="Compare an installed Interface/AddOns directory")
+     parser.add_argument("--replay", action="store_true")
+     args = parser.parse_args()
+-    try:
+-        for entry in REVIEWED:
+-            name = entry[0]
+-            with check(*entry) as archive:
+-                if args.installed_addons:
+-                    compare_installed(archive, name, args.installed_addons)
+-                if name == "Chattynator" and args.replay:
+-                    replay(archive)
+-    except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as exc:
+-        parser.exit(1, f"Panel provider review needed: {exc}\n")
++    failures = review(args.installed_addons, args.replay)
++    if failures:
++        parser.exit(1, "Panel provider review needed:\n  " + "\n  ".join(failures) + "\n")
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/scripts/test-ellesmere-bridge.lua b/scripts/test-ellesmere-bridge.lua
+--- a/scripts/test-ellesmere-bridge.lua
++++ b/scripts/test-ellesmere-bridge.lua
+@@ -9,8 +9,8 @@
+     local toc=assert(io.open(arg[1].."/../"..folder.."/"..folder..".toc","r"))
+     versions[folder]=toc:read("*a"):match("## Version:%s*([^%s]+)")
+     toc:close()
+-    assert(versions[folder]=="10.2" or versions[folder]=="10.2.2" or versions[folder]=="10.2.5",
+-        folder.." version changed, review replay assumptions")
++    -- Use the real metadata. The production bridge owns the review policy.
++    assert(versions[folder] and versions[folder]~="",folder.." missing version")
+     assert(versions[folder]==versions.EllesmereUI,folder.." does not match the EllesmereUI version")
+ end
+ print("Replaying EllesmereUI "..versions.EllesmereUI)
+diff --git a/tests/bridge-baganator-seam.lua b/tests/bridge-baganator-seam.lua
+--- a/tests/bridge-baganator-seam.lua
++++ b/tests/bridge-baganator-seam.lua
+@@ -120,4 +120,20 @@
+ open(810,703,523,574,1)
+ show()
+ assert(select(5,bag:GetPoint())==720 and writes==6, "allow the workspace above Mainhand")
++local versions={Baganator="878",Syndicator="296"}
++C_AddOns.GetAddOnMetadata=function(folder) return versions[folder] end
++local zone=provider.GetWorkspaceZoneBackpack
++assert(zone()==bag)
++versions.Baganator="879";assert(zone()==bag)
++versions.Syndicator="297";assert(not zone())
++versions.Syndicator="296";versions.Baganator="880";assert(not zone())
++versions.Baganator=nil;versions.Syndicator=nil;assert(not zone())
++versions.Baganator="879";versions.Syndicator="296"
++bag.parent={};assert(not zone(),"a reparented cached bag is no longer ours")
++bag.parent=UIParent;assert(zone()==bag)
++local other="Baganator_CategoryViewBackpackViewFrameblizzard"
++roots[other]=Client.Frame(other,UIParent)
++roots[other].IsVisible=roots[other].IsShown;roots[other]:Show()
++assert(not zone(),"two visible roots are ambiguous")
++assert(writes==6,"root discovery never writes")
+ print("PASS: Baganator reopen at workspace seam, scale, native drag and restore")
+diff --git a/tests/chat-workspace-persistence.lua b/tests/chat-workspace-persistence.lua
+--- a/tests/chat-workspace-persistence.lua
++++ b/tests/chat-workspace-persistence.lua
+@@ -1611,8 +1611,14 @@
+     Chattynator = {API = {GetHyperlinkHandler = function() return handler end}}
+     chat.GetID = function() return 1 end
+     chat.GetParent = function() return handler end
++    chat.IsForbidden = function() return false end
+     chat.IsProtected = function() return false end
+     chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 16, 17)
++    local previousMetadata = C_AddOns
++    C_AddOns = {GetAddOnMetadata=function() return "252" end}
++    bridge:Refresh("layout")
++    assert(chat:GetBottom()==17 and chat:GetLeft()==16, "no hidden point writes on an unreviewed provider")
++    C_AddOns.GetAddOnMetadata=function() return "251" end
+     bridge:Refresh("layout")
+     assert(chat:GetBottom() == 1682 and chat:GetLeft() == 16, "recover the saved portrait margin")
+     bridge:Refresh("tick")
+@@ -1628,6 +1634,7 @@
+     span.paddedDualDisplay = false
+     bridge:Refresh("layout")
+     assert(chat:GetLeft() == 1550 and chat:GetBottom() == 1800, "respect the player's new visible anchor")
++    C_AddOns = previousMetadata
+ 
+     -- Chattynator 250's saved workspace point at the right edge of the left
+     -- display, restored into a maximized 2560 x 1369 client (physical px).
+diff --git a/tests/forever-chattynator-gamepad.lua b/tests/forever-chattynator-gamepad.lua
+--- a/tests/forever-chattynator-gamepad.lua
++++ b/tests/forever-chattynator-gamepad.lua
+@@ -100,6 +100,28 @@
+ chat.w=501;refresh();clear();chat.w=500;refresh();fitted()
+ version="251";refresh();fitted()
+ version="252";refresh();clear()
++-- An unfamiliar build can prove the same clamp-only contract. The mock
++-- fails immediately if it sees a point, scale or persistence write.
++local function child(parent) return {IsForbidden=no,GetParent=function() return parent end} end
++ChattynatorHyperlinkHandler=owner
++chat.ScrollingMessagesWrapper=child(chat)
++chat.ScrollingMessages=child(chat.ScrollingMessagesWrapper)
++chat.ButtonsBar,chat.TabsBar=child(chat),child(chat)
++refresh();fitted()
++local get=Chattynator.API.GetHyperlinkHandler
++Chattynator.API.GetHyperlinkHandler=function() error("provider loading") end
++refresh();clear();Chattynator.API.GetHyperlinkHandler=get;refresh();fitted()
++for _,pair in ipairs({{chat,"TabsBar"},{chat,"StartSizing"},{chat,"GetID"},
++    {chat.ScrollingMessages,"GetParent"},{Chattynator.API,"GetHyperlinkHandler"},
++    {_G,"ChattynatorHyperlinkHandler"},{_G,"CHATTYNATOR_CURRENT_PROFILE"}}) do
++    local t,k=unpack(pair)
++    local old=t[k];t[k]=nil;refresh();clear();command("fit");clear()
++    t[k]=old;refresh();fitted()
++end
++CHATTYNATOR_CURRENT_PROFILE=" ";refresh();clear()
++CHATTYNATOR_CURRENT_PROFILE="DEFAULT";refresh();fitted()
++chat:SetClampRectInsets(0,34,0,0);refresh();assert(chat.inset==34)
++chat:SetClampRectInsets(0,0,0,0);command("fit");fitted()
+ version="251";refresh();fitted()
+ version="250";refresh();fitted()
+ chat.point[4]=-300;refresh();clear();assert(chat.point[4]==-300)
+diff --git a/tests/forever-ellesmere-defaults.lua b/tests/forever-ellesmere-defaults.lua
+--- a/tests/forever-ellesmere-defaults.lua
++++ b/tests/forever-ellesmere-defaults.lua
+@@ -138,6 +138,26 @@
+ versions.EllesmereUI="10.2.6"; tick(); assert(writes==n); versions.EllesmereUI="10.2.5"
+ versions.EllesmereUIForeverEssentials="10.2.50"; tick(); assert(writes==n+1)
+ versions.EllesmereUIForeverEssentials="10.2.5"; verify()
++-- A future matched installation exposes named roots without opting in
++-- anonymous widgets, private hooks, the wizard or profile operations.
++r.isSpanned=false;verify()
++for k in pairs(versions) do versions[k]="11.0-test" end
++r.isSpanned=true
++local getter=stance.element.getFrame
++stance.element.getFrame=function() error("would create a frame") end
++EllesmereUIActiveForm=nil
++tick();check(stance,stance.x,stance.y);check(arrow,0,arrow.y);check(bobber,bobber.x,bobber.y)
++assert(junk.point[4]>0 and not bridges.errors.EllesmereUI)
++EllesmereUIActiveForm=stance;stance.element.getFrame=getter
++tick();assert(stance.point[4]>0)
++r.isSpanned=false;verify()
++links.custom={target=stance.key}
++junk.settings.pos=junk.default
++r.isSpanned=true;n=writes;tick();assert(writes==n)
++links.custom=nil;junk.settings.pos=nil
++for k in pairs(versions) do versions[k]="10.2.6" end
++verify()
++for k in pairs(versions) do versions[k]="10.2.5" end
+ -- Explicitly saving the current translated point transfers ownership.
+ local saved={point="CENTER",relPoint="CENTER",x=arrow.point[4],y=arrow.point[5]}
+ arrow.settings.pos=saved
+diff --git a/tests/forever-ellesmere-gamepad-chat.lua b/tests/forever-ellesmere-gamepad-chat.lua
+--- a/tests/forever-ellesmere-gamepad-chat.lua
++++ b/tests/forever-ellesmere-gamepad-chat.lua
+@@ -42,7 +42,12 @@
+ local mod={ECHAT=panel}
+ EllesmereUI={_unlockRegisteredElements={ECHAT_MainChat=el},_ModuleNS={EllesmereUIChat=mod},
+     IsUnlockAnchored=function(k) return links[k]~=nil end,GetActiveProfileData=function() return profile end}
++local replay
++EllesmereUI._EnsureFallbackWatchers=function() end
+ hooksecurefunc=function(owner,key,fn)
++    if owner==EllesmereUI and key=="_EnsureFallbackWatchers" then
++        assert(not replay); replay=fn; return
++    end
+     assert(owner==panel and key=="PositionChatPanelsNow" and not hook)
+     hook=fn
+ end
+@@ -52,9 +57,40 @@
+     assert(x>=r.left and x+w<=r.right and y>r.height/2 and y+h<r.top,"chat outside safe area")
+     assert(saved.x==-847 and saved.y==-379)
+ end
+-tick();expected();tick();assert(hook and writes==1 and panels==1)
+-f.point=original;hook();expected();assert(writes==2 and panels==2)
+-f.point=original;mod._chatSizingActive=true;hook();tick();assert(writes==2);mod._chatSizingActive=nil
++local entry=addon.API.GetBridgeNamespace("EllesmereUI").EntryChat
++local transition=addon.API.IsGeometryTransitionActive
++addon.API.IsGeometryTransitionActive=function() return true end
++function GetPhysicalScreenSize() return 5120,1440 end
++local m={isSpanned=true,companionTopology=true,topologyStatus="READY",screenWidth=3900,screenHeight=1097,
++    physicalWidth=5120,physicalHeight=1440,gameLeft=r.left,gameRight=r.right,gameTop=r.top,gameBottom=r.bottom}
++addon.API.GetViewportMetrics=function() return m end
++m.screenWidth=3880;entry(EllesmereUI);m.screenWidth=3900
++cfg.chatScreenPoint="CENTER";entry(EllesmereUI);cfg.chatScreenPoint=nil
++links.other={fallback={target="ECHAT_MainChat"}};entry(EllesmereUI);links.other=nil
++combat=true;entry(EllesmereUI);combat=false
++assert(writes==0)
++local ns=addon.API.GetBridgeNamespace("EllesmereUI")
++local pulse={}
++function pulse:SetScript(event,fn) assert(event=="OnUpdate");self.run=fn end
++function CreateFrame() return pulse end
++ns.BeginChat(EllesmereUI);expected()
++f.point=original;hook();expected();assert(writes==2)
++pulse:run();pulse:run()
++assert(not pulse.run and not ns.entryChat)
++f.point=original;hook();assert(writes==2 and f.point==original)
++addon.API.IsGeometryTransitionActive=transition
++tick();expected();tick();assert(hook and replay and writes==3 and panels==3)
++-- Unlock discard in 10.2.6 can restore an explicit pick without changing x/y.
++versions.EllesmereUIChat,versions.EllesmereUI="10.2.6","10.2.6"
++f.point=original;cfg.chatScreenPoint="CENTER";hook();tick();assert(writes==3)
++cfg.chatScreenPoint=nil
++mod._chatReanchor=true;hook();tick();assert(writes==3);mod._chatReanchor=nil
++EllesmereUI._applyingSavedPositions=true;hook();tick();assert(writes==3);EllesmereUI._applyingSavedPositions=nil
++tick();expected();assert(writes==4)
++versions.EllesmereUIChat,versions.EllesmereUI="10.2.5","10.2.5"
++local previousWrites,previousPanels=writes,panels
++f.point=original;hook();expected();assert(writes==previousWrites+1 and panels==previousPanels+1)
++f.point=original;mod._chatSizingActive=true;hook();tick();assert(writes==previousWrites+1);mod._chatSizingActive=nil
+ r.left,r.right=0,1950;tick();expected()
+ r.isSpanned=false;tick();assert(f.point[4]==original[4] and f.point[5]==original[5])
+ r.isSpanned=true
+@@ -73,6 +109,8 @@
+ saved.x=-846;f.point[4]=-846;tick();assert(writes==n)
+ saved.x=-800;f.point[4]=-800;tick();assert(writes==n)
+ saved.x=-847;f.point[4]=-847.24;tick();expected()
+-saved.x=50;f.point={"CENTER",UIParent,"CENTER",50,0}
+-r.isSpanned=false;tick();assert(f.point[4]==50 and writes==n+1)
++f.point=original;EllesmereUI._applyingSavedPositions=true;replay();assert(writes==n+1)
++EllesmereUI._applyingSavedPositions=nil;replay();expected();assert(writes==n+2)
++saved.x=50;f.point={"CENTER",UIParent,"CENTER",50,0};replay()
++r.isSpanned=false;tick();assert(f.point[4]==50 and writes==n+2)
+ print("PASS native Gamepad UI wizard chat, both sides, reapply, custom points and restore")
+diff --git a/tests/forever-ellesmere-gamepad-sides.lua b/tests/forever-ellesmere-gamepad-sides.lua
+--- a/tests/forever-ellesmere-gamepad-sides.lua
++++ b/tests/forever-ellesmere-gamepad-sides.lua
+@@ -69,7 +69,8 @@
+ end
+ combat=true check(false,false) combat=false
+ external=true check(false,false) external=false
+-version="10.2.6" check(false,false) version="10.2.5"
++version="10.2.7" check(false,false)
++version="10.2.6" check(true,true) version="10.2.5"
+ metrics.paddedDualDisplay=false check(false,false) metrics.paddedDualDisplay=true
+ check(true,true) check(true,true)
+ metrics.controllerAimActive=false check(false,false) metrics.controllerAimActive=true
+@@ -108,6 +109,42 @@
+ local bg={GetEffectiveScale=UIParent.GetEffectiveScale,IsForbidden=function() return false end}
+ function bg:GetRect() local x,y=ChatFrame1:GetRect() return x-20,y-48,470,221 end
+ EllesmereUI._chatCFD=function() return {bg=bg} end
++-- When the stance chain just misses at startup, its final scale can
++-- still put it underneath chat. Reserve space before the root resizes.
++do
++    local stanceRect = EABBar_StanceBar.GetRect
++    function EABBar_StanceBar:GetRect() return 2490,120,96,30 end
++    function GetPhysicalScreenSize() return 7680,1440 end
++    metrics.physicalWidth,metrics.physicalHeight=7680,1440
++    metrics.screenWidth,metrics.screenHeight=5850,1097
++    metrics.gameLeft,metrics.gameRight,metrics.gameBottom,metrics.gameTop=1950,3900,0,1097
++    metrics.isSpanned,metrics.companionTopology,metrics.topologyStatus=true,true,"READY"
++    api.GetTargetHUDScale=function(m) assert(m==metrics);return .7*1.1 end
++    local entry=api.GetBridgeNamespace("EllesmereUI").EntryChat
++    entry(EllesmereUI)
++    local x,y=ChatFrame1:GetRect()
++    assert(math.abs(x-2016)<1 and math.abs(y-204*1.1)<1, "anticipate stance cleanup at the destination scale")
++    -- The saved bar offsets survive the temporary root scale and the
++    -- background is a deferred follower with an out-of-date rectangle.
++    local previous, oldRect = EllesmereUI._chatCFD, bg.GetRect
++    local delta=1097/2*(1-1/1.1)
++    EABBar_MainBar=make("MainBar",{{"CENTER",UIParent,"CENTER",0,0}})
++    function EABBar_MainBar:GetRect() return 2328,2+delta,558,45 end
++    function EABBar_StanceBar:GetRect() return 2490,120+delta,96,30 end
++    function bg:GetRect() return 2118,88,470,221 end
++    EllesmereUI._chatCFD=function() return {bg=bg,_bgIns={l=-20,b=-48}} end
++    local sync=0
++    EllesmereUI._ModuleNS.EllesmereUIChat.ECHAT._PositionChatPanelNow=function(f)
++        assert(f==ChatFrame1);sync=sync+1
++    end
++    ChatFrame1.points[1]={"CENTER",UIParent,"CENTER",-847,-379}
++    entry(EllesmereUI,true)
++    assert(math.abs(select(2,ChatFrame1:GetRect())-204*1.1)<1 and sync==1)
++    EllesmereUI._chatCFD,bg.GetRect=previous,oldRect
++    EABBar_MainBar,elements.MainBar=nil,nil
++    EABBar_StanceBar.GetRect=stanceRect
++    api.GetTargetHUDScale=nil
++end
+ refresh()
+ local _,bottom=bg:GetRect()
+ assert(bottom>=155 and bottom<160,"keep the input strip clear")
+diff --git a/tests/forever-resize-fonts.lua b/tests/forever-resize-fonts.lua
+--- a/tests/forever-resize-fonts.lua
++++ b/tests/forever-resize-fonts.lua
+@@ -311,8 +311,12 @@
+ assert(eab.HotKey.height == 12 and eab.Name.height == 12/r and eab.Count.height == 12/r)
+ -- On 71619 the 10.2.5 labels followed both accessibility fonts from
+ -- 12 to 21.731674... without a change to the configured font sizes.
+-for _, version in ipairs({"10.2.5", "unreviewed"}) do
++for _, version in ipairs({"10.2.5", "unreviewed", "10.2.6", "future", "mixed", "reparented"}) do
+     versions.EllesmereUIActionBars = version
++    versions.EllesmereUI = version == "mixed" and "10.2.5" or version
++    EABBar_MainBar = {}
++    eab.GetParent=function() return version~="reparented" and EABBar_MainBar or nil end
++    if version=="unreviewed" then EABBar_MainBar=nil end
+     width, normal.height, highlight.height = 2405, 12, 12
+     barStyle.keybindFontSize, barStyle.macroFontSize, barStyle.countFontSize = 12, 10, 14
+     eab.HotKey.height, eab.Name.height, eab.Count.height = 12, 10, 14
+@@ -321,7 +325,7 @@
+     width, normal.height, highlight.height = 5120, 12*factor, 12*factor
+     eab.HotKey.height, eab.Name.height, eab.Count.height = 12*factor, 10*factor, 14*factor
+     resize()
+-    local expected = version == "10.2.5" and 1 or factor
++    local expected = (version=="10.2.5" or version=="10.2.6" or version=="future") and 1 or factor
+     assert(eab.HotKey.height == 12*expected and eab.Name.height == 10*expected
+         and eab.Count.height == 14*expected, "EllesmereUI label resize " .. version)
+ end
+diff --git a/tests/test_bridge_updates.py b/tests/test_bridge_updates.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_bridge_updates.py
+@@ -0,0 +1,75 @@
++import importlib.util
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++
++SCRIPT = Path(__file__).resolve().parents[1] / "scripts/bridge_updates.py"
++spec = importlib.util.spec_from_file_location("bridge_updates", SCRIPT)
++updates = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(updates)
++
++
++class UpdateTest(unittest.TestCase):
++    def setUp(self):
++        temp = tempfile.TemporaryDirectory()
++        self.addCleanup(temp.cleanup)
++        self.root = Path(temp.name) / "AddOns"
++        self.module = self.root / "Chattynator"
++        self.toc = self.module / "Chattynator.toc"
++        self.source = self.module / "Display/Main.lua"
++        self.source.parent.mkdir(parents=True)
++        self.toc.write_bytes(b"## Version: 250\nDisplay/Main.lua\n")
++        self.source.write_bytes(b"error('must not execute')\n")
++        self.base = updates.inventory(self.root)
++
++    def changes(self):
++        return list(updates.changes(self.base, updates.inventory(self.root)))
++
++    def test_packaging_and_metadata(self):
++        self.source.write_bytes(b"\xef\xbb\xbferror('must not execute')\r\n")
++        self.assertEqual(self.changes(), [])
++        self.toc.write_bytes(b"## Version: 252\r\nDisplay/Main.lua\r\n")
++        self.assertEqual(self.changes()[0]["reasons"], ["metadata only"])
++        self.toc.write_bytes(b"## Version: 252\nother.lua\n")
++        self.assertEqual(self.changes()[0]["groups"], ["manifests"])
++
++    def test_same_version_change_and_addition(self):
++        self.source.write_text("return false")
++        self.assertEqual(self.changes()[0]["groups"], ["window and handler"])
++        self.source.unlink()
++        (self.module / "extra.xml").write_text("<Ui/>")
++        self.assertEqual(self.changes()[0]["groups"], ["other sources", "window and handler"])
++
++    def test_mixed_and_partial(self):
++        name = "EllesmereUIChat"
++        folder = self.root / name
++        folder.mkdir()
++        (folder / (name + ".toc")).write_text("## Version: 10.2.6")
++        self.assertIn("missing or mismatched core", self.changes()[0]["reasons"])
++        core = self.root / "EllesmereUI"
++        core.mkdir()
++        (core / "EllesmereUI.toc").write_text("## Version: 10.2.5")
++        self.assertIn("missing or mismatched core", self.changes()[1]["reasons"])
++        (core / "EllesmereUI.toc").write_text("## Version: 10.2.6")
++        self.assertEqual(self.changes()[1]["reasons"], ["new provider"])
++
++    def test_metadata_and_optional_module(self):
++        self.toc.write_text("## Version: 250\n## Version: 251")
++        self.assertIn("missing or ambiguous version", self.changes()[0]["reasons"])
++        self.assertEqual(list(updates.changes(self.base, {})), [])
++
++    def test_strict_and_snapshot(self):
++        destination = self.root.parent / "new.json"
++
++        def run(*args):
++            return subprocess.run([sys.executable, SCRIPT, self.root, *args], capture_output=True).returncode
++
++        self.assertEqual(run("--snapshot", self.root / "reject.json"), 2)
++        self.assertEqual(run("--snapshot", destination), 0)
++        self.assertEqual(run("--snapshot", destination), 2)
++        self.assertEqual(run("--strict", "--baseline", destination), 0)
++        self.source.unlink()
++        self.assertEqual(run("--strict", "--baseline", destination), 1)
++        self.assertEqual(run("--baseline", destination), 0)
+diff --git a/tests/test_zone_providers.py b/tests/test_zone_providers.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_zone_providers.py
+@@ -0,0 +1,42 @@
++"""Keep publisher checks independent from verified archive replays."""
++from contextlib import nullcontext
++import importlib.util
++from pathlib import Path
++import tempfile
++import unittest
++from unittest.mock import patch
++
++spec = importlib.util.spec_from_file_location("zones", Path(__file__).resolve().parents[1] / "scripts/check-zone-providers.py")
++zones = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(zones)
++
++
++class ZoneChecks(unittest.TestCase):
++    def test_drift_and_broken_archive_do_not_skip_other_pins(self):
++        def get(name, project, version, file_id, digest):
++            if version == 879:
++                raise zones.BadZipFile("broken")
++            return nullcontext(version)
++
++        with patch.object(zones, "current_forever_file", return_value={"id": 0, "fileName": "new.zip"}) as latest, \
++                patch.object(zones, "check", side_effect=get), patch.object(zones, "replay") as replay, \
++                patch.object(zones.subprocess, "run") as run:
++            failures = zones.review(None, True)
++        self.assertEqual(len(failures), 4)
++        self.assertEqual(latest.call_count, 3)
++        self.assertIn("Baganator 879: broken", failures)
++        self.assertEqual([call.args[0] for call in replay.call_args_list], [250, 251])
++        self.assertEqual(run.call_count, 3)
++
++    def test_compare_installed_only_to_its_reviewed_version(self):
++        with tempfile.TemporaryDirectory() as tmp, patch.object(zones, "check_latest"), \
++                patch.object(zones, "check", side_effect=lambda *pin: nullcontext(pin[2])), \
++                patch.object(zones, "compare_installed") as compare:
++            addons = Path(tmp)
++            for name, version in (("Baganator", 878), ("Chattynator", 252), ("Syndicator", 296)):
++                (addons / name).mkdir()
++                (addons / name / f"{name}.toc").write_text(f"## Version: {version}\n")
++            failures = zones.review(addons, False)
++            self.assertEqual(len(failures), 1)
++            self.assertIn("Chattynator installed", failures[0])
++            self.assertEqual([call.args[0] for call in compare.call_args_list], [878, 296])
+diff --git a/tests/workspace-chattynator.lua b/tests/workspace-chattynator.lua
+--- a/tests/workspace-chattynator.lua
++++ b/tests/workspace-chattynator.lua
+@@ -106,6 +106,33 @@
+ assert(zone:GetWindow()==frame and zone:Place(frame,1250,730,.9))
+ assert(zone:Matches(frame,1250,730,.9) and zone:Release())
+ assert(frame.point[1]=="BOTTOM" and frame.point[2]==UIParent and frame.point[4]==-270)
++-- On UI reload a current display may still be debouncing. Replay the
++-- existing assignment during this one entry without opening a drag path.
++local m = {physicalWidth=4200,physicalHeight=1600,screenWidth=2100,screenHeight=800,
++    topologyStatus="READY",isSpanned=true,companionTopology=true}
++function GetPhysicalScreenSize() return 4200,1600 end
++function UIParent:GetHeight() return 800 end
++addon.API.IsEnabled,addon.API.IsGeometryTransitionActive = Yes,Yes
++addon.API.GetViewportMetrics = function() return m end
++assert(not zone:GetWindow())
++for _,k in ipairs({"physicalWidth","screenHeight","topologyStatus","companionTopology"}) do
++    local value = m[k]
++    m[k] = type(value)=="number" and value-1 or false
++    bridge:BeginSession()
++    assert(frame.point[2]==UIParent)
++    m[k] = value
++end
++combat = true
++bridge:BeginSession()
++combat = false
++addon._hasEnteredWorld = true
++bridge:BeginSession()
++assert(frame.point[2]==UIParent)
++addon._hasEnteredWorld = false
++bridge:BeginSession()
++assert(zone:Matches(frame,1250,730,.9) and not zone:GetWindow())
++assert(zone:Release() and frame.point[4]==-270 and frame.scale==1)
++addon.API.IsGeometryTransitionActive = No
+ version = "252"
+ assert(not zone:GetWindow() and not zone:Place(frame, 1250, 730, 1))
+ print("PASS: Chattynator zone move, provider save, rollback boundaries and version guard")

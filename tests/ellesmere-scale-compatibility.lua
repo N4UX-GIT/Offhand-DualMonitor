@@ -128,6 +128,77 @@ do
         combat=false
         assert(fonts==(v==.62 and 2 or 1),'hidden, inactive or combat tracker was refreshed')
     end
+    -- Only the reviewed Gamepad queue can be requested directly. Tracker
+    -- remeasurement still runs on the timer with the original safety checks.
+    local oldAddOns = C_AddOns
+    local api = scaleAddon.API
+    local gamepad, forever, core, unit = true, true, "10.2.7", "10.2.7"
+    api.IsForeverClient = function() return forever end
+    api.IsNativeGamepadInterface = function() return gamepad end
+    C_AddOns = {GetAddOnMetadata = function(name, key)
+        assert(key == "Version")
+        if name == "EllesmereUI" then return core end
+        if name == "EllesmereUIUnitFrames" then return unit end
+    end}
+    local requests = 0
+    local function queue() requests = requests + 1 end
+    local units = {ReloadFrames = queue}
+    EllesmereUI._ModuleNS = {EllesmereUIUnitFrames = units}
+    _G._EUF_ReloadFrames = queue
+    local function check(direct)
+        local before, trackerBefore = requests, fonts
+        root = root + .01
+        bridgeScale:Refresh()
+        bridgeScale:Refresh()
+        assert(#timers == 1 and fonts == trackerBefore, "tracker must stay deferred")
+        assert(requests == before + (direct and 1 or 0), "unexpected unit refresh timing")
+        table.remove(timers, 1)()
+        assert(requests == before + 1 and fonts == trackerBefore + 1, "duplicate or missed scale work")
+    end
+    check(true)
+    gamepad = false
+    check(false)
+    gamepad, forever = true, false
+    check(false)
+    forever, unit = true, "10.2.8"
+    check(false)
+    core, unit = "10.2.8", "10.2.7"
+    check(false)
+    core, units.ReloadFrames = "10.2.7", function() end
+    check(false)
+    units.ReloadFrames = queue
+    local initial, priorFonts = requests, fonts
+    root = .64
+    bridgeScale:Refresh()
+    root = .70
+    bridgeScale:Refresh()
+    assert(requests == initial + 2 and #timers == 1, "tracker timer swallowed the final grid change")
+    table.remove(timers, 1)()
+    assert(requests == initial + 2 and fonts == priorFonts + 1, "timer repeated queued unit work")
+    local attempts = 0
+    units.ReloadFrames = function()
+        attempts = attempts + 1
+        if attempts == 1 then error("queue unavailable") end
+    end
+    _G._EUF_ReloadFrames = units.ReloadFrames
+    root = .60
+    bridgeScale:Refresh()
+    table.remove(timers, 1)()
+    assert(attempts == 2, "a failed request must retain the deferred fallback")
+    units.ReloadFrames, _G._EUF_ReloadFrames = queue, queue
+    local replacements = 0
+    root = .57
+    bridgeScale:Refresh()
+    _G._EUF_ReloadFrames = function() replacements = replacements + 1 end
+    table.remove(timers, 1)()
+    assert(replacements == 1, "a replaced callback must receive the deferred request")
+    local before = requests
+    _G._EUF_ReloadFrames = queue
+    combat, root = true, .53
+    bridgeScale:Refresh()
+    combat = false
+    assert(requests == before and #timers == 0, "in-combat grid change reached the unit queue")
+    C_AddOns, _G._EUF_ReloadFrames = oldAddOns, nil
     _G.EllesmereUIQuestTracker,_G.EUI_CustomQuestTracker=nil,nil
     EllesmereUI = nil
 end

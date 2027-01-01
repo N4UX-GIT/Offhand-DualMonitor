@@ -34,6 +34,7 @@ def writes(text):
 
 # These are reviewed operations, never blanket exemptions for their folders.
 REVIEWED = {
+    "Chattynator/Bridge.lua": ("c7888ded5810de35", "Only the two corners of the anonymous Offhand zone reference are offset. Provider window changes use guarded placement. See [chat zone tests](../tests/workspace-chattynator.lua)."),
     "Shared/DefaultAnchors.lua": ("f15b61db4fd6def6", "Shared writer, fill regions, clip holder and legacy host fallback."),
     "DaylightUI/Core.lua": ("a67b9a18262a7f69", "Bridge-owned game area and layout helpers."),
     "DaylightUI/Placement.lua": ("56c8848a91db0125", "Retarget selected points in place and rebind full-area covers."),
@@ -63,7 +64,8 @@ def check_folder(name, files, errors):
                 errors.append(f"{path}: use a literal owner or local ID")
             return matches
 
-        for method, token in calls(REGISTER):
+        registrations = calls(REGISTER)
+        for method, token in registrations:
             owner = resolve(token)
             ids.add(owner)
             if owner != name and (name, owner) not in {
@@ -112,7 +114,9 @@ def check_folder(name, files, errors):
                 kinds.add(provider)
         if writes(text):
             kinds.add("special")
-        if re.search(r'\bAPI\.RegisterAddonData\s*\(', body) and not re.search(r'\bAPI\.RegisterBridge\s*\(', body):
+        data = {resolve(t) for m, t in registrations if m == "API.RegisterAddonData"}
+        active = {resolve(t) for m, t in registrations if m in ("API.RegisterBridge", "Shared.Start")}
+        if data - active:
             if re.search(r'\b(?:CreateFrame|hooksecurefunc|C_Timer\.\w+)\s*\(', body):
                 errors.append(f"{path}: keep data declarations free of hooks, frames and timers")
     if not ids:

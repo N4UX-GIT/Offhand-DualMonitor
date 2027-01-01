@@ -8,6 +8,9 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.56"] = { pages = {"SETUP", "HELP", "COMPANION"}, prefix = "WHATS_NEW_56_",
+        foreverPages = {"MAP", "HELP", "FOREVER", "COMPANION"},
+        retailPages = {"SETUP", "HELP", "RETAIL", "COMPANION"} },
     ["2.1.5-beta.55"] = { pages = {"SUMMARY"}, prefix = "WHATS_NEW_54_",
         foreverPages = {"HUD", "SCALE", "ADDONS", "WINDOWS", "PLACEMENT"},
         pageKeys = { SCALE = "WHATS_NEW_55_RECOVERY", PLACEMENT = "WHATS_NEW_55_PLACEMENT" } },
@@ -636,11 +639,13 @@ function WhatsNew:MaybeShow(metrics, afterDismiss)
         return true
     end
     if offer and not (dialog and dialog:IsShown()) then
-        self.afterDismiss = afterDismiss
         review:Show(metrics)
-        return true
+    elseif not self:Open(metrics) then
+        return false
     end
-    if not self:Open(metrics) then return false end
+    -- A resize can offer the HUD choice before the login timer fires.
+    -- Hide without declining it. Dismissal re-evaluates the current layout.
+    if Offhand.CharacterSetup and Offhand.CharacterSetup.shown then Offhand.CharacterSetup:Hide() end
     self.afterDismiss = afterDismiss
     return true
 end

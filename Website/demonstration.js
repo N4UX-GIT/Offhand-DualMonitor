@@ -589,7 +589,6 @@
     function setPlaying(value) {
         playing = value;
         $('play').textContent = value ? 'Pause tour' : 'Play tour';
-        $('play').setAttribute('aria-label', value ? 'Pause layout tour' : 'Play layout tour');
         schedule();
     }
     function replayIntro() {
@@ -651,5 +650,24 @@
     $('layout-kicker').textContent = 'ILLUSTRATED LAYOUT TOUR';
     $('layout-title').textContent = 'Explore the Mainhand and Offhand layout';
     $('layout-description').textContent = 'See the single-screen comparison, window separation, and supported monitor arrangements. Play the tour or open Explore layouts to jump to a scene.';
-    if (new URLSearchParams(location.search).get('present') === '1') presentation(true);
+    const params = new URLSearchParams(location.search);
+    if (window.name === 'offhand-desk-reference' && params.get('desk-tour') === '1') {
+        document.body.classList.add('desk-tour');
+        // The final SVG replaces its own links as the scene animates.
+        document.addEventListener('click', event => {
+            if (!event.target.closest('.ending-cta, #ending-setup, #next-steps a')) return;
+            event.preventDefault();
+            window.parent.postMessage('offhand:start-setup', location.protocol === 'file:' ? '*' : location.origin);
+        });
+        const explorer = $('layout-explorer');
+        explorer.addEventListener('click', event => {
+            if (!event.target.closest('#layouts button')) return;
+            explorer.open = false;
+            explorer.querySelector('summary').focus({preventScroll:true});
+        });
+        if (reducedMotion.matches) {
+            select(2);
+            // Leave room for the still scene and its description until a layout is requested.
+        } else replayIntro();
+    } else if (params.get('present') === '1') presentation(true);
 })();

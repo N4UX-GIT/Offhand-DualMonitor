@@ -423,7 +423,7 @@ behaviour. It uses `IsExternallyOwnedFrame`, `RefreshTransientFrames` and
 a vendor that loads late is still hooked (`tests/forever-plus-warnings.lua`).
 
 `Bridges/ForeverDungeonRoutes` is a default-anchor bridge for Forever Dungeon
-Routes' five windows that also lets the route window stand in for the world map
+Routes' six windows that also lets the route window stand in for the world map
 on the Offhand monitor inside a dungeon the addon knows: it opens in the map's
 remembered rectangle and on the map's strata while the map is hidden (a plain
 `Hide`, out of combat only), the world map key toggles it through an override binding that core's map

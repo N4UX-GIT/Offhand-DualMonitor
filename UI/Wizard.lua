@@ -88,9 +88,11 @@ function Wizard:ShowPendingWorkspaceReady()
         or (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey)
         or self:IsOpen() or PlacementFailure() then return false end
 
-    local scanner = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
+    local pending = OffhandCharDB.wizardWorkspaceReadyPending
+    local scanner = (pending == "firstCalibration" or pending == "mapOpened")
         and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
-    local body = L[scanner and "WORKSPACE_READY_SCANNER_BODY" or "WORKSPACE_READY_BODY"]
+    local body = L[pending == "mapOpened" and "TOUR_MAP_READY"
+        or scanner and "WORKSPACE_READY_SCANNER_BODY" or "WORKSPACE_READY_BODY"]
     if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
         body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
     end
@@ -102,6 +104,24 @@ function Wizard:ShowPendingWorkspaceReady()
     else
         body = body .. "\n\n" .. L.WORKSPACE_READY_ADDON
     end
+    local map = Offhand.ExpandedMap
+    local offer, review, owner
+    if pending == "firstCalibration" and map and map.FirstMapOffer then offer, review, owner = map:FirstMapOffer() end
+    if offer or review then
+        if offer then
+            local scope = offer.owner == "Blizzard" and offer.profileName or offer.owner
+            body = string.format(L.START_MAP_HINT, scope, L.TAB_HELP .. " > " .. L.HELP_SINGLE_TITLE)
+        elseif review == "placements" then
+            body = L.START_MAP_REVIEW
+        elseif review == "owner" and owner then
+            body = string.format(L.WORKSPACE_PLAN_MAP_OWNER, owner)
+        else
+            body = L.WORKSPACE_ZONES_MAP_UNAVAILABLE .. " " .. L.WORKSPACE_READY_ADDON
+        end
+        if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
+            body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
+        end
+    end
     if OffhandCharDB.hudSetupReminder then
         body = body .. "\n\n" .. L.WIZARD_SKIP_HUD_COMPLETE
     end
@@ -109,10 +129,37 @@ function Wizard:ShowPendingWorkspaceReady()
         text = "|cffffd100%s|r\n\n%s",
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    if scanner then
+    if offer then
+        dialog.button1 = L.START_MAP
+        dialog.button2 = L.WHATS_NEW_DONE
+        dialog.button3 = scanner and (scanner.inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE)
+            or L.TAB_PANEL_LAYOUT
+        dialog.OnAccept = function()
+            if InCombatLockdown and InCombatLockdown() then Offhand:Print(L.ONBOARD_GUIDE_COMBAT); return end
+            if PlacementFailure() then Offhand:Print(L.ONBOARD_STATUS_NOT_SPANNED); return end
+            if Offhand.SetupVisuals then Offhand.SetupVisuals:HideWorkspaceReady() end
+            if map:OpenFirstMap(offer) then
+                Offhand:Print(L.TOUR_MAP_READY)
+            else
+                Offhand:Print(L.WORKSPACE_PLAN_CHANGED)
+                if Offhand.Options and Offhand.Options.ShowMapSettings then Offhand.Options:ShowMapSettings() end
+            end
+        end
+        dialog.OnAlt = function()
+            if scanner then Offhand.Options:ShowAddonBrowser()
+            else Offhand.Options:ShowPanelLayout() end
+        end
+    elseif scanner then
         dialog.button1 = scanner.inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE
         dialog.button2 = L.WHATS_NEW_DONE
         dialog.OnAccept = function() Offhand.Options:ShowAddonBrowser() end
+        if (review == "placements" or pending == "mapOpened") and Offhand.Options.ShowPanelLayout then
+            dialog.button3 = L.TAB_PANEL_LAYOUT
+            dialog.OnAlt = function() Offhand.Options:ShowPanelLayout() end
+        elseif review and Offhand.Options.ShowMapSettings then
+            dialog.button3 = L.MAP_SETTINGS
+            dialog.OnAlt = function() Offhand.Options:ShowMapSettings() end
+        end
     else
         dialog.button1 = L.POPUP_BTN_GOT_IT
         dialog.button2 = Offhand.WorkspaceRouting and Offhand.Options and L.TAB_PANEL_LAYOUT or nil
@@ -1159,9 +1206,11 @@ function Wizard:CreateFrame()
         if type(OffhandCharDB) == "table" then
             OffhandCharDB.wizardRecoveryStep = nil
             OffhandCharDB.wizardProgressStep = nil
-            -- Keep the first-run offer through a required HUD reload. Older
-            -- boolean markers and later recalibrations use the regular guidance.
-            if Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
+            -- Keep scanner and placement shortcuts through HUD reloads,
+            -- without offering to place the same map twice.
+            if f.setupMapOpened then
+                OffhandCharDB.wizardWorkspaceReadyPending = "mapOpened"
+            elseif Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
                 OffhandCharDB.wizardWorkspaceReadyPending = "firstCalibration"
             else
                 OffhandCharDB.wizardWorkspaceReadyPending = OffhandCharDB.wizardWorkspaceReadyPending or true
@@ -1199,13 +1248,22 @@ function Wizard:CreateFrame()
         return true
     end
 
-    function f:ApplyConfirmedCompanionLayout(adjust)
+    function f:ApplyConfirmedCompanionLayout(adjust, mapTarget)
         if self.recoveryReason or not ValidateTopology() then return end
-        if not adjust and not self.pages[HUD_STEP] then
-            CompleteSetup()
-        else
-            ActivateCalibration()
+        ActivateCalibration()
+        -- The wizard opens before the first span is enabled. A bridge that
+        -- needs the active viewport can now offer its HUD preview and guidance.
+        if not adjust and self.step == HUD_STEP and self.pages[HUD_STEP]
+                and not self.pages[TRANSFER_STEP] and HUDTransfer() then
+            self:SetStep(HUD_STEP)
+            self:RecenterForDisplayChange()
         end
+        if mapTarget and not adjust and not Offhand:IsSetupComplete() and not PlacementFailure() then
+            self.setupMapOpened = Offhand.ExpandedMap:OpenSetupMap(mapTarget) == true
+            Offhand:Print(self.setupMapOpened and L.TOUR_MAP_READY or L.START_MAP_FALLBACK)
+            if not self.setupMapOpened then SetValidationText(L.START_MAP_FALLBACK) end
+        end
+        if not adjust and not self.pages[HUD_STEP] then CompleteSetup() end
     end
 
     skipLayoutBtn:SetScript("OnClick", function()
@@ -1349,6 +1407,11 @@ function Wizard:CreateFrame()
     progress:SetWordWrap(true)
     f.progressText = progress
     progress:SetPoint("TOPLEFT", 18, -116)
+    local nextAction = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    nextAction:SetWordWrap(true)
+    nextAction:SetJustifyH("CENTER")
+    nextAction:SetPoint("TOPLEFT", progress, "BOTTOMLEFT", 0, -6)
+    f.nextActionText = nextAction
 
     validationStatus = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     validationStatus:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 190, 54)
@@ -1463,9 +1526,13 @@ function Wizard:CreateFrame()
         Controls.SetRecommendedButton(finishBtn, recommended and primary == finishBtn)
         Controls.SetRecommendedButton(autoBtn, recommended and primary == autoBtn)
         self.recommendedButton = recommended and primary or nil
-        local caption = string.format(L["STEP_PROGRESS"], self.step, self.totalSteps)
-        if recommended and primary:GetText() ~= L["BTN_NEXT"] then caption = caption .. "\n|cffffd100" .. string.format(L["SETUP_NEXT_ACTION"], primary:GetText()) .. "|r" end
-        progress:SetText(caption)
+        -- The guide's final stage can include several owner-specific HUD
+        -- tasks. Keep their internal step IDs, Back and resume behavior intact.
+        local guided = self.shortRoute and self.step >= HUD_STEP and not self.recoveryReason
+        local caption = guided and string.format(L.ONBOARD_PROGRESS, 3, 3)
+            or string.format(L["STEP_PROGRESS"], self.step, self.totalSteps)
+        local showNext = recommended and primary:GetText() ~= L.BTN_NEXT
+        nextAction:SetText(showNext and string.format(L.SETUP_NEXT_ACTION, primary:GetText()) or "")
         local card = self.recoveryReason and recoveryCard or self.pages[self.step or 1]
         if not card then return end
         local compactReview = self.step == TRANSFER_STEP and not self.recoveryReason
@@ -1473,7 +1540,11 @@ function Wizard:CreateFrame()
         local labels={L.SETUP_STAGE_DETECT,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_SEAM,L.SETUP_STAGE_SCALE}
         if self.totalSteps>=5 then labels[5]=L.SETUP_STAGE_HUD end
         if self.totalSteps>=6 then labels[6]=(Wizard.transferSummary or self.profileFit) and L["BTN_FINISH"] or TransferText("stage") end
-        self.progressRail:Update(self.step,labels)
+        if guided then
+            self.progressRail:Update(3, Offhand.SetupVisuals:GuideStages(labels[self.step]))
+        else
+            self.progressRail:Update(self.step, labels)
+        end
         if self.recoveryReason then
             local top = Controls.GetCardContentTop(card, 36)
             recoveryBody:ClearAllPoints()
@@ -1614,7 +1685,11 @@ function Wizard:CreateFrame()
         local validationHeight = message ~= "" and Controls.FitParagraphText(validationStatus, message, 632) or 1
         local leftInset = restartBtn:IsShown() and restartBtn:GetWidth() + 18 or 0
         local progressWidth = 632 - leftInset - restartGuideBtn:GetWidth() - 18
-        progress:SetWidth(progressWidth)
+        Offhand.SetupVisuals:SetStepHeading(self, progress, caption, progressWidth)
+        local headingHeight = Controls.FitCompactParagraph(progress, caption, progressWidth)
+        if showNext then
+            headingHeight = headingHeight + 6 + Controls.FitCompactParagraph(nextAction, nextAction:GetText(), progressWidth)
+        end
         local restartHeight = Controls.MeasureWrappedText(restartBtn:GetFontString(), restartBtn:GetText(), 170) + 8
         restartBtn:SetHeight(math.max(24, restartHeight))
         restartGuideBtn:SetHeight(math.max(24, Controls.MeasureWrappedText(
@@ -1622,7 +1697,7 @@ function Wizard:CreateFrame()
         local fitText = compactReview and Controls.FitCompactParagraph or Controls.FitParagraphText
         local layout = Controls.GetWizardLayout(
             fitText(welcomeText, welcomeText:GetText(), 632),
-            math.max(fitText(progress, progress:GetText(), progressWidth),
+            math.max(headingHeight,
                 restartBtn:IsShown() and restartBtn:GetHeight() or 0,
                 restartGuideBtn:GetHeight())+self.progressRail:GetHeight()+12,
             card:GetHeight(), validationHeight, footerHeight, compactReview and 0 or nil)
@@ -1666,7 +1741,6 @@ function Wizard:CreateFrame()
         recoveryCard:Hide()
         recoveryBack:Hide()
         restartBtn:Hide()
-        progress:SetText(string.format(L["STEP_PROGRESS"], self.step, self.totalSteps))
         validationStatus:SetText("")
         if PlacementFailure() then self:ShowRecovery("span"); return end
         for i, card in ipairs(self.pages) do SetShown(card, i == self.step) end
@@ -2055,7 +2129,7 @@ function Wizard:OpenLayoutManagement()
     return true
 end
 
-function Wizard:Open(resumeStep, skipShow)
+function Wizard:Open(resumeStep, skipShow, shortRoute)
     self.previewReturn = nil
     if Offhand.SetAutomaticSetupSuppressed then Offhand:SetAutomaticSetupSuppressed(false) end
     local savedStep = not resumeStep and self:GetSavedStep() or nil
@@ -2076,6 +2150,8 @@ function Wizard:Open(resumeStep, skipShow)
     local f = self:CreateFrame()
     if not f then return end
 
+    f.setupMapOpened = nil
+    f.shortRoute = shortRoute == true
     if type(OffhandCharDB) == "table" then OffhandCharDB.guideRestartPage = nil end
     local info = self:DetectTopology()
 
@@ -2154,14 +2230,14 @@ function Wizard:IsOpen()
     return (wizardFrame and wizardFrame:IsShown()) or self.previewReturn ~= nil
 end
 
-function Wizard:UseConfirmedCompanionLayout(adjust)
-    self:Open(adjust and 3 or HUD_STEP, not adjust)
+function Wizard:UseConfirmedCompanionLayout(adjust, shortRoute, mapTarget)
+    self:Open(adjust and 3 or HUD_STEP, not adjust, shortRoute and not adjust)
     if wizardFrame then
         if not adjust and (wizardFrame.recoveryReason or wizardFrame.pages[HUD_STEP]) then
             wizardFrame:CenterInMainhand()
             wizardFrame:Show()
         end
-        wizardFrame:ApplyConfirmedCompanionLayout(adjust)
+        wizardFrame:ApplyConfirmedCompanionLayout(adjust, mapTarget)
     end
 end
 

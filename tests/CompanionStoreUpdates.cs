@@ -15,6 +15,92 @@ namespace Offhand.Companion
         private static void Check(bool condition, string reason)
         { count++; if (!condition) throw new Exception(reason); }
 
+        private static void VerifyUpdatePulse()
+        {
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(CompanionForm);
+            using (var form = new CompanionForm())
+            {
+                var button = (Button)type.GetField("btnCheckUpdates", flags).GetValue(form);
+                var timer = type.GetField("updatePulse", flags);
+                var apply = type.GetMethod("ApplyStoreUpdateState", flags);
+                var run = type.GetMethod("SetUpdatePulseRunning", flags);
+                var paint = type.GetMethod("PaintUpdatePulse", flags);
+                var bg = button.BackColor;
+                var fg = button.ForeColor;
+                var border = button.FlatAppearance.BorderColor;
+                type.GetField("isStorePackage", flags).SetValue(form, true);
+                apply.Invoke(form, new object[] { StoreUpdateState.Available });
+                Check(timer.GetValue(form) == null && button.ForeColor != fg && button.FlatAppearance.BorderColor != border,
+                    "Hidden dashboard gives a static update cue without a ticking timer");
+                var caption = button.Text;
+                var bounds = button.Bounds;
+                var gold = button.ForeColor;
+                // Exercise playback without showing the dashboard or changing Windows preferences.
+                run.Invoke(form, new object[] { true });
+                var pulse = (System.Windows.Forms.Timer)timer.GetValue(form);
+                Check(pulse.Enabled && button.BackColor == bg, "Pulse starts at rest");
+                paint.Invoke(form, new object[] { 1.5 });
+                Check(button.BackColor != bg && button.FlatAppearance.BorderColor == gold, "Gold peak at half cycle");
+                Check(button.Text == caption && button.AccessibleName == caption && button.ForeColor == gold &&
+                    button.Bounds == bounds && button.Enabled, "Pulse keeps action, text and geometry steady");
+                paint.Invoke(form, new object[] { 3.0 });
+                Check(button.BackColor == bg && button.FlatAppearance.BorderColor == border, "Smooth return to rest");
+                run.Invoke(form, new object[] { false });
+                Check(!pulse.Enabled && button.FlatAppearance.BorderColor == gold, "Motion off retains the static cue");
+                foreach (var state in new[] { StoreUpdateState.NoUpdate, StoreUpdateState.Unavailable, StoreUpdateState.NotChecked })
+                {
+                    apply.Invoke(form, new object[] { StoreUpdateState.Available });
+                    run.Invoke(form, new object[] { true });
+                    Check(pulse.Enabled && timer.GetValue(form) == pulse, "Resume reuses the timer");
+                    apply.Invoke(form, new object[] { state });
+                    Check(!pulse.Enabled && button.BackColor == bg && button.ForeColor == fg &&
+                        button.FlatAppearance.BorderColor == border, "Clear stale update styling for " + state);
+                }
+                type.GetField("isStorePackage", flags).SetValue(form, false);
+                var setAvailable = type.GetMethod("SetUpdateAvailable", flags);
+                ((System.Windows.Forms.Timer)type.GetField("monitorTimer", flags).GetValue(form)).Stop();
+                type.GetField("isMonitoring", flags).SetValue(form, false);
+                type.GetField("startupIntroductionScheduled", flags).SetValue(form, true);
+                form.ShowInTaskbar = false;
+                form.Opacity = 0;
+                setAvailable.Invoke(form, new object[] { true });
+                form.Show();
+                object[] preference = { 0x1042u, 0u, false, 0u };
+                bool motion = !SystemInformation.HighContrast &&
+                    (bool)type.GetMethod("SystemParametersInfoW", BindingFlags.Static | BindingFlags.NonPublic)
+                        .Invoke(null, preference) && (bool)preference[2];
+                Check(pulse.Enabled == motion, "Shown portable dashboard follows Windows motion preference");
+                if (motion)
+                {
+                    var elapsed = Stopwatch.StartNew();
+                    while (button.BackColor == bg && elapsed.ElapsedMilliseconds < 1500)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+                    Check(button.BackColor != bg, "Real Windows timer animates the button");
+                    bool sawPeak = false, returned = false;
+                    while (elapsed.ElapsedMilliseconds < 4100 && !returned)
+                    {
+                        Application.DoEvents();
+                        // Accept a near-peak tick even when CI skips the exact 1500 ms frame.
+                        if (Math.Abs(button.FlatAppearance.BorderColor.R - gold.R) <= 5) sawPeak = true;
+                        if (sawPeak && elapsed.ElapsedMilliseconds > 2400 &&
+                            Math.Abs(button.BackColor.R - bg.R) <= 2) returned = true;
+                        Thread.Sleep(10);
+                    }
+                    Check(returned && pulse.Enabled, "Real timer reaches gold and returns to rest");
+                }
+                form.Hide();
+                Check(!pulse.Enabled, "Hiding to tray stops playback");
+                form.Show();
+                Check(pulse.Enabled == motion, "Restoring from tray respects motion preference");
+                form.Dispose();
+                Check(!pulse.Enabled, "Closing the dashboard stops playback");
+            }
+        }
+
         private static async Task VerifyAsync(string directory)
         {
             var now = new DateTime(2026, 11, 9, 5, 0, 0, DateTimeKind.Utc);
@@ -118,6 +204,7 @@ namespace Offhand.Companion
                 var staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
                 typeof(CompanionForm).GetField("configPath", staticFlags).SetValue(null, Path.Combine(directory, "FixtureConfig.ini"));
                 typeof(CompanionForm).GetField("publicConfigPath", staticFlags).SetValue(null, Path.Combine(directory, "FixtureConfig.ini"));
+                VerifyUpdatePulse();
                 foreach (float factor in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
                 {
                     var flags = BindingFlags.Instance | BindingFlags.NonPublic;

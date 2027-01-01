@@ -79,7 +79,12 @@ function Bridges:Register(id, bridge)
         order[#order + 1] = id
     end
     bridge.id = id
-    if resilience then resilience:Register(id, "bridge") end
+    if resilience then
+        resilience:Register(id, "bridge")
+        resilience:WatchMethods(bridge)
+        resilience:WatchMethods(bridge.bagProvider)
+        resilience:WatchMethods(bridge.mapProvider)
+    end
     covers[id] = nil
     if type(bridge.addons) == "table" then
         local folders = {}
@@ -136,9 +141,13 @@ end
 
 -- A failing bridge never breaks Offhand or another bridge. Its latest error is
 -- kept for diagnostics and the bridge stays registered.
+local function Method(id, prefix, provider, name)
+    if resilience then return resilience:Method(id, prefix, provider, name) end
+    return provider and provider[name]
+end
 local function Call(id, method, ...)
     local bridge = registry[id]
-    local handler = bridge and bridge[method]
+    local handler = Method(id, "callback.", bridge, method)
     if type(handler) ~= "function" then return false end
     local operation = method
     if method == "Refresh" then
@@ -169,12 +178,16 @@ end
 -- The layout refresh runs with geometry writes suspended. Give deferred
 -- providers one opportunity to resume without replaying the full refresh.
 -- fontRatio is present only when both reference fonts drifted together.
+function Bridges:SavePrimaryChatPosition(disabling)
+    for _, id in ipairs(order) do Call(id, "SavePrimaryChatPosition", disabling) end
+end
+
 function Bridges:DisplaySettled(fontRatio)
     for _, id in ipairs(order) do Call(id, "DisplaySettled", fontRatio) end
 end
 
 local function CallBagProvider(entry, method, ...)
-    local handler = entry.provider[method]
+    local handler = Method(entry.id, "bag.", entry.provider, method)
     if type(handler) ~= "function" then return false end
     local ok, result = ProtectedCall(entry.id, "bag." .. method, false, handler, ...)
     if not ok then
@@ -232,9 +245,9 @@ end
 -- caller's pcall.
 function Bridges:GetBagToggleFrame(action)
     local entry = action ~= nil and bagToggleActions[action]
-    local handler = entry and entry.provider.GetToggleFrame
-    if type(handler) ~= "function" then return nil end
-    return handler(action)
+    if not entry then return nil end
+    local ok, frame = CallBagProvider(entry, "GetToggleFrame", action)
+    if ok then return frame end
 end
 
 -- Extra close buttons of a bag root the provider listing name finds itself
@@ -245,6 +258,30 @@ function Bridges:GetBagCloseButtons(frame, name)
     local ok, buttons = CallBagProvider(entry, "GetCloseButtons", frame, name)
     if ok and type(buttons) == "table" then return buttons end
     return nil
+end
+
+-- A snapshot never invokes Refresh, discovery or a free-form debug formatter.
+-- Keep a failed inspection separate from the provider's live retry state.
+function Bridges:VisitSupport(visit)
+    local query=(C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    if not query then return end
+    local function loaded(name)
+        local ok,yes=pcall(query,name)
+        return ok and not (issecretvalue and issecretvalue(yes)) and yes
+    end
+    for _,id in ipairs(order) do
+        local bridge=registry[id]
+        local fn=rawget(bridge,"CollectSupport")
+        if type(fn)=="function" and #id<=48 and id:match("^[!%w_.%-]+$") then
+            local active=loaded(id)
+            if not active then
+                for _,alias in ipairs(covers[id] or {}) do
+                    if loaded(alias) then active=true; break end
+                end
+            end
+            if active then visit(id,function(probe) fn(bridge,probe) end) end
+        end
+    end
 end
 
 function Bridges:GetDiagnostics()
@@ -265,7 +302,7 @@ end
 function Bridges:GetDebugDiagnostics()
     local reports = {}
     for _, id in ipairs(order) do
-        local handler = registry[id].GetDebugDiagnostics
+        local handler = Method(id, "callback.", registry[id], "GetDebugDiagnostics")
         if type(handler) == "function" then
             local ok, label, text = ProtectedCall(id, "GetDebugDiagnostics", false, handler, registry[id])
             if not ok then
@@ -409,9 +446,8 @@ function Bridges:InitializePopupWindows()
     for _, id in ipairs(order) do Call(id, "InitializePopupWindows") end
 end
 
--- Extra setup advice for one onboarding moment ("before-span": the span
--- step's instructions): the non-empty strings bridges return, in
--- registration order, joined by a blank line, or nil.
+-- Setup advice before spanning or at placement review ("before-span"
+-- and "confirm-placement"). Join non-empty notes in registration order.
 function Bridges:GetSetupNotes(context)
     local notes = {}
     for _, id in ipairs(order) do
@@ -602,7 +638,7 @@ end
 -- nothing when that owner has no provider or method, or the method failed.
 function Bridges:CallMap(owner, method, ...)
     local entry = owner ~= nil and mapProviders[owner]
-    local handler = entry and entry.provider[method]
+    local handler = entry and Method(entry.id, "map.", entry.provider, method)
     if type(handler) ~= "function" then return end
     return MapResult(entry.id, ProtectedCall(entry.id, "map." .. method, method == "UpdateFollow",
         handler, entry.provider, ...))
@@ -1154,7 +1190,7 @@ end
 
 local function CallWindow(id, frame, name, source)
     local bridge = registry[id]
-    local handler = bridge and bridge.IdentifyWindow
+    local handler = Method(id, "callback.", bridge, "IdentifyWindow")
     if type(handler) ~= "function" then return nil end
     return WindowResult(id, ProtectedCall(id, "IdentifyWindow", false, handler, bridge, frame, name, source))
 end
@@ -1647,6 +1683,12 @@ end
 function Offhand.API.GetViewportMetrics()
     local viewport = Offhand.Viewport
     return viewport and viewport:GetMetrics() or nil
+end
+
+-- Read the span's intended root scale without applying it.
+function Offhand.API.GetTargetHUDScale(metrics)
+    local viewport = Offhand.Viewport
+    if viewport and viewport.GetTargetHUDScale then return viewport:GetTargetHUDScale(metrics) end
 end
 
 -- The workspace region metrics resolve to (x, y, width, height in UIParent

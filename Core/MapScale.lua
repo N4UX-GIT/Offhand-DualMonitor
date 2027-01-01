@@ -22,6 +22,17 @@ local function Inspect()
     if max and step then state.max, state.step = max, step end
     if not db or not db.enabled or not map or (map.IsForbidden and map:IsForbidden()) then return state end
     state.value = Number(map:GetScale()) or 1
+    local zones = Offhand.WorkspaceZones
+    if zones and zones:HasPanel("WorldMapFrame") then
+        state.zone = true
+        state.helpKey = "WORKSPACE_ZONES_MAP_UNAVAILABLE"
+        local value, limit, autoFit, minimum = zones:GetMapScale(map)
+        if value then
+            state.available, state.value, state.autoFit = true, value, autoFit
+            state.min, state.max, state.step = minimum, limit, .01
+        end
+        return state
+    end
     local resizer = bridges and bridges:FirstRoleOwner("map.scaleOwner")
     if resizer then
         state.scaleOwner = resizer
@@ -74,6 +85,8 @@ local function Inspect()
         state.autoFit = db.externalMapAutoFitOwner == owner or db.externalMapAutoFitOwner == "AUTO"
     else
         if not metrics or not metrics.isSpanned then return state end
+        -- Only the native keyboard map stores a preference for each side.
+        state.sideTitleKey = state.workspace and "MAP_SCALE_OFFHAND" or "MAP_SCALE_MAINHAND"
         state.value = tonumber(db[state.key]) or Number(map:GetScale()) or 1
         state.autoFit = db[state.key] == "AUTO" or (state.workspace and db[state.key] == nil) or false
     end
@@ -88,7 +101,7 @@ function Scale:GetState()
 end
 
 function Scale:ObserveMapChanges(card, refresh)
-    if not (EventRegistry and EventRegistry.RegisterCallback and C_Timer and C_Timer.After) then return end
+    if not (C_Timer and C_Timer.After) then return end
     local pending = false
     local function QueueRefresh()
         if pending or not card:IsVisible() then return end
@@ -99,6 +112,9 @@ function Scale:ObserveMapChanges(card, refresh)
             if card:IsVisible() then refresh() end
         end)
     end
+    -- An Offhand drag can change scale preferences without a Blizzard map event.
+    self.OnMapDrop = QueueRefresh
+    if not (EventRegistry and EventRegistry.RegisterCallback) then return end
     for _, event in ipairs({"WorldMapOnShow", "WorldMapOnHide", "WorldMapMaximized", "WorldMapMinimized", "MapCanvas.MapSet"}) do
         EventRegistry:RegisterCallback(event, QueueRefresh, card)
     end
@@ -123,6 +139,7 @@ end
 function Scale:Set(value)
     local state = self:GetState()
     if not state.available then return false end
+    if state.zone then return Offhand.WorkspaceZones:SetMapScale(value) end
     if state.gamepad then
         return Offhand.Mainhand and Offhand.Mainhand.SetForeverGamepadWorldMapScale
             and Offhand.Mainhand:SetForeverGamepadWorldMapScale(value) == true or false

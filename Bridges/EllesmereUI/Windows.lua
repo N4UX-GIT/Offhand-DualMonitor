@@ -522,6 +522,9 @@ function bridge:DisplaySettled()
     if ns.RefreshRecovery and _G.EllesmereUI then
         API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
     end
+    if ns.RefreshAlerts and _G.EllesmereUI then
+        API.CallBridgeFeature("EllesmereUI", "alerts", ns.RefreshAlerts)
+    end
 end
 
 -- 10.2's Forever Classic calls UseModernEditMode just before returning
@@ -555,18 +558,26 @@ local startupChecked
 function bridge:BeginSession()
     if startupChecked then return end
     startupChecked = true -- once per login or reload, never on later zone changes
-    if not API.IsForeverClient() or not API.IsEnabled() or not ns.RefreshRecovery
-        or not _G.EllesmereUI or not C_Timer or not C_Timer.After
-        or not ns.ReviewedModule or not ns.ReviewedModule("EllesmereUIActionBars") then return end
+    if not API.IsForeverClient() or not API.IsEnabled() or not _G.EllesmereUI then return end
+    if ns.BeginAlerts then
+        API.CallBridgeFeature("EllesmereUI", "beginAlerts", ns.BeginAlerts, _G.EllesmereUI)
+    end
+    local nativeChat = ns.NativeChat and ns.NativeChat()
+    local nativeSides = ns.NativeSides and ns.NativeSides()
+    if not ns.RefreshRecovery or not C_Timer or not C_Timer.After
+        or not (nativeChat or nativeSides or (ns.ReviewedHUD and ns.ReviewedHUD())) then return end
 
-    HookWizard(_G.EllesmereUI)
+    if ns.ReviewedModule("EllesmereUIActionBars") then HookWizard(_G.EllesmereUI) end
 
     local remaining, eui, busy = 12, _G.EllesmereUI
+    if ns.BeginCorners then API.CallBridgeFeature("EllesmereUI","beginCorners",ns.BeginCorners,eui) end
+    if ns.BeginChat then API.CallBridgeFeature("EllesmereUI","beginChat",ns.BeginChat,eui) end
     local function Recover()
         if remaining < 0 or busy or _G.EllesmereUI ~= eui or API.IsLoggingOut()
             or not API.IsEnabled() or InCombatLockdown() then return end
         local entries = eui and eui._unlockRegisteredElements
-        if type(entries) == "table" and entries.MainBar and not eui._unlockActive
+        if type(entries) == "table" and (entries.MainBar or (nativeChat and entries.ECHAT_MainChat)
+            or (nativeSides and entries.Bar4)) and not eui._unlockActive
             and not eui._applyingSavedPositions then
             busy = true
             API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
@@ -576,9 +587,14 @@ function bridge:BeginSession()
     -- EUI 10.2 replays saved points both on load and after its bars settle.
     -- Observe the final watcher refresh AFTER linked elements have followed.
     -- Do not wrap _applySavedPositions or intervene during an unlock session.
-    if hooksecurefunc and eui and ns.ReviewedModule("EllesmereUI")
+    if hooksecurefunc and eui and ns.ReviewedReplay and ns.ReviewedReplay()
         and type(eui._EnsureFallbackWatchers) == "function" then
-        pcall(hooksecurefunc, eui, "_EnsureFallbackWatchers", Recover)
+        pcall(hooksecurefunc, eui, "_EnsureFallbackWatchers", function()
+            if remaining >= 0 and not busy and ns.EntryCorners and API.IsGeometryTransitionActive() then
+                API.CallBridgeFeature("EllesmereUI","entryCorners",ns.EntryCorners,eui)
+            end
+            Recover()
+        end)
     end
     local function Check()
         if API.IsLoggingOut() or not API.IsEnabled() then remaining = -1; return end
@@ -630,10 +646,21 @@ end
 -- Before the span on Forever, advise exporting the EllesmereUI profile while
 -- EllesmereUI can export it.
 function bridge:GetSetupNotes(context)
+    if context == "confirm-placement" and API.IsForeverClient() and EllesmereUI then
+        return API.GetText("ELLESMERE_CHECK_AFTER_SPAN")
+    end
     if context == "before-span" and API.IsForeverClient() and EllesmereUI
         and type(EllesmereUI.ExportProfile) == "function" then
         return API.GetText("ELLESMERE_HUD_BACKUP_BEFORE_SPAN")
     end
+end
+
+function bridge:CollectSupport(probe)
+    probe:Frame("player",_G.EllesmereUIUnitFrames_Player)
+    probe:Frame("target",_G.EllesmereUIUnitFrames_Target)
+    probe:Frame("tracker",_G.EUI_CustomQuestTracker)
+    probe:Frame("bar",_G.EABBar_MainBar,1)
+    for i=2,8 do probe:Frame("bar",_G["EABBar_Bar"..i],i) end
 end
 
 if API.RegisterBridge("EllesmereUI", bridge) then

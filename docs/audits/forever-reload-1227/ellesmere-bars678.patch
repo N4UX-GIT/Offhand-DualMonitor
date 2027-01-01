@@ -1,0 +1,294 @@
+diff --git a/Bridges/EllesmereUI/Layout.lua b/Bridges/EllesmereUI/Layout.lua
+--- a/Bridges/EllesmereUI/Layout.lua
++++ b/Bridges/EllesmereUI/Layout.lua
+@@ -2485,6 +2485,153 @@
+     return eui, active and rect
+ end
+ 
++-- Action Bars captures the hidden Blizzard rows on first login. The wizard
++-- hides 6-8 but retains those CENTER saves, so the presence of a position
++-- alone can't distinguish a captured row from one the player moved.
++do
++    local placed = {}
++    local function CapturedY(value, top, height, pixel)
++        local center = top-height/2
++        if math.abs(value-center) < .001 then return true end
++        -- EUI 10.2.5 SnapProfilePositions uses ppUIScale, which can differ
++        -- from the spanned UIParent scale. Match a specific saved value.
++        -- A one-unit range accepts deliberate seam saves such as -72.
++        local savedScale = EllesmereUIDB and EllesmereUIDB.ppUIScale
++        if not PublicNumber(savedScale) or savedScale <= 0 then return false end
++        local unit = pixel/savedScale
++        local function Matches(y)
++            return math.abs(value-math.floor(y/unit+.501)*unit) < .001
++        end
++        if Matches(center) then return true end
++        -- The first row sits directly on CENTER. Its previously snapped
++        -- half-height can round inward again when changing pixel grids.
++        -- Only accept that exact shorter half on the provider grid.
++        return top == 0 and math.abs(value-center) <= 1 and Matches(-math.floor(height/2))
++    end
++
++    local function CapturedRow(eui, profile, key, i, f, original, scale)
++        local entry = eui._unlockRegisteredElements[key]
++        local s = profile.bars and profile.bars[key]
++        local pos = profile.barPositions and profile.barPositions[key]
++        if not s or s.alwaysHidden or s.barVisibility == "never" or s.enabled == false
++            or s.orientation ~= "horizontal" or s.growDirection ~= "center"
++            or s.overrideNumRows ~= 1 or s.overrideNumIcons ~= 12
++            or not entry or entry.key ~= key or entry.folder ~= actionBars
++            or not entry.isHidden or entry.isHidden(key) or ElementFrame(eui, key) ~= f
++            or not Unlinked(eui, key) or f:GetParent() ~= UIParent or f:IsUserPlaced()
++            or not f:IsVisible() or not pos or pos.point ~= "CENTER" or pos.relPoint ~= "CENTER"
++            or pos.x ~= 0 or not PublicNumber(pos.y) or not original
++            or original[1] ~= "CENTER" or original[3] ~= "CENTER" then return end
++
++        -- Verify the actual default TOP point and the captured center, not
++        -- just x=0. A scale change can round the capture and its replay on
++        -- different pixel grids. A custom Y on the seam must still win.
++        local native = _G["MultiBar"..(i-1)]
++        local n = CurrentPoint(native)
++        local y = -50 * (i-6)
++        -- After a live resize the client's -50 and -100 can read back as
++        -- -49.999996 and -99.999992 until reload. Keep the saved X exact.
++        if not n or n[1] ~= "TOP" or n[3] ~= "CENTER" or n[4] ~= 0
++            or math.abs(n[5]-y) > .001 then return end
++        local a = EditModeManagerFrame:GetDefaultAnchor(native)
++        if not a or a.point ~= "TOP" or (a.relativePoint or a.relPoint) ~= "CENTER"
++            or (a.offsetX or a.x or 0) ~= 0 or (a.offsetY or a.y or 0) ~= y then return end
++        local b, source = FrameBounds(f, scale), FrameBounds(native, scale)
++        local pixel = eui.PP and eui.PP.perfect
++        if not b or not source or not PublicNumber(pixel) or pixel <= 0 or Scale(f) ~= scale
++            or math.abs(b.height-source.height) > 1 or not CapturedY(pos.y,y,source.height,pixel) then return end
++        local snap = pixel / scale / 2 + .01
++        if math.abs(original[4]) > snap or math.abs(original[5]-pos.y) > snap then return end
++        return b
++    end
++
++    function ns.RefreshCapturedBars(eui, rect)
++        if ModuleVersion(actionBars) ~= "10.2.5" or ModuleVersion("EllesmereUI") ~= "10.2.5"
++            or not EditModeManagerFrame or not EditModeManagerFrame.GetDefaultAnchor
++            or not eui._unlockRegisteredElements or not eui.Lite or not eui.Lite.GetAddon then return end
++        local ab = eui.Lite.GetAddon(actionBars, true)
++        local profile = ab and ab.db and ab.db.profile
++        if not profile then return end
++        if not next(placed) then
++            if not rect then return end
++            local enabled
++            for i=6,8 do
++                local bar = profile.bars and profile.bars["Bar"..i]
++                if bar and not bar.alwaysHidden and bar.barVisibility ~= "never" then enabled = true; break end
++            end
++            if not enabled then return end
++        end
++        local scale, rows, obstacles, width, height = Scale(UIParent), {}, {}, 0, 0
++        for i=6,8 do
++            local key = "Bar"..i
++            local f = _G["EABBar_"..key]
++            local old, current = placed[key], CurrentPoint(f)
++            if old and (old.frame ~= f or not SameOffset(current, old.applied)) then
++                placed[key], old = nil, nil
++            end
++            local original = old and old.original or current
++            local saved = profile.barPositions and profile.barPositions[key]
++            local b = rect and current and CapturedRow(eui, profile, key, i, f, original, scale)
++            if b and b.width <= rect.width then
++                rows[key] = {frame=f, original=original, saved=saved, y=saved.y}
++                width, height = math.max(width, b.width), math.max(height, b.height)
++            else
++                -- Never undo a new save, link, reparent or external move.
++                if not old or old.saved ~= saved or saved.x ~= 0 or saved.y ~= old.y
++                    or not Unlinked(eui,key) or f:GetParent() ~= UIParent or f:IsUserPlaced()
++                    or API.UpdateBridgePoint("EllesmereUI", "release."..key, f, old.original) then
++                    placed[key] = nil
++                end
++                if rect and current and f:IsVisible() then obstacles[#obstacles+1] = FrameBounds(f, scale) end
++            end
++        end
++        if not next(rows) then return end
++
++        -- Keep all three slots in the same place when another row hides.
++        -- A straight horizontal translation can put the third row over
++        -- both portraits. Reserve the target's space even without a target.
++        local group = {width=width, height=100+height+2}
++        local left = (rect.left+rect.right-width)/2
++        local top = (rect.top+rect.bottom)/2
++        for _,name in ipairs({"EllesmereUIUnitFrames_Player","EllesmereUIUnitFrames_Target",
++            "EABBar_MainBar","EABBar_Bar2","EABBar_Bar3","EABBar_StanceBar","EABBar_PetBar"}) do
++            local b = FrameBounds(_G[name], scale)
++            if b then
++                obstacles[#obstacles+1] = b
++                if (name == "EllesmereUIUnitFrames_Player" or name == "EllesmereUIUnitFrames_Target")
++                    and Overlaps(left, top-group.height, group, b) then
++                    top = math.min(top, b.bottom-frameClearance)
++                end
++            end
++        end
++        if group.height > rect.height then return end
++        -- The native stack reserves space even when no buff icons are lit.
++        -- On Forever the Main Hand timer can sit across the third row.
++        -- Prefer the upper edge to covering the character or splitting the
++        -- rows across a timer. Leave both Blizzard and custom frames alone.
++        for _,name in ipairs({"BottomManagedFrameContainer","SwingTimerMainHandFrame",
++            "SwingTimerOffHandFrame","EssentialCooldownViewer","BuffIconCooldownViewer"}) do
++            local f = _G[name]
++            local b = FrameBounds(f, scale)
++            if b and f:IsVisible() then obstacles[#obstacles+1] = b end
++        end
++        local bottom = top-group.height
++        if bottom < rect.bottom or not ClearsObstacles(left, bottom, group, obstacles, {}) then
++            bottom = math.max(rect.bottom,rect.top-frameClearance-group.height)
++        end
++        local x,y = ClearPosition(left, bottom, group, rect, obstacles, {})
++        local dx,dy = x+width/2-rect.screenWidth/2, y+group.height-1-rect.screenHeight/2
++        for key,row in pairs(rows) do
++            local p = row.original
++            row.applied = {p[1],p[2],p[3],p[4]+dx,p[5]+dy}
++            if SameOffset(CurrentPoint(row.frame),row.applied)
++                or API.UpdateBridgePoint("EllesmereUI","fit."..key,row.frame,row.applied) then
++                placed[key] = row
++            end
++        end
++    end
++end
++
+ -- Action Bars owns these two holders only when its replacement is selected.
+ -- Its "ExtraActionButton" is explicitly removed on Forever. EncounterBar
+ -- belongs to Edit Mode, and neither has a holder to move here.
+@@ -2606,6 +2753,9 @@
+     if IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")
+         or IsMouseButtonDown("MiddleButton")) then return end
+     local elements = eui._unlockRegisteredElements
++    if elements and (elements.Bar6 or elements.Bar7 or elements.Bar8) then
++        API.CallBridgeFeature("EllesmereUI", "capturedBars", ns.RefreshCapturedBars, eui, rect)
++    end
+     if alerts.XPBar or (rect and elements and elements.XPBar) then
+         API.CallBridgeFeature("EllesmereUI", "alert.XPBar", RefreshProgress, eui, rect, "XPBar", -100)
+     end
+diff --git a/tests/forever-ellesmere-numbered-bars.lua b/tests/forever-ellesmere-numbered-bars.lua
+new file mode 100644
+--- /dev/null
++++ b/tests/forever-ellesmere-numbered-bars.lua
+@@ -0,0 +1,122 @@
++-- Forever 71619. These protected bars were initially captured while hidden.
++local versions={EllesmereUI="10.2.5",EllesmereUIActionBars="10.2.5"}
++C_AddOns={GetAddOnMetadata=function(name) return versions[name] end}
++local combat,writes=false,0
++InCombatLockdown=function() return combat end
++local addon={isForever=true,db={enabled=true}}
++local bridges=dofile("tests/support/core-bridges.lua").Load(addon,{
++    "Bridges/Shared/HUDGeometry.lua","Bridges/EllesmereUI/Layout.lua","Bridges/EllesmereUI/Windows.lua"})
++local r={screenWidth=3900,screenHeight=1097,width=1950,height=1097,left=0,right=1950,bottom=0,top=1097,isSpanned=true}
++addon.API.GetMainhandRect=function() return r end
++UIParent={GetWidth=function() return r.screenWidth end,GetHeight=function() return r.screenHeight end,
++    GetEffectiveScale=function() return .70 end}
++local elements,links,bars,pos,defaults,frames={},{},{},{},{},{}
++local profile={bars=bars,barPositions=pos}
++local entries={db={profile=profile}}
++EllesmereUIDB={unlockAnchors=links,ppUIScale=.6399999856948853}
++EllesmereUI={PP={perfect=768/1440},_unlockRegisteredElements=elements,
++    Lite={GetAddon=function(k) assert(k=="EllesmereUIActionBars");return entries end},
++    IsUnlockAnchored=function(k) return links[k]~=nil end}
++EditModeManagerFrame={GetDefaultAnchor=function(_,f) return defaults[f] end}
++local function frame(x,y,w,h,point)
++    local f={point={point or "CENTER",UIParent,"CENTER",x,y},parent=UIParent}
++    function f:GetPoint() return unpack(self.point) end
++    function f:GetNumPoints() return 1 end
++    function f:GetParent() return self.parent end
++    function f:IsVisible() return not self.hidden end
++    function f:IsForbidden() return self.forbidden end
++    function f:IsProtected() return true end
++    function f:IsUserPlaced() return self.placed end
++    function f:GetEffectiveScale() return .7 end
++    function f:GetRect() return r.screenWidth/2+self.point[4]-w/2,r.screenHeight/2+self.point[5]-(point and h or h/2),w,h end
++    function f:SetPoint(...)
++        assert(not combat and not self.forbidden and self.parent==UIParent and not self.placed)
++        self.point={...}
++        writes=writes+1
++    end
++    return f
++end
++local function tick() bridges:DisplaySettled();assert(not bridges.errors.EllesmereUI) end
++for i=6,8 do
++    local key="Bar"..i
++    local y=-50*(i-6)
++    local native=frame(0,y*.99999992370605,562,45,"TOP")
++    _G["MultiBar"..(i-1)]=native
++    defaults[native]={point="TOP",relativePoint="CENTER",offsetX=0,offsetY=y}
++    local saved=i==6 and -21.666667150954 or y-22.5
++    local f=frame(.38,saved+.25,558,45)
++    frames[i],_G["EABBar_"..key]=f,f
++    pos[key]={point="CENTER",relPoint="CENTER",x=0,y=saved}
++    bars[key]={barVisibility="always",orientation="horizontal",overrideNumRows=1,overrideNumIcons=12,growDirection="center"}
++    elements[key]={key=key,folder="EllesmereUIActionBars",isHidden=function() return f.hidden or false end,
++        getFrame=function() return f end, savePosition=function() error("unexpected save") end}
++end
++EllesmereUIUnitFrames_Player=frame(-1295,-133,232,100)
++EllesmereUIUnitFrames_Target=frame(-655,-140,232,100)
++EllesmereUIUnitFrames_Target.hidden=true
++local function expect(i,x)
++    assert(math.abs(frames[i].point[4]-x)<.01,"Bar"..i.." at "..frames[i].point[4])
++end
++local function reset() r.isSpanned=false; tick();r.isSpanned=true end
++combat=true; tick(); combat=false; assert(writes==0)
++EllesmereUI._unlockActive=true;tick();EllesmereUI._unlockActive=nil;assert(writes==0)
++tick()
++for i=6,8 do expect(i,-974.62);assert(frames[i].point[5]+22.5 < -190) end
++local y=frames[6].point[5]
++assert(math.abs(y-frames[8].point[5]-100.83333)<.01)
++tick();assert(writes==3)
++frames[7].hidden=true;tick();expect(7,.38);assert(frames[6].point[5]==y)
++frames[7].hidden=false;tick();expect(7,-974.62)
++-- The initial lower band intersects the native Main Hand timer on Forever.
++-- The entire root, including the dormant buff row, must stay available.
++SwingTimerMainHandFrame=frame(-975,-309,426,30)
++tick()
++local upper=frames[6].point[5]
++assert(upper+23<r.top/2 and upper-123>0 and math.abs(upper-frames[8].point[5]-100.83333)<.01)
++SwingTimerMainHandFrame.hidden=true
++BottomManagedFrameContainer=frame(-975,-375,573,185)
++tick();assert(frames[6].point[5]==upper)
++frames[7].hidden=true;tick();expect(7,.38);assert(math.abs(frames[8].point[5]-upper+100.83333)<.01)
++frames[7].hidden=false
++BottomManagedFrameContainer.hidden=true
++tick();assert(frames[6].point[5]==y)
++r.left,r.right=1950,3900;tick()
++EllesmereUIUnitFrames_Player.point[4]=655
++EllesmereUIUnitFrames_Target.point[4]=1295
++BottomManagedFrameContainer.hidden=false
++BottomManagedFrameContainer.point[4]=975
++tick();assert(frames[6].point[5]==upper)
++for i=6,8 do expect(i,975.38) end
++reset()
++for i=6,8 do expect(i,.38);assert(pos["Bar"..i].x==0) end
++-- Custom X, a deliberately centered custom Y, and an incoming fallback.
++for _,custom in ipairs({{-22,-72,-122},{-23.33333,-71.66667,-121.66667}}) do
++    for i=6,8 do
++        pos["Bar"..i].y=custom[i-5]
++        frames[i].point[5]=custom[i-5]+.25
++    end
++    tick();for i=6,8 do expect(i,.38) end
++end
++for i=6,8 do
++    pos["Bar"..i].y=i==6 and -21.666667150954 or -50*(i-6)-22.5
++    frames[i].point[5]=pos["Bar"..i].y+.25
++end
++pos.Bar6.x=30;pos.Bar7.y=100;links.child={fallback={target="Bar8"}}
++tick();for i=6,8 do expect(i,.38) end
++pos.Bar6.x=0;pos.Bar7.y=-72.5;links.child=nil
++links.Bar6={target="player"};bars.Bar7.barVisibility="never";defaults[MultiBar7].offsetY=-90
++tick();for i=6,8 do expect(i,.38) end
++links.Bar6=nil;bars.Bar7.barVisibility="always";defaults[MultiBar7].offsetY=-100
++MultiBar5.point[5]=.02;MultiBar6.point[5]=-49;MultiBar7.point[5]=-99
++tick();for i=6,8 do expect(i,.38) end
++MultiBar5.point[5]=0;MultiBar6.point[5]=-50;MultiBar7.point[5]=-100
++frames[6].placed=true;frames[7].forbidden=true;frames[8].parent={}
++tick();for i=6,8 do expect(i,.38) end
++frames[6].placed=nil;frames[7].forbidden=nil;frames[8].parent=UIParent
++versions.EllesmereUI="10.2.50";tick();for i=6,8 do expect(i,.38) end
++versions.EllesmereUI="10.2.5";tick();expect(6,975.38)
++-- A user saves our current point, moves a second row, then unspans.
++pos.Bar6={point="CENTER",relPoint="CENTER",x=frames[6].point[4],y=frames[6].point[5]}
++frames[7].point[4]=93
++reset();expect(6,975.38);expect(7,93);expect(8,.38)
++print("PASS numbered EUI bars on both sides, unit clearance, hide, custom saves, links and restore")

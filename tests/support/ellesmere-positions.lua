@@ -26,6 +26,15 @@ local function loadVendor(dir, suite)
     local ns = {}
     module("EllesmereUI", "EllesmereUI_PixelPerfect", ns)
     module("EllesmereUI", "EUI_UnlockMode_PointAnchors", ns)
+    -- 10.2.5 checks whether a link can place its child before restoring a
+    -- saved position. Load just the installed helper, without the UI hooks.
+    local file = assert(io.open(dir.."/EUI_UnlockMode.lua", "r"))
+    local check = file:read("*a"):match("function EllesmereUI%.UnlockAnchorPlaces%([^\n]-%).-\nend")
+    file:close()
+    if check then
+        env.issecretvalue = function() return false end
+        setfenv(assert(loadstring("local ns = ...\n"..check)), env)(ns)
+    end
     module("EllesmereUI", "EUI_UnlockMode_Positions", ns)
     module("EllesmereUIActionBars", "EUI_ActionBars_Unlock", bars)
     module("EllesmereUIUnitFrames", "EUI_UnitFrames_Layout", units)

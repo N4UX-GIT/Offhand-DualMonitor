@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -83,6 +83,8 @@ namespace Offhand.Companion
                 refresh.Invoke(form, new object[] { displays, true });
                 if (form.Visible) Application.DoEvents(); // Allow the queued topology refit to run.
                 else form.ResizeDashboardToWorkingArea(new Rectangle(0, 0, 2496, 1600));
+                if (list.Items.Count != count)
+                    throw new Exception("Simulated topology changed while refitting the display list.");
                 int expected = list.ItemHeight * Math.Min(4, count);
                 if (list.ClientSize.Height != expected || identify.Top != list.Bottom + list.Margin.Bottom)
                     throw new Exception("Display picker reserved excess space for " + count + " display(s): "
@@ -131,7 +133,21 @@ namespace Offhand.Companion
                 Button identify = One<Button>(config, control => control.Text == "Identify Displays");
                 Button testSpan = One<Button>(config, control => control.Text == "Test WoW Span");
                 CheckBox controllerAim = One<CheckBox>(config, control => control.Text == "Align Gamepad Aim");
-                controllerAim.Visible = true;
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var updateAim = typeof(CompanionForm).GetMethod("UpdateControllerAimControl", flags);
+                var stoppedPlan = new MonitorSelection.Plan
+                {
+                    Indices = new[] { 0, 1 },
+                    MainhandBounds = new Rectangle(0, 0, 2560, 1440),
+                    WorkspaceBounds = new Rectangle(2560, 0, 1920, 1080)
+                };
+                updateAim.Invoke(form, new object[] { true, null, stoppedPlan, false, false });
+                if (!controllerAim.Enabled || !controllerAim.AccessibleDescription.Contains("Aligned span"))
+                    throw new Exception("A new user must be able to configure eligible aim alignment before WoW starts.");
+                updateAim.Invoke(form, new object[] { true, "_forever_", null, false, true });
+                var aimStatus = (Label)typeof(CompanionForm).GetField("lblControllerAimStatus", flags).GetValue(form);
+                if (!aimStatus.Text.Contains("two full displays") || !controllerAim.AccessibleDescription.Contains("Secondary Area"))
+                    throw new Exception("An ineligible Forever layout must explain why aim alignment is unavailable.");
                 LayoutAll(form);
                 if (!testSpan.TabStop || !testSpan.AccessibleDescription.Contains("20 seconds"))
                     throw new Exception("Test WoW Span must expose its timing to keyboard and screen reader users.");
@@ -145,7 +161,7 @@ namespace Offhand.Companion
 
                 Button custom = One<Button>(advanced, control => control.Text.StartsWith("Workspace layout ("));
                 Button profiles = One<Button>(advanced, control => control.Text == "Workspace profiles...");
-                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, controllerAim, custom, profiles })
+                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, controllerAim, aimStatus, custom, profiles })
                 {
                     Panel owner = advanced.Contains(control) ? advanced : config;
                     Rectangle bounds = BoundsInside(control, owner);
@@ -469,6 +485,9 @@ namespace Offhand.Companion
             if (notice.Visible)
                 throw new Exception("The layout reminder must take no space before a layout action.");
 
+            var prompt = One<Label>(form, label => label.Name == "SetupPrompt");
+            if (!prompt.Text.Contains("/offhand guide") || One<Button>(form, b => b.Name == "CheckAddon").Text != "Check again")
+                throw new Exception("Setup must lead with the guide and offer a manual installation check.");
             string[] messages = {
                 "Standard layout saved. WoW still has its previous layout. " + CompanionForm.StandardLayoutNextStep(1),
                 "Standard layout saved. WoW still has its previous layout. " + CompanionForm.StandardLayoutNextStep(2),
@@ -477,6 +496,8 @@ namespace Offhand.Companion
             for (int i = 0; i < messages.Length; i++)
             {
                 form.SetLayoutNotice(123, messages[i]);
+                if (prompt.Text.Contains("/offhand guide"))
+                    throw new Exception("Post-span guidance must replace the pre-span instructions.");
                 form.SelectDashboardPage(i % 2 == 0);
                 LayoutAll(form);
                 var message = One<Label>(notice, label => label.AccessibleName == "Layout notice instructions");
@@ -499,6 +520,8 @@ namespace Offhand.Companion
             if (guidance.Height <= defaultHeight || !notice.Controls.OfType<Label>().Any(label => label.Text == "Latest span failure"))
                 throw new Exception("Reopening guidance must show the latest notice.");
             form.SetLayoutNotice(0, "");
+            if (!prompt.Text.Contains("/offhand guide"))
+                throw new Exception("After restoration the unplaced client should see setup instructions again.");
             form.SelectDashboardPage(false);
             LayoutAll(form);
             if (notice.Visible || guidance.Height != defaultHeight || form.Bounds != windowBounds)
@@ -590,13 +613,24 @@ namespace Offhand.Companion
             var savedScroll=viewport.AutoScrollPosition;
             if (savedScroll.Y >= 0) throw new Exception("The tutorial fixture must start with a scrolled dashboard.");
             var content=new System.Text.StringBuilder();
+            var previewControl = One<DisplayPreview>(form, preview=>preview.Name=="SetupPreview");
+            var swap = One<Button>(form,b=>b.Text=="Swap screens");
+            if (!previewControl.Visible || !swap.Visible || previewControl.Height < 90 * factor ||
+                BoundsInside(previewControl,form).Right > BoundsInside(swap,form).Left)
+                throw new Exception("Setup needs a visible display review beside the swap control.");
+            var samplePair = new List<MonitorSelection.Display> {new MonitorSelection.Display {StableId="A"}, new MonitorSelection.Display {StableId="B"}};
+            if (!CompanionForm.OrdinaryPair(samplePair)) throw new Exception("Missing valid swap target");
+            samplePair[0].StableId="b";
+            if (CompanionForm.OrdinaryPair(samplePair)) throw new Exception("Cannot swap duplicate displays");
+            samplePair[0].StableId=null;
+            if (CompanionForm.OrdinaryPair(samplePair)) throw new Exception("Cannot swap unknown displays");
             form.StartDashboardTutorial();
             const int steps = 13;
             for(int step=0;step<steps;step++) {
                 var overlay=One<Panel>(form,panel=>panel.AccessibleName=="Companion tutorial");
                 var card=One<Panel>(overlay,panel=>panel.AccessibleName=="Tutorial explanation");
                 bool advanced = One<Button>(form,button=>button.AccessibleName=="Advanced tab").AccessibleDescription.StartsWith("Selected.");
-                if(advanced != (step >= 8 && step <= 11) || One<DisplayPreview>(form,preview=>true).Visible != (step == 11))
+                if(advanced != (step >= 8 && step <= 11) || One<DisplayPreview>(form,preview=>preview.Name=="DiagnosticPreview").Visible != (step == 11))
                     throw new Exception("Tutorial did not reveal the expected dashboard section at step "+(step+1));
                 var highlight=(Rectangle)overlay.GetType().GetField("Highlight",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(overlay);
                 var snapshot=(Bitmap)overlay.GetType().GetField("Snapshot",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(overlay);
@@ -632,7 +666,7 @@ namespace Offhand.Companion
                 "Auto-span WoW on launch","Display Diagnostics","replay the tour"})
                 if(!content.ToString().Contains(text)) throw new Exception("Tutorial omitted a required action: "+text);
             form.MoveDashboardTutorial(-1);
-            if(!One<DisplayPreview>(form,preview=>true).Visible)
+            if(!One<DisplayPreview>(form,preview=>preview.Name=="DiagnosticPreview").Visible)
                 throw new Exception("Back from Help must reopen Display Diagnostics.");
             form.EndDashboardTutorial(false);
             if(!viewport.Enabled||viewport.AutoScrollPosition!=savedScroll||form.Bounds!=bounds||
@@ -780,7 +814,7 @@ namespace Offhand.Companion
                             "Measure a manually positioned window", "Auto-span can stay off", "/offhand wizard", "/offhand diag",
                             "Display Diagnostics", "Improved display alignment", "If a Forever span shrinks" })
                             if (!guide.Text.Contains(sectionText)) throw new Exception("Missing setup help: " + sectionText);
-                        string[] orderedSections = { "First-time setup:", "click Reload UI", "click Confirm and use this layout", "Adjust alignment and scale", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
+                        string[] orderedSections = { "First-time setup:", "click Reload UI", "Confirm & open map", "Confirm & set up HUD", "click Confirm and use this layout", "Adjust alignment and scale", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
                         int previous = -1;
                         foreach (string expected in orderedSections)
                         {
@@ -818,7 +852,7 @@ namespace Offhand.Companion
                 if (!guide.ReadOnly || !guide.TabStop || dialog.ActiveControl != guide || !guide.WordWrap ||
                     guide.ScrollBars != RichTextBoxScrollBars.Vertical || string.IsNullOrEmpty(guide.AccessibleName))
                     throw new Exception("Update notes must allow keyboard reading and vertical scrolling on opening.");
-                foreach (string action in new[] { "Don't ask again", "pauses auto-span", "11 languages", "Exit and reopen", "Forever recovery", "backup" })
+                foreach (string action in new[] { "Setup opens first", "Swap screens", "high contrast", "Don't ask again", "pauses auto-span", "11 languages", "Exit and reopen", "Forever recovery", "backup" })
                     if (!guide.Text.Contains(action)) throw new Exception("Update notes missing the player action: " + action);
                 if (BoundsInside(guide,dialog).Top<=heading.Bottom || BoundsInside(guide,dialog).Bottom>=BoundsInside(close,dialog).Top
                     || dialog.AcceptButton!=close || dialog.CancelButton!=close)
@@ -861,6 +895,10 @@ namespace Offhand.Companion
             using (var form = new CompanionForm())
             {
                 form.Show();
+                // Pumping messages below must not replace synthetic status and display
+                // counts with the host's real topology. CheckIdlePolling exercises the timer.
+                typeof(CompanionForm).GetMethod("SuspendUiPolling",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(form, null);
                 LayoutAll(form);
                 form.Height = form.MinimumSize.Height;
                 var startup = form.Bounds;

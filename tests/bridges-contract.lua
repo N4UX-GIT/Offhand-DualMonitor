@@ -1526,9 +1526,10 @@ do
     local savedSuite = EllesmereUI
     EllesmereUI = {ExportProfile = function() error("advice must not export a profile") end}
     assert(registry:GetSetupNotes("before-span") == "ELLESMERE_HUD_BACKUP_BEFORE_SPAN"
+        and registry:GetSetupNotes("confirm-placement") == "ELLESMERE_CHECK_AFTER_SPAN"
         and registry:GetSetupNotes("first-panel") == nil, "Forever must advise a profile backup before the span")
     forever.isForever = false
-    assert(registry:GetSetupNotes("before-span") == nil, "the backup advice is Forever only")
+    assert(registry:GetSetupNotes("before-span") == nil and not registry:GetSetupNotes("confirm-placement"), "setup advice is Forever only")
     EllesmereUI, strtrim, _G.Offhand = savedSuite, savedTrim, savedOffhand
 end
 
@@ -2534,6 +2535,46 @@ do
     bags:Resume(); Flush()
     assert(engine.db.syntheticRecord.AlphaRoot == nil, "an explicit close must forget the open snapshot")
     assert(not next(engine.Bridges.errors), "no synthetic provider call may fail")
+
+    -- A zone assignment persists open intent through an explicit close and
+    -- reopen without recording the backpack's temporary placement.
+    gammaRoot.shown = false
+    state.managed = false
+    engine.WorkspaceZones = {
+        IsExternalBackpackZoned = function(_, frame) return frame == betaRoot end,
+        Layout = function() return {} end,
+        Assigned = function() return "AL" end,
+    }
+    local ordinary = {x = 42, y = 73, coordinateVersion = 2}
+    engine.db.savedWorkspacePositions.BetaRootMain = ordinary
+    betaRoot.shown = false
+    bags:Capture()
+    assert(not bags:GetSavedPosition(), "A closed zoned bag has no open intent")
+    betaRoot.shown = true
+    bags:Capture()
+    local name, position = bags:GetSavedPosition()
+    assert(name == "BetaRootMain" and position == ordinary, "Reopening restores the ordinary position record")
+    -- Canvas positions use the top edge even when the persistent position
+    -- format omits the bag snapshot version. Do not add a bag height on load.
+    local canvasPosition = {x=42, y=73, canvasHeight=600}
+    engine.db.savedWorkspacePositions.BetaRootMain = canvasPosition
+    bags:Capture()
+    name, position = bags:GetSavedPosition()
+    assert(position.coordinateVersion == 2 and position.y == 73 and not canvasPosition.coordinateVersion,
+        "A zoned bag keeps its ordinary top edge without editing the Canvas record")
+    assert(bags:NormalizePosition(position, betaRoot).y == 73)
+    engine.db.syntheticRecord, engine.db.savedWorkspacePositions.BetaRootMain = {}, nil
+    bags:Capture()
+    name, position = bags:GetSavedPosition()
+    assert(name == "BetaRootMain" and position.zoneOpen and not position.x,
+        "A zoned bag with no ordinary position records visibility alone")
+    betaRoot.shown = false
+    ToggleAllBags = function() betaRoot.shown = true end
+    local restoredRoot
+    engine.Canvas.RestoreWorkspacePosition = function(_, frame) restoredRoot = frame end
+    bags:Resume(); Flush()
+    assert(restoredRoot == betaRoot and not engine.db.savedWorkspacePositions.BetaRootMain,
+        "Reload restores the visible zoned backpack without saving a manual position")
 
     -- The built-in persistent-root providers: their order, taint flags and
     -- escape order reproduce the core's former fixed sequences.

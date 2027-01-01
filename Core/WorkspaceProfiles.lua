@@ -10,6 +10,7 @@ local fields = {
     "nativeBackpackWorkspacePosition", "nativeBackpackWorkspaceOpen",
     "workspacePlayerSpellsTab", "workspaceMapScale", "mainMapScale", "gamepadMapScale", "externalMapAutoFitOwner",
     "userMediaEnabled", "userMediaFitMode", "workspaceRegionScales", "zoneMapDestination",
+    "workspaceZones",
 }
 local mediaFields={userMediaEnabled=true,userMediaFitMode=true}
 local function Copy(value, depth)
@@ -35,6 +36,7 @@ local tableFields={savedWorkspacePositions=true,savedMainPositions=true,openWork
     workspacePanelLoadAddons=true,workspaceRegionThemes=true,workspacePanelRoutes=true,nativeBackpackWorkspacePosition=true}
 local function ValidState(state)
     if type(state)~="table" then return false end
+    if state.workspaceZones ~= nil and Offhand.WorkspaceZones and not Offhand.WorkspaceZones:Valid(state.workspaceZones) then return false end
     local zone = state.zoneMapDestination
     if zone ~= nil and zone ~= true and zone ~= "@mainhand"
         and (type(zone) ~= "string" or #zone > 32 or not zone:match("^[%w_-]+$")) then return false end
@@ -193,6 +195,8 @@ function Profiles:Activate(id, deferLayout)
     local store=Store(); local item=store and store.items[id]
     if type(item)~="table" or not ValidState(item.state) then return Failure("WORKSPACE_PROFILE_INVALID") end
     local previous={}
+    local before=store.active~=id and store.items[store.active]
+    self.pendingZones = Offhand.WorkspaceZones and Offhand.WorkspaceZones:Copy(Offhand.WorkspaceZones:Layout())
     if store.active~=id then
         if Offhand.WorkspaceScale then Offhand.WorkspaceScale.generation=Offhand.WorkspaceScale.generation+1 end
         for name in pairs(Offhand.db.savedWorkspacePositions or {}) do previous[name]=true end
@@ -212,6 +216,7 @@ function Profiles:Activate(id, deferLayout)
     if not deferLayout then
         if Offhand.ApplyFullLayout then Offhand:ApplyFullLayout() end
         self:Refresh()
+        if before and Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:Switched(before,item) end
     end
     return true
 end
@@ -231,8 +236,15 @@ function Profiles:Refresh()
                 end
             end
         end
-        if Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then Offhand.Canvas:RestorePersistentFrames() end
+        -- A Companion plan can be selected during PLAYER_LOGIN. Let the
+        -- first world-entry pass restore the map and its panel peers together.
+        -- An early partial restore can queue Character over the map's slot.
+        if canvas and canvas.RestorePersistentFrames and (not Offhand.isForever or Offhand._hasEnteredWorld) then
+            canvas:RestorePersistentFrames()
+        end
         if Offhand.WorkspaceRouting then Offhand.WorkspaceRouting:Refresh() end
+    if Offhand.WorkspaceZones then Offhand.WorkspaceZones:Refresh(self.pendingZones) end
+    self.pendingZones = nil
 end
 function Profiles:Create(name, keepPlacement)
     if not Editable() then return Failure("WORKSPACE_COMBAT") end
@@ -274,7 +286,10 @@ end
 -- A manually selected Companion plan carries a stable ID. Renaming keeps that
 -- ID. Repeated layout passes and reloads never override a later in-game choice.
 function Profiles:SyncCompanion(metrics)
-    if not Editable() or not metrics or (metrics.topologySchema~=2 and metrics.topologySchema~=3) or not metrics.isSpanned then return end
+    if not Editable() or not metrics or not metrics.isSpanned then return end
+    local schema = metrics.topologySchema
+    if schema ~= 2 and schema ~= 3 and not (schema == 1 and metrics.companionTopology
+        and metrics.topologyMode == "DUAL_DISPLAY") then return end
     local raw=_G.OffhandCompanionTopology
     local id=type(raw)=="table" and raw.workspaceProfileID
     local name=type(raw)=="table" and Name(raw.workspaceProfileName)

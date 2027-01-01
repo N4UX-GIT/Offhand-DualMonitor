@@ -209,6 +209,37 @@ assert(em.Base().systems[1].anchorInfo.point == "BOTTOM", "custom Daylight layou
 testCorner("tooltip", "BOTTOMRIGHT", 1554.87, -994.46)
 env.currentProfile = env.created[1]
 movers.unlocked = true
+-- On Forever 71619 the timer is visible with no rect. The talking head
+-- has a rect even when parked. Only the unsaved default handles move.
+do
+    local addon, gm = env.addon, DaylightUI.GameMovers
+    local prior, read, saved = addon.isForever, gm.Spot
+    gm.Spot = function() return saved end
+    addon.isForever = true
+    local timer, talking = box(220,30), box(570,155)
+    timer.IsVisible = function() return true end
+    timer.GetRect = function() end
+    talking.IsVisible = function() return false end
+    talking:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,0)
+    local function preview(name, f, x, y)
+        local h = box(f.width, f.height)
+        h:SetPoint("CENTER",UIParent,"CENTER",x,y)
+        movers.PlaceHandle({key="game."..name,proxy=true,frame=f,home=function() end},h)
+        return h:GetCenter()
+    end
+    local function breath() return preview("MirrorTimerContainer",timer,0,height/2-115) end
+    local function head() return preview("TalkingHeadFrame",talking,285-width,(height-155)/2) end
+    assert(near(breath(),width*1.5))
+    local x,y=head()
+    assert(near(x,width*1.5) and near(y,96+155/2) and select(4,talking:GetPoint())==0)
+    saved = 0
+    assert(near(breath(),width) and near(head(),285))
+    saved = nil
+    timer.GetRect = function() return 0,0,220,30 end
+    talking.IsVisible = function() return true end
+    assert(near(breath(),width) and near(head(),285))
+    addon.isForever, gm.Spot = prior, read
+end
 local alert = box(250, 50)
 alert:SetPoint("CENTER", UIParent, "CENTER", 85, -15)
 movers.PlaceHandle({proxy = true, key = "game.ChatAlertFrame"}, alert)
@@ -548,8 +579,11 @@ do
     assert(wizard.apply(ready))
     assert(not wizard.apply(ready) and notifications == 0 and mock.reloads == 0)
     settle()
-    assert(notifications == 1 and mock.reloads == 1 and #mock.created == 1)
-    assert(not reloadCard, "a newly added row already has its own reload handoff")
+    assert(notifications == 1 and mock.reloads == 0 and #mock.created == 1)
+    assert(reloadCard, "Forever cannot reload from a deferred layout confirmation")
+    reloadCard.OnAccept()
+    assert(mock.reloads == 1)
+    reloadCard = nil
     assert(not mock.popup and not mock.replacedWith and not mock.wrote and ns.DB().rect == ns.signature())
     -- Post-reload setup can proceed immediately. Reactivating this
     -- profile on Modern should re-select its own account layout.

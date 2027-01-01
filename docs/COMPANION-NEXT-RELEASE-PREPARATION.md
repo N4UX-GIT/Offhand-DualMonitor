@@ -1,5 +1,60 @@
 # Next Companion release preparation
 
+## Onboarding candidate for the next submission
+
+The [local Beta 56 release rehearsal](audits/beta56-release.md) used the
+exact portable Beta 11 executable. Staged links target the new pair.
+Public downloads and Store distribution remain unchanged.
+
+## Windows Companion 2.1.9-beta.11
+
+Prepared an unsigned x64 Store package at 2.1.911.0. The installed Store identity already
+uses 2.1.910.0. R6 retains its own private Beta 10 executable. Check the
+new number against Partner Center including flights before submission.
+See the [portable notes](COMPANION-BETA11-NOTES.md) and
+[local submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md).
+No submission or change to the public Beta 9 portable pairing is authorized.
+
+### Proposed Store description
+
+Use Offhand Companion to place World of Warcraft across your displays.
+The optional Windows app works with the Offhand addon. Install the addon
+in the WoW client you play, enable it, and enter the world. The CurseForge
+button opens the addon listing. System Status lets you check the installed
+files for the selected client. Open /offhand guide in game to check your
+backup and start setup.
+
+Choose Use Companion in WoW. When the guide asks, review your game screen
+and workspace in Setup. Use Identify Displays or Swap screens where
+available. Try a 20-second test or choose Span WoW Now. Return to WoW for
+Reload UI, confirm your layout and follow any HUD prompts. Try the map on
+your second screen. Restore Window returns WoW to one screen. Check the
+offered HUD in game and restore separate addon profiles as needed.
+
+Setup opens directly. The full tutorial is available in Help. Advanced
+contains custom layouts, profiles and optional automatic spanning.
+
+## Windows Companion 2.1.9-beta.10
+
+The unpublished portable draft contains the verified Beta 10 build.
+The restart watcher uses limited Windows process access to identify the
+client and observe its exit. The quick-restart handoff passed on
+WoW Forever 1.60.1.71619 with Auto-span on and off.
+
+The public portable download and the current addon pairing use Beta 9.
+
+## Update indicator checks for Beta 11
+
+The update button gently pulses gold when a newer Companion is available.
+Store builds use the existing Store check. Portable builds wait for a
+manual GitHub check. No check frequency or download behavior changes.
+With Windows animations off or high contrast on, the highlight stays still.
+
+A WinForms fixture checks a full three-second cycle with local motion
+enabled, static and cleared cues, hide and restore. The fixture simulates
+availability. Before submission, check the live update and tray path with
+a signed build and a real Windows accessibility configuration.
+
 ## Windows Companion 2.1.9-beta.9
 
 Standalone Forever client selection fix for manual spanning. Keep the published addon and its original dependency metadata unchanged.

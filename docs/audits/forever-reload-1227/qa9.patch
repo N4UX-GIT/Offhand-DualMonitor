@@ -1,0 +1,2312 @@
+diff --git a/Offhand.toc b/Offhand.toc
+--- a/Offhand.toc
++++ b/Offhand.toc
+@@ -118,6 +118,7 @@
+ UI\WorkspaceOptions.lua
+ UI\AddonWindowSelection.lua
+ UI\Options.lua
++UI\SupportDiagnostics.lua
+ UI\SetupVisuals.lua
+ UI\DisplayIdentify.lua
+ UI\ManualDragGuide.lua
+diff --git a/Offhand_Classic.toc b/Offhand_Classic.toc
+--- a/Offhand_Classic.toc
++++ b/Offhand_Classic.toc
+@@ -118,6 +118,7 @@
+ UI\WorkspaceOptions.lua
+ UI\AddonWindowSelection.lua
+ UI\Options.lua
++UI\SupportDiagnostics.lua
+ UI\SetupVisuals.lua
+ UI\DisplayIdentify.lua
+ UI\ManualDragGuide.lua
+diff --git a/Offhand_Forever.toc b/Offhand_Forever.toc
+--- a/Offhand_Forever.toc
++++ b/Offhand_Forever.toc
+@@ -120,6 +120,7 @@
+ UI\WorkspaceOptions.lua
+ UI\AddonWindowSelection.lua
+ UI\Options.lua
++UI\SupportDiagnostics.lua
+ UI\SetupVisuals.lua
+ UI\DisplayIdentify.lua
+ UI\ManualDragGuide.lua
+diff --git a/Offhand_Mainline.toc b/Offhand_Mainline.toc
+--- a/Offhand_Mainline.toc
++++ b/Offhand_Mainline.toc
+@@ -119,6 +119,7 @@
+ UI\WorkspaceOptions.lua
+ UI\AddonWindowSelection.lua
+ UI\Options.lua
++UI\SupportDiagnostics.lua
+ UI\SetupVisuals.lua
+ UI\DisplayIdentify.lua
+ UI\ManualDragGuide.lua
+diff --git a/Offhand_Vanilla.toc b/Offhand_Vanilla.toc
+--- a/Offhand_Vanilla.toc
++++ b/Offhand_Vanilla.toc
+@@ -118,6 +118,7 @@
+ UI\WorkspaceOptions.lua
+ UI\AddonWindowSelection.lua
+ UI\Options.lua
++UI\SupportDiagnostics.lua
+ UI\SetupVisuals.lua
+ UI\DisplayIdentify.lua
+ UI\ManualDragGuide.lua
+diff --git a/Offhand_Wrath335a.toc b/Offhand_Wrath335a.toc
+--- a/Offhand_Wrath335a.toc
++++ b/Offhand_Wrath335a.toc
+@@ -118,6 +118,7 @@
+ UI\WorkspaceOptions.lua
+ UI\AddonWindowSelection.lua
+ UI\Options.lua
++UI\SupportDiagnostics.lua
+ UI\SetupVisuals.lua
+ UI\DisplayIdentify.lua
+ UI\ManualDragGuide.lua
+diff --git a/Core/AddonResilience.lua b/Core/AddonResilience.lua
+--- a/Core/AddonResilience.lua
++++ b/Core/AddonResilience.lua
+@@ -5,6 +5,35 @@
+ local R = {}
+ Offhand.AddonResilience = R
+ local registrations, faults, missing = {}, {}, {}
++-- Track only method names. Provider objects and functions may change after load.
++local expected = setmetatable({}, {__mode="k"})
++function R:WatchMethods(provider)
++    if type(provider) ~= "table" then return end
++    local methods = expected[provider] or {}
++    for name, value in next, provider do
++        if type(name) == "string" and type(value) == "function" then methods[name] = true end
++    end
++    expected[provider] = methods
++end
++
++local function Lookup(provider, name) return provider[name] end
++
++-- A removed optional callback is a problem only if this instance supplied it.
++-- Protect lookup itself, including provider metatables that throw on access.
++function R:Method(id, prefix, provider, name)
++    if type(provider) ~= "table" or type(name) ~= "string" then return end
++    local handler = rawget(provider, name)
++    local ok = true
++    if handler == nil and getmetatable(provider) then ok, handler = pcall(Lookup, provider, name) end
++    local methods = expected[provider]
++    if ok and type(handler) == "function" then
++        if methods then methods[name] = true end
++        if missing[id] and missing[id][prefix..name] then self:Capability(id, prefix..name) end
++        return handler
++    end
++    if not ok or (methods and methods[name]) then self:Capability(id, prefix..name, name) end
++end
++
+ local windows = setmetatable({}, {__mode="k"})
+ local function Now()
+     return GetTime and GetTime() or 0
+@@ -41,12 +70,13 @@
+     return failure
+ end
+ 
+-local function Result(id, operation, retryable, ok, ...)
++local function Result(id, operation, retryable, handler, ok, ...)
+     local issues = faults[id]
+     if not ok then
+         issues = issues or {}
+         faults[id] = issues
+         issues[operation] = Failed(issues[operation], retryable)
++        if retryable then issues[operation].handler = handler end
+     elseif issues then
+         issues[operation] = nil
+         if not next(issues) then faults[id] = nil end
+@@ -56,8 +86,12 @@
+ 
+ function R:Call(id, operation, retryable, handler, ...)
+     local failure = faults[id] and faults[id][operation]
+-    if retryable and failure and failure.retry and Now() < failure.retry then return nil end
+-    return Result(id, operation, retryable, pcall(handler, ...))
++    if retryable and failure and failure.handler and failure.handler ~= handler then
++        faults[id][operation] = nil
++    elseif retryable and failure and failure.retry and Now() < failure.retry then
++        return nil
++    end
++    return Result(id, operation, retryable, handler, pcall(handler, ...))
+ end
+ 
+ -- Rule identity scopes failures to one profile and one placement. A new
+@@ -120,7 +154,31 @@
+     end
+ end
+ 
++local function PointReady(p)
++    if type(p) ~= "table" then return false end
++    for i = 1,5 do if issecretvalue and issecretvalue(p[i]) then return false end end
++    return type(p[1]) == "string" and type(p[3]) == "string"
++        and type(p[4]) == "number" and math.abs(p[4]) < math.huge
++        and type(p[5]) == "number" and math.abs(p[5]) < math.huge
++end
++
++local function CanWrite(frame, target, original, second, previousSecond, inPlace)
++    if issecretvalue and issecretvalue(frame) then return false end
++    if frame.IsForbidden and frame:IsForbidden() then return false end
++    if frame.IsProtected and frame:IsProtected() and (not InCombatLockdown or InCombatLockdown()) then return false end
++    return type(frame.SetPoint) == "function" and type(frame.GetNumPoints) == "function"
++        and type(frame.GetPoint) == "function" and (inPlace or type(frame.ClearAllPoints) == "function")
++        and PointReady(target) and PointReady(original)
++        and (not second or PointReady(second)) and (not previousSecond or PointReady(previousSecond))
++        and frame:GetNumPoints() == (previousSecond and 2 or 1)
++        and Matches(frame, 1, original, .01)
++        and (not previousSecond or Matches(frame, 2, previousSecond, .01))
++end
++
+ function R:Anchor(frame, target, original, second, previousSecond, tolerance, inPlace)
++    -- Validate both ends before clearing anything, including rollback points.
++    local ready, valid = pcall(CanWrite, frame, target, original, second, previousSecond, inPlace)
++    if not ready or not valid then return false end
+     local ok, accepted = pcall(Write, frame, target, second, tolerance or .01, inPlace)
+     if ok and accepted then return true end
+     pcall(Rollback, frame, original, previousSecond, target, second)
+@@ -224,3 +282,86 @@
+     for i=1,math.min(#rows,24) do Offhand:Print("%s", rows[i]) end
+     if #rows > 24 then Offhand:Print("Filter with /offhand diag addons <folder>.") end
+ end
++
++-- Read-only support snapshot. Never call a bridge refresh, opener, profile
++-- operation, frame getter from a vendor, or user-supplied callback here.
++local function MethodsIntact(provider)
++    for key in pairs(expected[provider] or {}) do
++        local ok, value = pcall(Lookup, provider, key)
++        if not ok or type(value) ~= "function" then return false end
++    end
++    return true
++end
++
++function R:Inspect()
++    local s = {registered=0, callbacks=0, rules=0, waiting=0, issues=0, findings={}, loaded={}}
++    local function Warn(id, label)
++        -- Feature keys may contain user-defined frame names. Only print
++        -- registered addon identifiers and fixed categories in support output.
++        if type(id) ~= "string" or not registrations[id] or not id:match("^[!%w_.%-]+$") then id="window" end
++        local key = id:sub(1,32) .. " " .. label
++        s.findings[key] = (s.findings[key] or 0) + 1
++        s.issues = s.issues + 1
++    end
++    local query = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
++    local function Loaded(name)
++        if type(name) ~= "string" or not name:match("^[!%w_.%-]+$") or not query then return end
++        local ok, result = pcall(query, name)
++        if ok and not (issecretvalue and issecretvalue(result)) and result then
++            local version = Version(name)
++            s.loaded[name:sub(1,32)] = version:match("^[vV]?%d[%d.%-_+]*$") and version:sub(1,20) or "?"
++        end
++    end
++    for id, kind in pairs(registrations) do
++        s.registered = s.registered + 1
++        Loaded(id)
++        if kind == "bridge" then
++            local bridge = Offhand.Bridges:Get(id)
++            if type(bridge) ~= "table" or bridge.contract ~= Offhand.Bridges.CONTRACT then
++                Warn(id, "registration")
++            else
++                s.callbacks = s.callbacks + 1
++                local aliases = rawget(bridge, "addons")
++                if type(aliases) == "table" then
++                    for _, alias in ipairs(aliases) do Loaded(alias) end
++                end
++                for _, key in ipairs({"bridge", "bagProvider", "mapProvider"}) do
++                    local obj = key=="bridge" and bridge or rawget(bridge,key)
++                    if obj and not MethodsIntact(obj) then Warn(id, key.." changed") end
++                end
++            end
++        end
++    end
++    if type(query) ~= "function" then Warn(nil,"addon API unavailable") end
++    for id, features in pairs(missing) do
++        for _ in pairs(features) do Warn(id,"missing method") end
++    end
++    for id, issues in pairs(faults) do
++        for _, fault in pairs(issues) do
++            Warn(id, fault.retry and fault.retry > Now() and "retry pending" or "operation failed")
++        end
++    end
++    local function Rules(records)
++        if type(records) ~= "table" then return end
++        for name, rule in pairs(records) do
++            s.rules = s.rules + 1
++            if type(rule) ~= "table" or type(name) ~= "string" or type(rule.owner) ~= "string" then
++                Warn(nil,"invalid rule")
++            else
++                local frame = rawget(_G,name)
++                local reason = self:Problem(rule,frame)
++                if reason then
++                    Warn(rule.owner, reason=="yielded" and "custom position" or "check placement")
++                elseif not frame then
++                    s.waiting = s.waiting + 1
++                end
++            end
++        end
++    end
++    local db = Offhand.db or {}
++    local scanner = type(db.addonScanner)=="table" and db.addonScanner or {}
++    Rules(db.learnedAddonWindows)
++    Rules(scanner.placements)
++    Rules(scanner.rules)
++    return s
++end
+diff --git a/Core/Bridges.lua b/Core/Bridges.lua
+--- a/Core/Bridges.lua
++++ b/Core/Bridges.lua
+@@ -79,7 +79,12 @@
+         order[#order + 1] = id
+     end
+     bridge.id = id
+-    if resilience then resilience:Register(id, "bridge") end
++    if resilience then
++        resilience:Register(id, "bridge")
++        resilience:WatchMethods(bridge)
++        resilience:WatchMethods(bridge.bagProvider)
++        resilience:WatchMethods(bridge.mapProvider)
++    end
+     covers[id] = nil
+     if type(bridge.addons) == "table" then
+         local folders = {}
+@@ -136,9 +141,13 @@
+ 
+ -- A failing bridge never breaks Offhand or another bridge. Its latest error is
+ -- kept for diagnostics and the bridge stays registered.
++local function Method(id, prefix, provider, name)
++    if resilience then return resilience:Method(id, prefix, provider, name) end
++    return provider and provider[name]
++end
+ local function Call(id, method, ...)
+     local bridge = registry[id]
+-    local handler = bridge and bridge[method]
++    local handler = Method(id, "callback.", bridge, method)
+     if type(handler) ~= "function" then return false end
+     local operation = method
+     if method == "Refresh" then
+@@ -178,7 +187,7 @@
+ end
+ 
+ local function CallBagProvider(entry, method, ...)
+-    local handler = entry.provider[method]
++    local handler = Method(entry.id, "bag.", entry.provider, method)
+     if type(handler) ~= "function" then return false end
+     local ok, result = ProtectedCall(entry.id, "bag." .. method, false, handler, ...)
+     if not ok then
+@@ -236,9 +245,9 @@
+ -- caller's pcall.
+ function Bridges:GetBagToggleFrame(action)
+     local entry = action ~= nil and bagToggleActions[action]
+-    local handler = entry and entry.provider.GetToggleFrame
+-    if type(handler) ~= "function" then return nil end
+-    return handler(action)
++    if not entry then return nil end
++    local ok, frame = CallBagProvider(entry, "GetToggleFrame", action)
++    if ok then return frame end
+ end
+ 
+ -- Extra close buttons of a bag root the provider listing name finds itself
+@@ -269,7 +278,7 @@
+ function Bridges:GetDebugDiagnostics()
+     local reports = {}
+     for _, id in ipairs(order) do
+-        local handler = registry[id].GetDebugDiagnostics
++        local handler = Method(id, "callback.", registry[id], "GetDebugDiagnostics")
+         if type(handler) == "function" then
+             local ok, label, text = ProtectedCall(id, "GetDebugDiagnostics", false, handler, registry[id])
+             if not ok then
+@@ -606,7 +615,7 @@
+ -- nothing when that owner has no provider or method, or the method failed.
+ function Bridges:CallMap(owner, method, ...)
+     local entry = owner ~= nil and mapProviders[owner]
+-    local handler = entry and entry.provider[method]
++    local handler = entry and Method(entry.id, "map.", entry.provider, method)
+     if type(handler) ~= "function" then return end
+     return MapResult(entry.id, ProtectedCall(entry.id, "map." .. method, method == "UpdateFollow",
+         handler, entry.provider, ...))
+@@ -1158,7 +1167,7 @@
+ 
+ local function CallWindow(id, frame, name, source)
+     local bridge = registry[id]
+-    local handler = bridge and bridge.IdentifyWindow
++    local handler = Method(id, "callback.", bridge, "IdentifyWindow")
+     if type(handler) ~= "function" then return nil end
+     return WindowResult(id, ProtectedCall(id, "IdentifyWindow", false, handler, bridge, frame, name, source))
+ end
+diff --git a/Bridges/DefaultUIPlusPlus/Layout.lua b/Bridges/DefaultUIPlusPlus/Layout.lua
+--- a/Bridges/DefaultUIPlusPlus/Layout.lua
++++ b/Bridges/DefaultUIPlusPlus/Layout.lua
+@@ -94,6 +94,8 @@
+ end
+ 
+ function transfer:Ready()
++    -- The suite chooser also queries unavailable optional providers.
++    if not _G.DefaultUIPlusPlus then return false end
+     return API.HasBridgeMethods("DefaultUIPlusPlus", "profile", Options(), "Modules", "Elements", "Choice",
+         "Profiles", "ProfileName", "Trying", "Unsaved", "ImportProfile", "ExportProfile",
+         "CheckImport", "FreeProfileName", "Screen", "Size", "Values", "Revealed")
+diff --git a/UI/Options.lua b/UI/Options.lua
+--- a/UI/Options.lua
++++ b/UI/Options.lua
+@@ -3401,6 +3401,13 @@
+     end)
+ 
+     local helpCards = { helpOverview, recoveryCard }
++    if Offhand.SupportDiagnostics then
++        local diagnostics = Offhand.SupportDiagnostics.Create(tab5, CreateCard, function(card)
++            RestackTab(tab5, helpCards)
++            ScrollToCard(card)
++        end)
++        table.insert(helpCards, 2, diagnostics)
++    end
+     local helpTopics = { "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
+     for _, topic in ipairs(helpTopics) do
+         local title = L["HELP_" .. topic .. "_TITLE"]
+diff --git a/UI/SupportDiagnostics.lua b/UI/SupportDiagnostics.lua
+new file mode 100644
+--- /dev/null
++++ b/UI/SupportDiagnostics.lua
+@@ -0,0 +1,183 @@
++-- Local checks only. Keep support text independent of localized UI and user data.
++local _, Offhand = ...
++local L, Controls = Offhand.L, Offhand.UIControls
++local Support = {}
++Offhand.SupportDiagnostics = Support
++
++local function Sorted(t)
++    local list = {}
++    for key in pairs(t) do list[#list+1] = key end
++    table.sort(list)
++    return list
++end
++
++local function Token(v)
++    if issecretvalue and issecretvalue(v) then return "?" end
++    if type(v) ~= "string" and type(v) ~= "number" then return "?" end
++    v = tostring(v)
++    return v:match("^[%w_.%-]+$") and v:sub(1,48) or "?"
++end
++
++local function Metadata(key)
++    local getter = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
++    if not getter then return "?" end
++    local ok, value = pcall(getter, "Offhand", key)
++    if ok then return Token(value) end
++    return "?"
++end
++
++local function Display()
++    local rect, metrics = Offhand.MainhandGeometry.GetCurrentRect()
++    if metrics and metrics.isSpanned and Offhand.db and Offhand.db.enabled and not rect.isSpanned then return end
++    local workspaces = Offhand.API.GetWorkspaceRects()
++    local function Good(r)
++        for _, key in ipairs({"left","bottom","right","top"}) do
++            local n = r[key]
++            if (issecretvalue and issecretvalue(n)) or type(n) ~= "number" or not (math.abs(n)<1e6) then return false end
++        end
++        return r.right>r.left and r.top>r.bottom and r.left>=-1 and r.bottom>=-1
++            and r.right<=rect.screenWidth+1 and r.top<=rect.screenHeight+1
++    end
++    if not Good(rect) or rect.isSpanned ~= (#workspaces>0) then return end
++    for _, w in ipairs(workspaces) do
++        if not Good(w) or (math.min(w.right,rect.right)-math.max(w.left,rect.left)>1
++            and math.min(w.top,rect.top)-math.max(w.bottom,rect.bottom)>1) then return end
++    end
++    local setup = ""
++    local mismatch = false
++    if metrics then
++        local status = Token(metrics.topologyStatus)
++        mismatch = status=="MISMATCH" and not rect.isSpanned and Offhand.db and Offhand.db.enabled
++        setup = string.format("\nWindow %sx%s px | Companion %s | scale %.3f",
++            Token(metrics.physicalWidth),Token(metrics.physicalHeight),status,UIParent:GetEffectiveScale())
++        if metrics.gamePixelLeft and metrics.gamePixelWidth then
++            setup = setup..string.format(" | game x=%.0f width=%.0f",metrics.gamePixelLeft,metrics.gamePixelWidth)
++        end
++    end
++    return string.format("%s | UI %.0fx%.0f | Mainhand %.0f,%.0f %.0fx%.0f | workspaces %d",
++        rect.isSpanned and "span" or "single",rect.screenWidth,rect.screenHeight,
++        rect.left,rect.bottom,rect.right-rect.left,rect.top-rect.bottom,#workspaces)..setup, mismatch
++end
++
++-- The snapshot is rebuilt on demand. Keep the Discord block below one
++-- message even for a heavily modified UI. Prioritize current problems.
++function Support.Run()
++    local s = Offhand.AddonResilience:Inspect()
++    local ok, display, mismatch = pcall(Display)
++    if not ok or not display then
++        display = "Check display bounds"
++        s.issues = s.issues + 1
++    elseif mismatch then
++        s.issues = s.issues + 1
++    end
++    local version, build = GetBuildInfo()
++    local modeOK, pad = pcall(Offhand.API.IsGamepadUIEnabled)
++    local mode = modeOK and (pad and "gamepad" or "keyboard") or "input unknown"
++    local candidate = Metadata("X-Offhand-Candidate")
++    local rows = {
++        "Offhand "..Metadata("Version").." "..Metadata("X-Offhand-Release")
++            ..(candidate ~= "?" and " "..candidate or ""),
++        "WoW "..Token(version).."."..Token(build).." | "..mode
++            ..(Offhand.db and Offhand.db.enabled and " | enabled" or " | inactive")
++            ..(InCombatLockdown and InCombatLockdown() and " | combat" or ""),
++        display,
++        string.format("Registered %d (callbacks %d) | saved %d (waiting %d) | findings %d",
++            s.registered,s.callbacks,s.rules,s.waiting,s.issues),
++    }
++    local function Append(label, items, limit)
++        if #items == 0 then return end
++        local line = label
++        for i, item in ipairs(items) do
++            if #line+#item+2 > limit then
++                line = line.." (+"..(#items-i+1)..")"
++                break
++            end
++            line = line..(i==1 and " " or ", ")..item
++        end
++        rows[#rows+1] = line
++    end
++    local issues, modules = {}, {}
++    for _, finding in ipairs(Sorted(s.findings)) do
++        issues[#issues+1] = finding.." x"..s.findings[finding]
++    end
++    for _, name in ipairs(Sorted(s.loaded)) do
++        modules[#modules+1] = name.." "..s.loaded[name]
++    end
++    Append("Check", issues, 680)
++    Append("Loaded", modules, 710)
++    return table.concat(rows,"\n"), s.issues, #modules, s.waiting, mismatch
++end
++
++function Support.Create(parent, createCard, resize)
++    local card = createCard(parent, L.DIAG_TITLE, 100)
++    local top = Controls.GetCardContentTop(card, 32)
++    local text = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
++    text:SetPoint("TOPLEFT", 14, -top)
++    text:SetWidth(634)
++    text:SetJustifyH("LEFT")
++    if text.SetWordWrap then text:SetWordWrap(true) end
++    local function Button(label)
++        local b = Controls.CreateFrame("Button",nil,card,"UIPanelButtonTemplate")
++        b:SetSize(210,26)
++        b:SetText(label)
++        return b
++    end
++    local run, selectReport = Button(L.DIAG_RUN), Button(L.DIAG_SELECT)
++    run:SetPoint("BOTTOMLEFT",14,12)
++    selectReport:SetPoint("LEFT",run,"RIGHT",10,0)
++    selectReport:Hide()
++    local box, report, measure
++    local function Select()
++        if not box or not report then return end
++        box:SetFocus()
++        box:HighlightText()
++    end
++    local function SetStatus(message)
++        text:SetText(message)
++        return top + Controls.MeasureWrappedText(text,message,634) + 10
++    end
++    card:SetHeight(SetStatus(L.DIAG_INTRO)+44)
++    selectReport:SetScript("OnClick", Select)
++    run:SetScript("OnClick",function()
++        local ok, result, issues, loaded, waiting, mismatch = pcall(Support.Run)
++        if not ok then
++            if box then box:ClearFocus(); box:Hide() end
++            report = nil
++            selectReport:Hide()
++            card:SetHeight(SetStatus(L.DIAG_FAIL)+44)
++            resize(card)
++            return
++        end
++        local status = issues==0 and "|cff72dd92"..L.DIAG_CLEAR or "|cffffc45c"..string.format(L.DIAG_WARN,issues)
++        local hint = mismatch and ("\n"..L.TOPOLOGY_MISMATCH) or ""
++        local y = SetStatus(status.."|r  "..string.format(L.DIAG_RESULT,loaded,waiting)..hint.."\n"..L.DIAG_COPY)
++        if not box then
++            box = Controls.CreateFrame("EditBox",nil,card)
++            box:SetAutoFocus(false)
++            box:SetMultiLine(true)
++            box:SetFontObject(GameFontHighlight)
++            measure = card:CreateFontString(nil,"ARTWORK","GameFontHighlight")
++            measure:SetWidth(630)
++            if measure.SetWordWrap then measure:SetWordWrap(true) end
++            measure:Hide()
++            box:SetWidth(630)
++            box:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
++            box:SetScript("OnHide",function(self) self:ClearFocus() end)
++            box:SetScript("OnTextChanged",function(self)
++                if report and self:GetText() ~= report then self:SetText(report); Select() end
++            end)
++        end
++        report = result
++        box:ClearAllPoints()
++        box:SetPoint("TOPLEFT",16,-y)
++        box:SetText(report)
++        box:Show()
++        measure:SetText(report)
++        local height = Controls.MeasureWrappedText(measure,report,630,15)+20
++        box:SetHeight(height)
++        selectReport:Show()
++        card:SetHeight(y+height+48)
++        resize(card)
++    end)
++    return card
++end
+diff --git a/Locales/deDE.lua b/Locales/deDE.lua
+--- a/Locales/deDE.lua
++++ b/Locales/deDE.lua
+@@ -1755,3 +1755,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "Verstanden"
+ L["LAYOUT_RESTORE_FAILED"] = "Layoutwechsel fehlgeschlagen. Wähle außerhalb des Kampfes vor dem Neuladen das Original im Bearbeitungsmodus."
+ L["TEMPORARY_HUD_TEXT"] = "Dein aktives HUD wurde für eine andere Bildschirmaufteilung gespeichert. Jetzt zu '%s' wechseln?"
++
++L["DIAG_TITLE"] = "Diagnose"
++L["DIAG_INTRO"] = "Prüft Bildschirmgrenzen, Addons und Fensterregeln. Ändert und sendet nichts."
++L["DIAG_RUN"] = "Diagnose starten"
++L["DIAG_SELECT"] = "Bericht markieren"
++L["DIAG_CLEAR"] = "Keine Probleme erkannt."
++L["DIAG_WARN"] = "%d Hinweise prüfen."
++L["DIAG_RESULT"] = "Erkannte Addons %d. Noch nicht geöffnete Fenster %d."
++L["DIAG_COPY"] = "Bericht markieren und mit Strg+C oder Cmd+C für Discord kopieren."
++L["DIAG_FAIL"] = "Prüfung unvollständig. Fenster erneut öffnen und wiederholen."
+diff --git a/Locales/enUS.lua b/Locales/enUS.lua
+--- a/Locales/enUS.lua
++++ b/Locales/enUS.lua
+@@ -1783,3 +1783,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "I understand"
+ L["LAYOUT_RESTORE_FAILED"] = "Offhand couldn't switch layouts. Leave combat and select your original layout in Edit Mode before reloading."
+ L["TEMPORARY_HUD_TEXT"] = "Your active HUD was saved for a different display layout. Switch to '%s' for now?\n\nOffhand will offer your saved HUD again when its span returns."
++
++L["DIAG_TITLE"] = "Diagnostics"
++L["DIAG_INTRO"] = "Check display bounds, addon integrations and saved window rules. No settings change and nothing is sent."
++L["DIAG_RUN"] = "Run diagnostics"
++L["DIAG_SELECT"] = "Select report"
++L["DIAG_CLEAR"] = "No issues detected."
++L["DIAG_WARN"] = "Checks needing attention (%d)."
++L["DIAG_RESULT"] = "Matched addons (%d). Unopened windows (%d)."
++L["DIAG_COPY"] = "Choose Select report, then press Ctrl+C or Cmd+C to copy for Discord."
++L["DIAG_FAIL"] = "Checks incomplete. Reopen the affected window and try again."
+diff --git a/Locales/esES.lua b/Locales/esES.lua
+--- a/Locales/esES.lua
++++ b/Locales/esES.lua
+@@ -1755,3 +1755,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "Entendido"
+ L["LAYOUT_RESTORE_FAILED"] = "No se pudo cambiar el diseño. Fuera de combate, elige el original en el modo edición antes de recargar."
+ L["TEMPORARY_HUD_TEXT"] = "Tu interfaz se guardó para otra configuración de pantallas. ¿Cambiar temporalmente a «%s»?"
++
++L["DIAG_TITLE"] = "Diagnóstico"
++L["DIAG_INTRO"] = "Comprueba pantallas, addons y reglas de ventana. No cambia ajustes ni envía datos."
++L["DIAG_RUN"] = "Ejecutar diagnóstico"
++L["DIAG_SELECT"] = "Seleccionar informe"
++L["DIAG_CLEAR"] = "Sin problemas detectados."
++L["DIAG_WARN"] = "%d avisos para revisar."
++L["DIAG_RESULT"] = "Addons detectados %d. Ventanas pendientes %d."
++L["DIAG_COPY"] = "Selecciona el informe y usa Ctrl+C o Cmd+C para copiarlo en Discord."
++L["DIAG_FAIL"] = "Comprobación incompleta. Vuelve a abrir la ventana y repite."
+diff --git a/Locales/esMX.lua b/Locales/esMX.lua
+--- a/Locales/esMX.lua
++++ b/Locales/esMX.lua
+@@ -1755,3 +1755,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "Entendido"
+ L["LAYOUT_RESTORE_FAILED"] = "No se pudo cambiar el diseño. Fuera de combate, elige el original en el modo edición antes de recargar."
+ L["TEMPORARY_HUD_TEXT"] = "Tu interfaz se guardó para otra configuración de pantallas. ¿Cambiar temporalmente a «%s»?"
++
++L["DIAG_TITLE"] = "Diagnóstico"
++L["DIAG_INTRO"] = "Comprueba pantallas, addons y reglas de ventana. No cambia ajustes ni envía datos."
++L["DIAG_RUN"] = "Ejecutar diagnóstico"
++L["DIAG_SELECT"] = "Seleccionar informe"
++L["DIAG_CLEAR"] = "Sin problemas detectados."
++L["DIAG_WARN"] = "%d avisos para revisar."
++L["DIAG_RESULT"] = "Addons detectados %d. Ventanas pendientes %d."
++L["DIAG_COPY"] = "Selecciona el informe y usa Ctrl+C o Cmd+C para copiarlo en Discord."
++L["DIAG_FAIL"] = "Comprobación incompleta. Vuelve a abrir la ventana y repite."
+diff --git a/Locales/frFR.lua b/Locales/frFR.lua
+--- a/Locales/frFR.lua
++++ b/Locales/frFR.lua
+@@ -1755,3 +1755,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "J’ai compris"
+ L["LAYOUT_RESTORE_FAILED"] = "Changement impossible. Hors combat, choisissez l’original en mode Édition avant de recharger."
+ L["TEMPORARY_HUD_TEXT"] = "Votre interface a été enregistrée pour une autre configuration d’écran. Passer temporairement à « %s » ?"
++
++L["DIAG_TITLE"] = "Diagnostic"
++L["DIAG_INTRO"] = "Vérifiez les écrans, les addons et les règles de fenêtres. Aucun changement ni envoi."
++L["DIAG_RUN"] = "Lancer le diagnostic"
++L["DIAG_SELECT"] = "Sélectionner le rapport"
++L["DIAG_CLEAR"] = "Aucun problème détecté."
++L["DIAG_WARN"] = "%d éléments à vérifier."
++L["DIAG_RESULT"] = "Addons détectés %d. Fenêtres en attente %d."
++L["DIAG_COPY"] = "Sélectionnez le rapport puis utilisez Ctrl+C ou Cmd+C pour Discord."
++L["DIAG_FAIL"] = "Diagnostic incomplet. Rouvrez la fenêtre puis réessayez."
+diff --git a/Locales/itIT.lua b/Locales/itIT.lua
+--- a/Locales/itIT.lua
++++ b/Locales/itIT.lua
+@@ -1757,3 +1757,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "Ho capito"
+ L["LAYOUT_RESTORE_FAILED"] = "Cambio non riuscito. Fuori dal combattimento, seleziona l’originale in modalità Modifica prima di ricaricare."
+ L["TEMPORARY_HUD_TEXT"] = "La tua interfaccia è stata salvata per una diversa disposizione degli schermi. Passare temporaneamente a «%s»?"
++
++L["DIAG_TITLE"] = "Diagnostica"
++L["DIAG_INTRO"] = "Controlla schermi, addon e regole delle finestre. Nessuna modifica o invio."
++L["DIAG_RUN"] = "Avvia diagnostica"
++L["DIAG_SELECT"] = "Seleziona rapporto"
++L["DIAG_CLEAR"] = "Nessun problema rilevato."
++L["DIAG_WARN"] = "%d avvisi da verificare."
++L["DIAG_RESULT"] = "Addon rilevati %d. Finestre in attesa %d."
++L["DIAG_COPY"] = "Seleziona il rapporto e premi Ctrl+C o Cmd+C per copiarlo su Discord."
++L["DIAG_FAIL"] = "Verifica incompleta. Riapri la finestra e riprova."
+diff --git a/Locales/koKR.lua b/Locales/koKR.lua
+--- a/Locales/koKR.lua
++++ b/Locales/koKR.lua
+@@ -1758,3 +1758,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "확인했습니다"
+ L["LAYOUT_RESTORE_FAILED"] = "배치를 전환할 수 없습니다. 전투가 끝나면 다시 불러오기 전에 편집 모드에서 원본을 선택하세요."
+ L["TEMPORARY_HUD_TEXT"] = "현재 HUD는 다른 화면 구성에서 저장되었습니다. 잠시 '%s' 배치로 전환할까요?"
++
++L["DIAG_TITLE"] = "진단"
++L["DIAG_INTRO"] = "화면 영역, 애드온 연동 및 창 규칙을 확인합니다. 설정 변경이나 전송은 없습니다."
++L["DIAG_RUN"] = "진단 실행"
++L["DIAG_SELECT"] = "보고서 선택"
++L["DIAG_CLEAR"] = "발견된 문제가 없습니다."
++L["DIAG_WARN"] = "확인할 항목 %d개."
++L["DIAG_RESULT"] = "감지된 애드온 %d개. 열기 대기 중인 창 %d개."
++L["DIAG_COPY"] = "보고서를 선택하고 Ctrl+C 또는 Cmd+C로 복사한 뒤 Discord에 붙여넣으세요."
++L["DIAG_FAIL"] = "진단이 완료되지 않았습니다. 창을 다시 열고 재시도하세요."
+diff --git a/Locales/ptBR.lua b/Locales/ptBR.lua
+--- a/Locales/ptBR.lua
++++ b/Locales/ptBR.lua
+@@ -1758,3 +1758,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "Entendi"
+ L["LAYOUT_RESTORE_FAILED"] = "Falha ao trocar de layout. Fora de combate, escolha o original no Modo de Edição antes de recarregar."
+ L["TEMPORARY_HUD_TEXT"] = "Sua interface foi salva para outra configuração de telas. Mudar temporariamente para '%s'?"
++
++L["DIAG_TITLE"] = "Diagnóstico"
++L["DIAG_INTRO"] = "Verifica telas, addons e regras de janelas. Nenhuma alteração ou envio."
++L["DIAG_RUN"] = "Executar diagnóstico"
++L["DIAG_SELECT"] = "Selecionar relatório"
++L["DIAG_CLEAR"] = "Nenhum problema detectado."
++L["DIAG_WARN"] = "%d avisos para revisar."
++L["DIAG_RESULT"] = "Addons detectados %d. Janelas pendentes %d."
++L["DIAG_COPY"] = "Selecione o relatório e use Ctrl+C ou Cmd+C para copiar para o Discord."
++L["DIAG_FAIL"] = "Verificação incompleta. Reabra a janela e tente novamente."
+diff --git a/Locales/ruRU.lua b/Locales/ruRU.lua
+--- a/Locales/ruRU.lua
++++ b/Locales/ruRU.lua
+@@ -1758,3 +1758,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "Понятно"
+ L["LAYOUT_RESTORE_FAILED"] = "Не удалось сменить макет. Вне боя выберите исходный макет в режиме редактирования до перезагрузки."
+ L["TEMPORARY_HUD_TEXT"] = "Интерфейс сохранён для другой конфигурации экранов. Временно переключиться на «%s»?"
++
++L["DIAG_TITLE"] = "Диагностика"
++L["DIAG_INTRO"] = "Проверяет границы экрана, аддоны и правила окон. Не меняет настройки и не отправляет данные."
++L["DIAG_RUN"] = "Запустить диагностику"
++L["DIAG_SELECT"] = "Выделить отчёт"
++L["DIAG_CLEAR"] = "Проблем не обнаружено."
++L["DIAG_WARN"] = "Требуют проверки %d."
++L["DIAG_RESULT"] = "Найдено аддонов %d. Ожидают открытия окон %d."
++L["DIAG_COPY"] = "Выделите отчёт и нажмите Ctrl+C или Cmd+C для копирования в Discord."
++L["DIAG_FAIL"] = "Проверка не завершена. Откройте окно снова и повторите."
+diff --git a/Locales/zhCN.lua b/Locales/zhCN.lua
+--- a/Locales/zhCN.lua
++++ b/Locales/zhCN.lua
+@@ -1758,3 +1758,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "我已了解"
+ L["LAYOUT_RESTORE_FAILED"] = "无法切换布局。请在脱离战斗后、重载前在编辑模式中选择原布局。"
+ L["TEMPORARY_HUD_TEXT"] = "当前界面是为其他显示配置保存的。要暂时切换到“%s”吗？"
++
++L["DIAG_TITLE"] = "诊断"
++L["DIAG_INTRO"] = "检查显示区域、插件集成和窗口规则。不会更改设置或发送数据。"
++L["DIAG_RUN"] = "运行诊断"
++L["DIAG_SELECT"] = "选中报告"
++L["DIAG_CLEAR"] = "未发现问题。"
++L["DIAG_WARN"] = "有 %d 项需要检查。"
++L["DIAG_RESULT"] = "已识别 %d 个插件。%d 个窗口等待打开。"
++L["DIAG_COPY"] = "选中报告，按 Ctrl+C 或 Cmd+C 复制后粘贴到 Discord。"
++L["DIAG_FAIL"] = "检查未完成。请重新打开窗口后重试。"
+diff --git a/Locales/zhTW.lua b/Locales/zhTW.lua
+--- a/Locales/zhTW.lua
++++ b/Locales/zhTW.lua
+@@ -1758,3 +1758,13 @@
+ L["LAYOUT_NOTICE_ACCEPT"] = "我瞭解了"
+ L["LAYOUT_RESTORE_FAILED"] = "無法切換配置。請於脫離戰鬥後、重新載入前在編輯模式選擇原始配置。"
+ L["TEMPORARY_HUD_TEXT"] = "目前的介面是為其他顯示配置儲存的。要暫時切換到「%s」嗎？"
++
++L["DIAG_TITLE"] = "診斷"
++L["DIAG_INTRO"] = "檢查顯示範圍、插件整合與視窗規則。不會變更設定或傳送資料。"
++L["DIAG_RUN"] = "執行診斷"
++L["DIAG_SELECT"] = "選取報告"
++L["DIAG_CLEAR"] = "未發現問題。"
++L["DIAG_WARN"] = "有 %d 項需要檢查。"
++L["DIAG_RESULT"] = "已辨識 %d 個插件。%d 個視窗等待開啟。"
++L["DIAG_COPY"] = "選取報告，按 Ctrl+C 或 Cmd+C 複製後貼到 Discord。"
++L["DIAG_FAIL"] = "檢查未完成。請重新開啟視窗後再試。"
+diff --git a/scripts/bridge_updates.py b/scripts/bridge_updates.py
+--- a/scripts/bridge_updates.py
++++ b/scripts/bridge_updates.py
+@@ -3,7 +3,9 @@
+ import hashlib
+ import json
+ from pathlib import Path
++import os
+ import re
++import stat
+ import sys
+ 
+ BASELINE = Path(__file__).resolve().parents[1] / "docs" / "bridge-sources.json"
+@@ -47,26 +49,84 @@
+ VERSION = re.compile(rb"(?im)^##[ \t]*Version[ \t]*:[ \t]*([^\n]*)$")
+ 
+ 
++BRIDGES = BASELINE.parents[1] / "Bridges"
++# Include literal aliases used by adapters as well as the folder convention.
++# Non-literal vendor names must be declared below. No vendor Lua is evaluated.
++ALIASES = {"BigWigs": ["BigWigs_Plugins"], "Auctioneer": ["BeanCounter", "SlideBar"],
++           "Leatrix": ["Leatrix_Plus", "Leatrix_Maps"], "DoesItDiePlus": ["DoesItDie"]}
++LITERAL = re.compile(r'\b(?:loaded\s*=\s*|(?:Shared\.(?:Available|IsLoaded)|IsAddOnLoaded|GetAddOnMetadata|RegisterAddonData|RegisterBridge)\s*\(\s*)["\x27]([!\w.-]+)["\x27]')
++LISTS = re.compile(r'(?:Shared\.(?:Start|Register)\([^()\n]*,\s*|(?:\baddons|\bMODULES)\s*=\s*)\{([^{}]+)\}')
++
++def catalog(bridges=BRIDGES):
++    owners = {}
++    for folder in sorted(bridges.iterdir()):
++        if not folder.is_dir() or folder.name == "Shared":
++            continue
++        owner = folder.name
++        names = {owner, *ALIASES.get(owner, [])}
++        for path in folder.rglob("*.lua"):
++            text = path.read_text(encoding="utf-8-sig")
++            names.update(LITERAL.findall(text))
++            for group in LISTS.findall(text):
++                names.update(re.findall(r'["\x27]([!\w.-]+)["\x27]', group))
++        for name in names:
++            owners.setdefault(name.casefold(), set()).add(owner)
++    for name in RULES:
++        owners.setdefault(name.casefold(), set()).add(name)
++    return owners
++
++def family(name, owners):
++    key = name.casefold()
++    if key in owners:
++        return owners[key]
++    # A suite can ship new modules without changing any existing bridge file.
++    for prefix, owner in (("ellesmereui", "EllesmereUI"), ("auc-", "Auctioneer"),
++                          ("dungeonsforever", "DungeonsForever"), ("grid2", "Grid2"),
++                          ("enchantrix-", "Auctioneer"), ("questiedb", "Questie")):
++        if key.startswith(prefix):
++            return {owner}
++    return owners.get(key.partition("_")[0], set())
++
++def primary(folder):
++    tocs = {p.name.casefold(): p for p in folder.iterdir() if p.suffix.lower() == ".toc" and p.is_file()}
++    for suffix in ("_Camelot.toc", "-Camelot.toc", "_Forever.toc", "-Forever.toc", ".toc"):
++        path = tocs.get((folder.name + suffix).casefold())
++        if path:
++            return path
++    return next(iter(tocs.values())) if len(tocs) == 1 else None
++
++def sources(folder):
++    # Reject junctions before descent. Avoid resolving every path component
++    # again for every individual file in large suites.
++    with os.scandir(folder) as entries:
++        for entry in entries:
++            attrs = entry.stat(follow_symlinks=False)
++            if entry.is_symlink() or getattr(attrs, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
++                raise ValueError(f"Linked source in {folder.name}")
++            if entry.is_dir(follow_symlinks=False):
++                yield from sources(Path(entry.path))
++            elif entry.is_file(follow_symlinks=False):
++                yield Path(entry.path)
++
++
+ def fingerprint(folder):
+     groups = {}
+     version = None
+-    toc = folder / (folder.name + "_Camelot.toc")
+-    if not toc.is_file():
+-        toc = folder / (folder.name + ".toc")
+-    for path in sorted(folder.rglob("*")):
++    toc = primary(folder)
++    for path in sources(folder):
+         suffix = path.suffix.lower()
+-        if suffix not in (".lua", ".xml", ".toc") or not path.is_file():
++        if suffix not in (".lua", ".xml", ".toc"):
+             continue
+-        if not path.resolve().is_relative_to(folder.resolve()):
+-            raise ValueError(f"External source in {folder.name}")
+         name = path.relative_to(folder).as_posix()
+         source = path.read_bytes().removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+         if path == toc:
+             fields = VERSION.findall(source)
++            if not fields and folder.name in ("OpenXP_Nav", "TellMeWhen_Options"):
++                version = "(unversioned)"
+             if len(fields) == 1:
+                 version = fields[0].decode("utf-8").strip()
+                 source = VERSION.sub(b"## Version:", source)
+-        group = next((label for label, pattern in RULES[folder.name] if re.search(pattern, name, re.I)), "other sources")
++        group = next((label for label, pattern in RULES.get(folder.name, ()) if re.search(pattern, name, re.I)), "other sources")
+         if suffix == ".toc":
+             group = "manifests"
+         # Include the path so additions, renames and removals are observable.
+@@ -78,10 +138,20 @@
+ def inventory(root):
+     if not root.is_dir():
+         raise ValueError("Expected a Forever AddOns folder")
+-    return {name: fingerprint(root / name) for name in RULES if (root / name).is_dir()}
++    owners = catalog()
++    modules = {}
++    for folder in sorted(root.iterdir()):
++        if not folder.is_dir() or not family(folder.name, owners):
++            continue
++        if folder.resolve().parent != root.resolve():
++            raise ValueError(f"External addon directory: {folder.name}")
++        key = next((n for n in RULES if n.casefold() == folder.name.casefold()), folder.name)
++        modules[key] = fingerprint(folder)
++    return modules
+ 
+ 
+ def changes(expected, current):
++    owners = catalog()
+     for name, new in sorted(current.items()):
+         old = expected.get(name, {})
+         before, after = old.get("groups", {}), new["groups"]
+@@ -102,17 +172,26 @@
+             reasons.append("missing Syndicator")
+         if reasons:
+             yield {"module": name, "from": old.get("version"), "to": new["version"], "reasons": reasons,
+-                   "groups": groups, "retest": RETEST.get(name, "HUD layout and editor handoff")}
++                   "groups": groups, "retest": RETEST.get(name, " / ".join(sorted(family(name, owners))) + " load, custom placement, replacement and release")}
+ 
+ 
+ def compare(root, baseline=BASELINE):
+     expected = json.loads(baseline.read_text(encoding="utf-8"))
++    if baseline == BASELINE:
++        # Local change detectors, not version approvals. Never shadow a reviewed entry.
++        observed = BASELINE.with_name("bridge-observations.json")
++        if observed.is_file():
++            expected = {**json.loads(observed.read_text(encoding="utf-8")), **expected}
+     current = inventory(root)
+-    return {"checked": sorted(current), "absent": sorted(expected.keys() - current.keys()),
++    owners = catalog()
++    targets = set(expected) | {n for v in owners.values() for n in v}
++    return {"checked": sorted(current), "absent": sorted(targets - current.keys()),
++            "integration_folders": len([d for d in BRIDGES.iterdir() if d.is_dir() and d.name != "Shared"]),
+             "review": list(changes(expected, current))}
+ 
+ 
+ def display(result):
++    print(f"Bridge inventory: {result['integration_folders']} integration folders")
+     print(f"Forever provider sources: {len(result['checked'])} installed, {len(result['review'])} need review")
+     for row in result["review"]:
+         print(f"  {row['module']} {row['from']} -> {row['to']} ({', '.join(row['reasons'])})")
+diff --git a/scripts/watch_bridge_updates.py b/scripts/watch_bridge_updates.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/watch_bridge_updates.py
+@@ -0,0 +1,44 @@
++"""Read public Forever listing metadata. Never install or execute a provider."""
++from pathlib import Path
++import json
++import sys
++from urllib.request import Request, urlopen
++
++PROJECTS = Path(__file__).resolve().parents[1] / "docs/bridge-publishers.json"
++
++
++def releases(project):
++    url = f"https://www.curseforge.com/api/v1/mods/{int(project)}/files?pageIndex=0&pageSize=50"
++    with urlopen(Request(url, headers={"User-Agent": "Offhand-release-check"}), timeout=15) as response:
++        if not response.geturl().startswith("https://"):
++            raise ValueError("insecure redirect")
++        data = response.read(1024 * 1024 + 1)
++    if len(data) > 1024 * 1024:
++        raise ValueError("large response")
++    return json.loads(data)["data"]
++
++
++def check(projects, fetch=releases):
++    result = 0
++    for name, record in sorted(projects.items()):
++        try:
++            rows = fetch(record["project"])
++            channels = (1, 2) if record.get("includeBeta") is True else (1,)
++            latest = max((r for r in rows if r.get("projectId") == record["project"]
++                          and r.get("releaseType") in channels and 88568 in (r.get("gameVersionTypeIds") or [])
++                          and not r.get("isEarlyAccessContent")), key=lambda r: (r["dateCreated"], r["id"]))
++            current = int(latest["id"])
++        except (OSError, ValueError, KeyError, TypeError, AttributeError):
++            print(f"UNKNOWN {name} listing unavailable or no matching Forever release")
++            result = 2
++            continue
++        if current != record["file"]:
++            print(f"REVIEW {name} {record['file']} -> {current} (project {record['project']})")
++            result = max(result, 1)
++        else:
++            print(f"UNCHANGED {name} {current}")
++    return result if projects else 2
++
++
++if __name__ == "__main__":
++    sys.exit(check(json.loads(PROJECTS.read_text(encoding="utf-8"))))
+diff --git a/docs/ADDON-RESILIENCE.md b/docs/ADDON-RESILIENCE.md
+--- a/docs/ADDON-RESILIENCE.md
++++ b/docs/ADDON-RESILIENCE.md
+@@ -3,6 +3,8 @@
+ Beta 51 adds a common set of checks for registered addon integrations and saved third-party windows. It runs on the existing dispatch and placement paths. It adds no background scanner, network request or SavedVariables migration. Older clients retain the features their runtime supports, including inventory-only browsing where placement is unavailable.
+ 
+ ## For support
++
++Use **Help & recovery → Run diagnostics → Select report** to prepare a short [local support report](BRIDGE_UPDATES.md#running-the-help-checks). The detailed command remains available for investigating a single addon.
+ 
+ Use `/offhand diag addons` for a count of registered integrations and current-profile rules plus up to 24 observations. Use `/offhand diag addons FolderName` for a specific folder, including aliases declared by a bridge. Filtering ignores case. Try the affected feature first so its checks have run. Metadata versions are included when available. The report stays local and omits raw Lua error text. Registration counts include data and library integrations and do not measure the number of installed or verified addons.
+ 
+diff --git a/docs/bridge-observations.json b/docs/bridge-observations.json
+new file mode 100644
+--- /dev/null
++++ b/docs/bridge-observations.json
+@@ -0,0 +1,910 @@
++{
++  "!Swatter": {
++    "groups": {
++      "manifests": "ea694848e94de15505e0866b4c725b7fef987b676563c2f68c93c15e0cd29075",
++      "other sources": "84fc7adb712570f8d765c52ca764902f85b5e2ca5f050cb2bacb2230d3ca0b11"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Advanced": {
++    "groups": {
++      "manifests": "11d7ff4536f565220858a16d927351547dbb543f61353a7ee8f17b283c9d728d",
++      "other sources": "bddbfeedf161863ede23c9c6608d456c867d19a7df698b1ab4e0b9e661be8fe6"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Filter-Basic": {
++    "groups": {
++      "manifests": "153e4fc56a6e31eb5bf1ee7a572e61ab11f8733ef9acb5e9a7d120091f0bae5e",
++      "other sources": "0ec86d05de0ef4d2227eb68cb79e257b23591e509348918e873b8375c395a3eb"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-ScanData": {
++    "groups": {
++      "manifests": "f85dacf689ba282c5eb69e263aa4f7c633eff3c4850631d4a6abb7045a0fb5f3",
++      "other sources": "1e94358e37e9d5b6a843da23caff758628d7f299f72d8860c761437f5b3a9ad9"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Stat-Histogram": {
++    "groups": {
++      "manifests": "e913f0e1166fa75963f3a247ee6fb3f0ff3674ab76dfcf0dcfbcc6e0add16a43",
++      "other sources": "389f7b534e5a4e351c2a0c8e30d61ad67bb02cc6429796f2c5a0b969cc2be45b"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Stat-Purchased": {
++    "groups": {
++      "manifests": "18b4fcc5c079a598929250a7c028898d49602b74e81a8d75b544a8a49b15a07e",
++      "other sources": "13a8649100c408b7a6b5b47a7bdb2ba17589a9870a1ab3ce5395df282be903eb"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Stat-Simple": {
++    "groups": {
++      "manifests": "dcfc97d3eaa93dc555ddb6249ab9c777a6df9baf7e4bce45593df4c6a7013d5e",
++      "other sources": "a354ddeec7f713cb46ab17c5b24a74939e93bfc15bbec36310e6cfcb42e2c97a"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Stat-StdDev": {
++    "groups": {
++      "manifests": "ef0606744a488cc6d1adfaf76fed0fa4bf281691343b084f6563555ac0e0f83d",
++      "other sources": "a4beb1ef9813b84ecb6c5b7d6b7ec88e645fa256fe057519c5db94438980136f"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Stat-iLevel": {
++    "groups": {
++      "manifests": "90f578ebf5540fea108bb52826215dc193239134cacb1be24c666a0878dde054",
++      "other sources": "5ea8d601ad2d2db1ae1ed4709da617ae5d5f3952913830dc88002f6481f7971b"
++    },
++    "version": "4.0.17"
++  },
++  "Auc-Util-FixAH": {
++    "groups": {
++      "manifests": "32d2415dde4c35f4ba2460a181c2c3180eefa694e2e818d66422ab4771433f1d",
++      "other sources": "dd29b484fc8e63279259d377218ca77298f7c3f82c87947f62c258626747c45a"
++    },
++    "version": "4.0.17"
++  },
++  "BeanCounter": {
++    "groups": {
++      "manifests": "0149c4afc2df137d85652b8fea7aa49134cfac0f7d5365a7149bdccbecb85fe9",
++      "other sources": "b801574fdabcef1b2fa2653cbb95d3613395d08ddc367efbb2722abb1c74a91c"
++    },
++    "version": "4.0.17"
++  },
++  "Books_on_map_Forever": {
++    "groups": {
++      "manifests": "b5fc465b932992608aa84b36e584b068f92459faaa2f897654376ce1d1da3541",
++      "other sources": "adc72b95df7318b5e99dceff85acad5d515282a9e294e4c1b77478997682c280"
++    },
++    "version": "2.5.3"
++  },
++  "BugSack": {
++    "groups": {
++      "manifests": "3925ac8b329938171691b78438a9667d825d57f2eff522a61f9f8255d95d0cb4",
++      "other sources": "5af8c319608e7f3bdb0d4d8c75fac51f14878cab0949ca58298585f0b34f7651"
++    },
++    "version": "v12.1.14"
++  },
++  "Chattynator_Undo_Redo": {
++    "groups": {
++      "manifests": "5c3a660e5dab841c286bfac2c86dcfd2fefa1f04870d313ec686c3494742b829",
++      "other sources": "3eb8efa39a2936988a53555d96bbc0c5f217d65777ff9f43bcae45f88a3eaf55"
++    },
++    "version": "v1.2.0"
++  },
++  "DandersFrames": {
++    "groups": {
++      "manifests": "1177e309ba072a9e7afb89c5c80ea79268d50a488e867122f323e55014f35aed",
++      "other sources": "afe4619a518b990539e9b954349dfdd80178f756a94069e655cd8d8c901f59e8"
++    },
++    "version": "v6.3.0"
++  },
++  "DandersFrames_Options": {
++    "groups": {
++      "manifests": "6be1a5925be0a68818b0c998a0a04fdaca6be343c8816abc17d7e64c87848fb2",
++      "other sources": "d7b1d667953d051fa8ab9ea18539ccb00a5a29acf97f46ccb9763a62097ebf1d"
++    },
++    "version": "v6.3.0"
++  },
++  "DandersFrames_UnitFrames": {
++    "groups": {
++      "manifests": "d1bf3a244ee350210bb5bca42a99feafae85bc58371c92acbbcb3637de15790b",
++      "other sources": "df19ac22aceebe82350d8694ae34ccc38fe44c10fd337dc1d04e892c7c444153"
++    },
++    "version": "v6.3.0"
++  },
++  "DandersMover": {
++    "groups": {
++      "manifests": "a05da4237ea1dab19ae2b2b4f4890473694f33521132c0f048fe38974bb97f5e",
++      "other sources": "8f02625485eb9d882edd6d628119fcf0817434effd3a1667da04cd599aedf440"
++    },
++    "version": "v1.0.0"
++  },
++  "DaylightUI": {
++    "groups": {
++      "manifests": "6e512e5b23e9bb7f8b1f2fc341d4f2e0ecd6fc7287cf42066d30062600e23eba",
++      "other sources": "78ecd231c8ac2b0ea73d84e45067b0f6e1958db7dc01174e8358a54ff723209b"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_ActionBars": {
++    "groups": {
++      "manifests": "19067af4383a62d4d66eeb309f170c7959f1b6faacc85718faa3bb7da8cd68d7",
++      "other sources": "0e8ba61c73038dff37d213362c11151e43d1dd452b4cd99729049560fa9c1aec"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_AuctionHouse": {
++    "groups": {
++      "manifests": "3e9c9d77b0df559f58003db89b05d41cef54660d62baba1b8b9a19bbde69dff3",
++      "other sources": "89fb0e6b1e6f9bb393afc26baff3496274b8c7e29d814407b7e01206c9d6f730"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Bags": {
++    "groups": {
++      "manifests": "48e7f4a62af808bc4e833cfc34a10efa4851830bde0c0e02751f4c1c3f5daff9",
++      "other sources": "ab0b18ec9ea09bdd52dcb5efdca9fc50dd48a2dbe4111ad4392d1f979f0416a7"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Buffs": {
++    "groups": {
++      "manifests": "131037c46d7d70f4123c1716c5fa85664ee1c33a62f58bcef01bb8b8845a1936",
++      "other sources": "63eac53733541df80d8bc06879b684887273d78d111bc1b2938af1362a93b8df"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Chat": {
++    "groups": {
++      "manifests": "63c19a2eb2ffeb11131f0152a3aa6497e34e115b280bde64b49490d450e92116",
++      "other sources": "fadb6bc648b5f5fa8376126481dcae11e9add192eb84d2897d11619488931dca"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_InfoPanel": {
++    "groups": {
++      "manifests": "21c79136d6b3c3fcc5f6ae1e0db1a489a52ff2bf58d133841644d72d16f4e01d",
++      "other sources": "8ba57201bf83215a0ae5c42c5f4b5fe99a7a1576732f76410623ce7c8267f7ac"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Languages": {
++    "groups": {
++      "manifests": "89734ba733c114448b4ab80d0051d843f9aa183d27b2dbe7624bbca13435afde",
++      "other sources": "4dbb19944049b762f165384064b2163532dd1c445860968e053e6b3638007dfd"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Nameplates": {
++    "groups": {
++      "manifests": "2377897180d7922e0a1b5e42496b1dfcf474f1f221bcc43bc22e9353f1b4e949",
++      "other sources": "f9f53ab9372677da5698a893c6867b73292bce55b20987b3e13dac92c3be5a27"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Procs": {
++    "groups": {
++      "manifests": "877a4227eb11425333516d0dd066d92c01d0e2911c0702266077f5f813b6f787",
++      "other sources": "4e689d8cc1eddd3ad36b03811358929fd0ca0b303296fd7d3aeb6c4061999972"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_QoL": {
++    "groups": {
++      "manifests": "87f236b47ddc64f81bb471871abcb3637388bfff24d3016f2357613ba7bdddfd",
++      "other sources": "c606939d9384f10f87df4b133473bbefbe388c982aa0a298653c30c7ac4db528"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Quests": {
++    "groups": {
++      "manifests": "4bb52d2738f297ae190d9dfb5f9088e3ae21aa48ecb9182c7fcc6311775b6602",
++      "other sources": "aab81c0731b90ad43991fa8a36461a4b8645ff02569d476dc069f289ca042810"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Skins": {
++    "groups": {
++      "manifests": "d55a0b8895d4a3b28e87be4e51aa9416714f28e0f9ab4288a25d52fbc0688a4d",
++      "other sources": "b13c0080c140a82b57ae198dcdc26964e63b1692ed7a2806a9616f31636bdf58"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_Tooltip": {
++    "groups": {
++      "manifests": "57f21f47ff14bfbc5d6b502c066822722d14b026d367c51fa56e73dad0c7e954",
++      "other sources": "16a9e5c78f8cfd8e4e9955a065e39bf4c9b25328c6321e3fc98007161738acf9"
++    },
++    "version": "3.4"
++  },
++  "DaylightUI_UnitFrames": {
++    "groups": {
++      "manifests": "c87a1dbf11ceacb1ecb610e0ca205e1958c57229000b6713da793e21bfc04823",
++      "other sources": "b9dbc05195428b7ed027445b02f4d4f046d53021e080d2532ea453b06a6850db"
++    },
++    "version": "3.4"
++  },
++  "DefaultUIPlusPlus_Auras": {
++    "groups": {
++      "manifests": "6b88d2f20de823d826f3ce1c945c2066f7f0ce54102e4620845414aa3f848c8e",
++      "other sources": "035d11bb624789a0a770ce17b84304a6528bdb145351ab324423d31e74dda8e0"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Bags": {
++    "groups": {
++      "manifests": "7ca8840bc436f1963dbd44d09bb60f891bad7e5027c72161d7b2ecb8a963b92a",
++      "other sources": "d4fdee5bddfef44afd089f44d9cf8512e54e768e7ad296b1b45cdcadd1b55e37"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Challenges": {
++    "groups": {
++      "manifests": "f3f6a33eac4a0b9c64e3d09e37b77612fb0e33ef0b6c9e62feb470c38a4c8e5d",
++      "other sources": "d2866e9b3a946751bd28c1cc1cb94d1c51e9cacba62993f3be48c8cf8070a05a"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Chat": {
++    "groups": {
++      "manifests": "f2caa5a748fd5e871b1cf2a9ad04149336c5c8037a1f9e1202ec7193597fb48f",
++      "other sources": "539f74c0ebd1e5416c12e14f000be75210b69e04a279012b3207cdb4b49afd2d"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Completionist": {
++    "groups": {
++      "manifests": "1d64fd96d5432990a0df0eaed2442646fda443f0ab3ba22f79fce7b36014fcd4",
++      "other sources": "9d6be95c3e6982b1c6f8833461ae86e6cefdb03368e8fc3741b8faeff55ab890"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Connectors": {
++    "groups": {
++      "manifests": "0d3a016a2a3dad7b6dc548e62c2db0532b634408d0f63f955cec7f23e350d95c",
++      "other sources": "4de4685f1c24a47510cf0f11c159b259763e4053267dd158c49e8299826a324f"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_DamageMeter": {
++    "groups": {
++      "manifests": "6a7ef3cc0770da341135bc8db3a1c959dc6ac5ebec8160ed16833bf25acda910",
++      "other sources": "d70ccf5646ba64401db84257ff2523b86fa2fc093a04ccaf5fb6ae814ef96bdb"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Dispel": {
++    "groups": {
++      "manifests": "f09c67efcf5acb32a81582ac0aa3c306d90f0e604ada80e388f811372e12ff54",
++      "other sources": "ae37850618121c9724b7c682a4672d88308757ef48b6df4752dd89aff3f4d3a9"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_GroupFrames": {
++    "groups": {
++      "manifests": "d5dd923cefc1e4384f3ce190845bea66161e35139010e8ac1e466da3da17f8cc",
++      "other sources": "c944defde5014fd1a95fc17ef13f72017ea5a0e569fbdbd442fe613e5c9e9067"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_InfoBar": {
++    "groups": {
++      "manifests": "b8c7f8ba50a3bb7fdbbf1e17289330c4e939289577729f7dd76a5518af6085b0",
++      "other sources": "13a9e1a4ccb7713554aaa99f0908b333437005846c8cd08ff1fda953ba623df2"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Minimap": {
++    "groups": {
++      "manifests": "d24adc18d43e2a4ac9e2cad10f81c871176b20f47e8a9cb59bab5b1ed30a40b2",
++      "other sources": "86cd409a54a8e64d6ad02a058661dc90df8c430e078a003303ede7026d93e7fd"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Nameplates": {
++    "groups": {
++      "manifests": "fbd675b5978c86eb796068a7aea6a301b81599df5d993690bebfd3a674b82b5a",
++      "other sources": "53a8bfce245e11a6890d516417d61e9fc59f1ba5ae96d604b1704ad3a49edcc8"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Options": {
++    "groups": {
++      "manifests": "191b3ba2bfe86908cadedead326c0c8936ec6efa377871df36c5d558c11db886",
++      "other sources": "3f9eab3e41592e1a5367e5331dd6e59345bff5c651537fa2ce86d0e18014452a"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_SpellAlerts": {
++    "groups": {
++      "manifests": "a5dea1c25ed3e5a568d4d6e33e5df12cdf570d046e24f991132a48aef88ca805",
++      "other sources": "4f83f10e9d552ef193b9f1238929463cca58a7eabc7ed0fa4efc1fd8d111783e"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_StatusBars": {
++    "groups": {
++      "manifests": "94f06ae8d4ac87acb2d6fcc20745c02227e71faf9508bcb75d50d943c203b8ac",
++      "other sources": "24e00d810c24bfe9a074fb34e8b0c9673c8ec77b9d3db4e1df0a12062be10fda"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Tooltips": {
++    "groups": {
++      "manifests": "a6b655b2382e961be31fd9ce67fc406a49cf13b49ba5ecbda239c0cbcae23e65",
++      "other sources": "e97169cf0f58ebda2a8ad9128ec963213d6ade5ec4c76b035e9928fa5957883c"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Whispers": {
++    "groups": {
++      "manifests": "7d045fbbe63ff459490c82846d4f01f77e18fad6a2bfa9f2899049a23dda5664",
++      "other sources": "d5e67fc0a1480b906195408315dbb113827588372c1aa9845d77b1728237d6c0"
++    },
++    "version": "v0.8.8"
++  },
++  "DefaultUIPlusPlus_Windows": {
++    "groups": {
++      "manifests": "a3f7f2d517d3e6ca1d017a9d5f80ff3d0a8258947b05e8281e9edf80e4d25ae0",
++      "other sources": "4cfcb52970ef3eaa7dda05eb0af839dc940e0733b59abd97485669f9e863445d"
++    },
++    "version": "v0.8.8"
++  },
++  "DoesItDie": {
++    "groups": {
++      "manifests": "e099453a2db9880786ac1726cc1b9b3da23e191602e3d864a41bda4c162c96fb",
++      "other sources": "942621bfca6f14d7a40f098ef262af4cd84f7d5c48791f078069cc2b57068a19"
++    },
++    "version": "v1.0.1"
++  },
++  "DungeonsForever": {
++    "groups": {
++      "manifests": "8ba18768d311b44619c0e6555f4f005cc49817d85e7883389c1fed83b094ec23",
++      "other sources": "57c82a0c0532ca421103d5bed574984cf73c2e95af838259f6751995f3c7b286"
++    },
++    "version": "2.3.0"
++  },
++  "DungeonsForeverClass": {
++    "groups": {
++      "manifests": "0e677863a0a4c737d699eb023b8f4540ff21e8fb12b14bee79521c921f5e4190",
++      "other sources": "9af3cb81fb4c6e5bb78747395835545499766299068c04f3f4545e19beee045d"
++    },
++    "version": "2.0.3"
++  },
++  "DungeonsForeverExplore": {
++    "groups": {
++      "manifests": "deedc900409823e5f11a2eafe675decf825180a9be558fea616cf8c9b7ec65de",
++      "other sources": "7e27353f357459b34326c97ebe254d596181ee6b30df43e91663297188173975"
++    },
++    "version": "2.0.3"
++  },
++  "DungeonsForeverFaction": {
++    "groups": {
++      "manifests": "15aa8500734e7ff7c107288cb4f4ff345f57e8abddff538ab77b4a564c6f2c98",
++      "other sources": "1af7588ce6bb3edaac026f1efe8713dfb9c0c8df3e46fc8473f1b855b38d161f"
++    },
++    "version": "2.0.3"
++  },
++  "DungeonsForeverGear": {
++    "groups": {
++      "manifests": "2e1bdbe4ab9d1503f3e6607eb57ba46cbd80100ff37261518f330320fffb42db",
++      "other sources": "62d995fcf1b6cf785df2fb1f1ece00f4de972fe16addaa72ef9a0797d25edbd5"
++    },
++    "version": "2.0.3"
++  },
++  "DungeonsForeverProf": {
++    "groups": {
++      "manifests": "5e50fd28e0d025c4a5075025fcb0b1c583028cab09ce0fb4fbfa4d7187ea7ce9",
++      "other sources": "dc965fc4bc002156f6ec71ab8d971e4e3cd932dfc1c5edaabc018b3a9a69cc4b"
++    },
++    "version": "2.0.4"
++  },
++  "DungeonsForeverPvP": {
++    "groups": {
++      "manifests": "c3aaab596f0b82fc7e86e258a2bdc06fa5cbfa52fdfc843aaf496dd146fabeb7",
++      "other sources": "21d4f8b0bfc501410ac61fbaab86a164fcad5f31b55009bd6bb52be13694f9d3"
++    },
++    "version": "2.0.3"
++  },
++  "DungeonsForeverSearch": {
++    "groups": {
++      "manifests": "3aae97c832b7490eb78b02651b8e295d09373c7a974d44716cb4ad81a175b9b5",
++      "other sources": "76991cdb6af027c17da55fde4d4e296ccb38e05318b9ee65ece21f0399fd9589"
++    },
++    "version": "2.2.0"
++  },
++  "DungeonsForeverSpell": {
++    "groups": {
++      "manifests": "bcf3ac27be742c91ad88f4167048f49043f964a86c3c8a5a68224c7b73ad5497",
++      "other sources": "66537523c41ff365427f5ab6b437221827c500343e4418bd78a20aa32ba816a6"
++    },
++    "version": "2.3.12"
++  },
++  "EllesmereUIAuraBuffReminders": {
++    "groups": {
++      "manifests": "e11557413d8ac3809831f50946017077ba3ceec4d6bf657720cf7a3eb5b8536f",
++      "other sources": "c06fbe9c27090402f81b33219a65ef14108fa3ccbb22babe4f4d4c12e65229ce"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIBags": {
++    "groups": {
++      "manifests": "87b25e135dbb238a897f3d6e52de590625e0c925852ab01606a9cbc260ef64a1",
++      "other sources": "b1558007adb59074a33e7e6f9202dc001e73776fa97c5b1051a7e6e839b27ae3"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIBlizzardSkin": {
++    "groups": {
++      "manifests": "be0a9196837ae0e78015a17dc1e811377cbc638523ec8ddbf2a871ae1640b6cc",
++      "other sources": "a291bdc0bbe45e817b13279b015eb4cabe6e4c5cdda03e02c900af499c10b5d2"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUICooldownManager": {
++    "groups": {
++      "manifests": "d995adbf54f0ba5e9c91be79a53f721001d0b4879b5774ae5281726ad8249961",
++      "other sources": "e45ab5e4d1f08ff1dcd2f83a9be84483d8a6cbb777d3f88cef91afa34e527d04"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIDamageMeters": {
++    "groups": {
++      "manifests": "17ccc49a5741cf6b1596216c0ef6d8affef282e26665494aa66dea48ca79d1d2",
++      "other sources": "28ae108e4edc8d54973f5f946110215c922e3c4c09bbf4be9b0a808c5b47153a"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIDataBars": {
++    "groups": {
++      "manifests": "faea764e4be174ee1aa60d34b89343c9fa35d57c07381430f70d0f414aa7a08e",
++      "other sources": "2413364a646d38d120c93905198fb9d16c9730a0b46ebd9be93caf99d5042a10"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIFriends": {
++    "groups": {
++      "manifests": "fd02abfe5cfce177c9ca36486d8557125ed1b5ac147fff897756e3eab0a4cc98",
++      "other sources": "50fdcdd4740a418f9e24f0ec89aae8545537239553c42561dddb19ca60f3b80b"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIGroupFinder": {
++    "groups": {
++      "manifests": "5c16ef97be7524eb20100ef472cfc6d07f3023a1c4594d641ad34c200ca45fec",
++      "other sources": "cc438d4031c9133e9ab1b20a69060e063b4e09ea0727ffa0099b9872620b91e3"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUILocales": {
++    "groups": {
++      "manifests": "e211e9ff07390c46cea1e4fc6a218bb666b67d9d9e31c87c9753cc78ef0eff58",
++      "other sources": "8f7bf9b077a7c330c69cb819f91cdd7f5858bc14499882468fd4e4d5a9f0742f"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIMinimap": {
++    "groups": {
++      "manifests": "862d09c26ed0444045af02051a99de27be83386d435263f9584eccaaedc3671c",
++      "other sources": "3d79a3db8e5ac769ab81b30179d1835064fa7e3ddaee95c926ebd1ee02de1785"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIMythicTimer": {
++    "groups": {
++      "manifests": "e7279a3c8b6f099854736c1f1275506f6891e152eb85d70f2a4a8ab6d016c167",
++      "other sources": "1d1667892cc1c5a070e1b98f43d8bb4b8763123fca0c0c62b42898842606c33b"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUINameplates": {
++    "groups": {
++      "manifests": "0b289a6afb8d0a8bc39bcde00b2e67288cf0f5c126da3b0bc61383cad77d59f5",
++      "other sources": "8fd40df5aa80bd0580f454e39d5833e903000b7b4c99e4522a5fdfbe9cd9cfdf"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIOptions": {
++    "groups": {
++      "manifests": "0e2b2af4dee2061737a371a278eb5247c4925a81e4ead84cb5a6201b1774fc56",
++      "other sources": "2b27cc3282ec260ff4a283f6afe0c997336e973d757c16c27576b27753f20d33"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIQuestTracker": {
++    "groups": {
++      "manifests": "505f2e23b172ed102ab74f2d2fcb9260e48ba18cc1dc3ac8f0449189796dbaab",
++      "other sources": "2e87462093c041e518c26f162970bf2d95391366ab08b8b8d9d992bfa2c31b85"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIQuickdraw": {
++    "groups": {
++      "manifests": "b65a3bd868b88eb33fe380d441e1a6c67244ccadbd302182ede5ae26db8a8951",
++      "other sources": "966ce1de7cc0daaa699bc1b86709117eaee7062ffa2d03db72e32b6790f03afd"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIRaidFrames": {
++    "groups": {
++      "manifests": "8c63694f27ebc8c86067311b4d1910d44959090d26b436a66165f3995069cf07",
++      "other sources": "1ec60e5a7587a28fac62a1f86f9a77ccfa9260abdbc17dcab1144153b747db4d"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUIResourceBars": {
++    "groups": {
++      "manifests": "a855f4fcebce16b1a36e968c6b26eaf7232528f955bd14e8a391f52a03b6888d",
++      "other sources": "6a1b44d6e2d252634c8f5b2e5bbcc848deb58949b601054b8fae1f93160cd640"
++    },
++    "version": "10.2.6"
++  },
++  "EllesmereUISimpleLootCouncil": {
++    "groups": {
++      "manifests": "962cc1ee7b43f68c7b8cc218235cd47a0752dadc69ca5761253a1883fbeba8ff",
++      "other sources": "4e5996cd0105c9270136cb5e7f3896407265017fda2b6dd9d4133935257c7345"
++    },
++    "version": "10.2.6"
++  },
++  "ElvUI_Libraries": {
++    "groups": {
++      "manifests": "14d6d6a590a8dc15293f17a9514f25fc9dcaebc1d19e5e1b843c6f76c79c0b62",
++      "other sources": "6cb4c13d62e19f146aa58d4afe39c4cd8bbeb2e25ef940df529d198b5a4c4dd5"
++    },
++    "version": "v16.04"
++  },
++  "ElvUI_Options": {
++    "groups": {
++      "manifests": "bd1e8bab0a6ee1594332735befc0ea2d094d8ba9c80cd6fa61749d3b64c9165d",
++      "other sources": "512a01f4aeb962cbeb659b33998b30ff67fd7d83688c2d9fdadcfc2c16e453df"
++    },
++    "version": "v16.04"
++  },
++  "Enchantrix": {
++    "groups": {
++      "manifests": "400aefaf6ac92485be26c957950611ab15c466f2dddf775fb561b48c4bda26c9",
++      "other sources": "7052a02c1944299b85e596391cad651a97b2f72281524264dd694317425c5920"
++    },
++    "version": "4.0.17"
++  },
++  "Enchantrix-Barker": {
++    "groups": {
++      "manifests": "fbb9c5dc692829dac55fd42d93111aee47e9da8b09fdd0a5a05d024417b0e9fc",
++      "other sources": "594221bfef251d7af426614cc413a4c0d25b7139ec3d251e7ebcbe4a9e093bca"
++    },
++    "version": "4.0.17"
++  },
++  "ForeverDungeonJournal": {
++    "groups": {
++      "manifests": "effb355aed0d9ce649650fc7873e93e5bf7d337093a93b2390ea482a262a1367",
++      "other sources": "d8947229b29d24e643a6cc8527b5c89fdb7ff0de8dcfe5cb88b82e209b16e5db"
++    },
++    "version": "4.0.3"
++  },
++  "ForeverDungeonRoutes": {
++    "groups": {
++      "manifests": "09341a29f2c4217632f42d4028932519c09bc2892c67dc2b5d002eaa239151e2",
++      "other sources": "4d179fdabf990fa9144a0c2b7aca9ba4d6d34470941ab6be57b2981418babb05"
++    },
++    "version": "1.8.2"
++  },
++  "ForeverLedger": {
++    "groups": {
++      "manifests": "33a89ab9123bdf074f5e0ac61f6f15f126220022b169b0cddbf93a446ca43fff",
++      "other sources": "795817d4fc5cb90b887e9f0a453db1a2c21aa0d7046524174f7ad5cfcff147d0"
++    },
++    "version": "0.33.1"
++  },
++  "ForeverThreat": {
++    "groups": {
++      "manifests": "0198c8b1fb86540128254d975f75f3dfede97ab09c99b7b72350b2e71406ea4d",
++      "other sources": "dbdacf2d613f04a80bb789010a1b1aae205d8fa34e3669730175d4949f6d9cd7"
++    },
++    "version": "2.0.5"
++  },
++  "Grid2": {
++    "groups": {
++      "manifests": "8c002c3a1238f8fb26f39c04304b27246e6d0628e1d594ea57fde670f1a9cb45",
++      "other sources": "700181db4e8d0b2ed09440f2965f552250217c1875329ed400862b1b25f05b73"
++    },
++    "version": "4.1.18"
++  },
++  "Grid2LDB": {
++    "groups": {
++      "manifests": "ec224e04b911405a4095b350c39898ca2b906fa76241f45e77e028c2e43b8a06",
++      "other sources": "4b3d6ea0e155ae798c9d269df75bb8df22fd939e8d0859a271abf53f2046e785"
++    },
++    "version": "4.1.18"
++  },
++  "Grid2Options": {
++    "groups": {
++      "manifests": "449d7a7a69cb3694a6b7b5c084942c5f402ca8540b5409384697179643bf3b82",
++      "other sources": "8f2f877193550a722df5e510b5fc13790bfa0d73945be33030dcc65539ff570d"
++    },
++    "version": "4.1.18"
++  },
++  "Guidelime": {
++    "groups": {
++      "manifests": "56f327fb422419b81fc87cf2eee61d417da4eb46a7a01811fbbaf1a9a5741c9c",
++      "other sources": "d06c7f94f490d8fc29d3e3bea7bf299bd77a51c21f394a46c2311f10d2ec91b9"
++    },
++    "version": "6.027"
++  },
++  "Informant": {
++    "groups": {
++      "manifests": "3792e203165dfdf5063758eff36eda183ddf1eb192054e09210045673c15787b",
++      "other sources": "81bc22282bf527f2a3d7ea095524b088d59880cd42eee7ad5ce6e557a99ba1cf"
++    },
++    "version": "4.0.17"
++  },
++  "Manners": {
++    "groups": {
++      "manifests": "c162e66585bbe51c93f08eb04a307f677801c9fea57a48e1dc1225e36ad7bc37",
++      "other sources": "6d1c18ffa52f5ce8ccce54b560f50aae4a7fc7ecccfa08384caeb87f16899e80"
++    },
++    "version": "1.17.1"
++  },
++  "Manners_Achievements": {
++    "groups": {
++      "manifests": "dbc9a191213129fbcd65367e418d73533b10db9a0daa0fa43091fb89ec220df4",
++      "other sources": "fb0984a7e653305553f6315cba386bb2bd1dfaad6067bf55d7aff2bf387d2ed6"
++    },
++    "version": "1.17.1"
++  },
++  "Manners_Combat": {
++    "groups": {
++      "manifests": "4b255b7344f0bb4de85442f08ed641836c52487ce84e502a12207662fe26921d",
++      "other sources": "218bae401a32e202c263a1a060188b17f324c9910939e05444a4fa38545333e3"
++    },
++    "version": "1.17.1"
++  },
++  "Manners_MyBuffs": {
++    "groups": {
++      "manifests": "e59d8e9becfb27a64495242c6aeebf594115848a0df0fb52a4bbfd602d210dd4",
++      "other sources": "d0e10bd37c4274ab763436c76efbfcebd0a257a1a3dbb1c7d64f6418c63b9dfb"
++    },
++    "version": "1.17.1"
++  },
++  "Manners_Pets": {
++    "groups": {
++      "manifests": "fa6cd021acb714c89eb0496fc819d93c535310ff112fe2e965ad4e43bbcca6b5",
++      "other sources": "f9ba0b84d64ae2274405e5009ff2abaa26bef1baa4d750365a3ee0cd7fab9038"
++    },
++    "version": "1.17.1"
++  },
++  "Manners_Services": {
++    "groups": {
++      "manifests": "3d8c42ac36584e6e5895bd490ec98579908dbdd78da2f5ebed459eabf966d487",
++      "other sources": "fc3149946200986f769cae4335698cba53f2d22e5f02daeb377cdde2b6dd88b1"
++    },
++    "version": "1.17.1"
++  },
++  "Narcissus": {
++    "groups": {
++      "manifests": "985f6c787033e8b0017449eb18cfae9a175f63b87b1b9b9ea58cf0fcea9b9c09",
++      "other sources": "39347f657540fde6f7b0d1f01a5fb684454487132c52b880461da766c4ef3c68"
++    },
++    "version": "1.8.7 d"
++  },
++  "Narcissus_Achievements": {
++    "groups": {
++      "manifests": "c1c7f163265e9ab2cd6ee1a0f85e928779cce80466da33a6982533bdacb10e32",
++      "other sources": "57b4ef4f1110afc8af2a17a26a395ca63861736263a66f44bc8feea85dd27344"
++    },
++    "version": "12.1.5"
++  },
++  "Narcissus_BagFilter": {
++    "groups": {
++      "manifests": "0de575fca60f6da191603cfe5c7ef0e9284adfb0a0b8aae24e5efb6d489d8e5c",
++      "other sources": "30d09bc3053b28f9e48aa0cf5e1befc813c827b65ac1f8ae7ffe7dace3f8fcc3"
++    },
++    "version": "1.0.2"
++  },
++  "Narcissus_Barbershop": {
++    "groups": {
++      "manifests": "2ae0db52fe722936c61f47274ba3dab2c545942dd2a52e4aaefd2bd9ddb3371d",
++      "other sources": "89b1468747337835fff1a220ad4d460dcabb88585e3a07bf0cf2b8b0c0148070"
++    },
++    "version": "1.7"
++  },
++  "Narcissus_Database_Item": {
++    "groups": {
++      "manifests": "ac94274f835e58a32dd2cd1c4e18980e13663d6527b7638f982892dad2544e51",
++      "other sources": "e4af064b2594e61b520890f35855d5ad7574f759e048230ee36f4a99aa8c7843"
++    },
++    "version": "9.2.0"
++  },
++  "Narcissus_Database_NPC": {
++    "groups": {
++      "manifests": "416ebc3f2dabc6c919a18b686a9a69ee6f632d1a208ae40accb3a151b85ed42c",
++      "other sources": "b16f0d7e62b7d2f2328d03eda910485be1a91faa6f7ae9d4d83fc71cf1dfb652"
++    },
++    "version": "11.0.2"
++  },
++  "Narcissus_GamePad": {
++    "groups": {
++      "manifests": "c43c1d6a0964a686b454f8b28836310698b0ddc891ecf61b6e48cd6dfb304e24",
++      "other sources": "c793466d2c4e7ec2a053cd7b2404c21f4dd7460a5af86ab894f7d263d13b5e7e"
++    },
++    "version": "1.0"
++  },
++  "OneForAll": {
++    "groups": {
++      "manifests": "3f7da21299be452b611bb1681747d8cc46c705b495851b97383d9279205da32b",
++      "other sources": "290ad5bd2bc334a2dc90941796b2a81ec87401d28d0fcedfff1bc84575299352"
++    },
++    "version": "6.23.0"
++  },
++  "OpenXP": {
++    "groups": {
++      "manifests": "cfdd8fb5e2abc53c19affd026ca90789479f2b152f7a94e2333d1845c300a4ea",
++      "other sources": "073113498d8ff53fc61e10201d0e2caaafa136edf1b8b6710af0d1e595698432"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_Nav": {
++    "groups": {
++      "manifests": "943c0a231a60115b5693b0da4d4c766c1a55ad5d7fba26ded168c54cc695142c",
++      "other sources": "342caa8021142d2a421dfb0863953ba22e49557c4bb6a0e2a613683347149378"
++    },
++    "version": "(unversioned)"
++  },
++  "OpenXP_deDE": {
++    "groups": {
++      "manifests": "b92ae825f3227db1b2dece1e2158271b4209d119ccc473dfb88088c2d0ca1920",
++      "other sources": "0d59302f0a46e26a6eae9dd8a2bd3d2fa556414a267c04c960ccd506bfbd0d9c"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_esES": {
++    "groups": {
++      "manifests": "e22f1020dbf888af63ac94c4ce33a4b6808b08f10d125183df690e6fc4eeff27",
++      "other sources": "b1cc3a327c1b4f2edb62cb17ab95ce52a0cdfa7174a9c774eec43eae6ca6774e"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_esMX": {
++    "groups": {
++      "manifests": "4d29675d1decb80a6da7a0db4d2020ea1e4c89d492e14be5a76655d606ab8039",
++      "other sources": "76ff72cdd6cb8bda8eb99fac5137fd662fd8204924f174e6af4001e2528d0182"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_frFR": {
++    "groups": {
++      "manifests": "c0ceee3c42ee5bcad234c8a7b15702ed0be6675fd4def04267792b9663acfa75",
++      "other sources": "858cfbaed887b2a8a3ce22063420dbd0af848f7e4717f917449abe941fd59d3f"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_huHU": {
++    "groups": {
++      "manifests": "33f1cea30c0a09ba7fe2c8bb59f808640ba0fd623743d10c247e8258c31d2c61",
++      "other sources": "8a9990ca4e1967937dabad132024fb7f42896215150f14326ae18b00d9794aac"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_itIT": {
++    "groups": {
++      "manifests": "a550df830503dd2e7bf385e2d3b425e2b33154e31b7192683131417f9abe2f3c",
++      "other sources": "16758d09957d08f0a51aaea0b9443b0723655e8724eaa5bae73f4753a98e4400"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_koKR": {
++    "groups": {
++      "manifests": "410137e75a50efed1ee7b0e2d0c04021a4c08e3c9dead7349d7e538f79e73a68",
++      "other sources": "e3ecae25fdc609b9a5449da434d8682a778419ba58ebafcb095a4632229a3b76"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_ptBR": {
++    "groups": {
++      "manifests": "1f0943ea1662c11254d5726a06fd057afa7e2384308437cb26600d6c0e1c5b04",
++      "other sources": "a754b6481198bd8dafb69b6d50e51c365322a0cacd583818d80ed5fe49156f2c"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_ruRU": {
++    "groups": {
++      "manifests": "b59a63a9f0050fe2c5c036ce5349bd334b5cd25f90b7093433728f670adaa621",
++      "other sources": "e7445d951b7acf519ee64a50fecefa38ecb4bb0c682a8f4b97421d6e22f868c6"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_zhCN": {
++    "groups": {
++      "manifests": "9f380fd7f16473bade60a401352885e4f4997c9ec81eab4f6e86929c49103a4f",
++      "other sources": "47dc475c29e47d0c03fd7d22bc35a7057622c08810fdc9c936f41cb60624661d"
++    },
++    "version": "2.1.3"
++  },
++  "OpenXP_zhTW": {
++    "groups": {
++      "manifests": "cf5b427db7f9ca25367907d19d99e5926dafff899c1dc24b5a03000d28f0a1c7",
++      "other sources": "10a85e7704fdd3ee8f7a7d1c440746397247f8f05e837ad83e0c13700ffd75a3"
++    },
++    "version": "2.1.3"
++  },
++  "Prat-3.0": {
++    "groups": {
++      "manifests": "bb538efc2d0ef2f83749534215e5d80bd9e4cb44b0580fafdd9a2053e3eb71ba",
++      "other sources": "6fd46a3fc70312958df27241512d63f2a2295799ab4319b6f9c147693977c25f"
++    },
++    "version": "3.9.117"
++  },
++  "Questie": {
++    "groups": {
++      "manifests": "55a39ea8305473e40d6d5774eb27e853ac1e84f95d85db246e2613b70c798acb",
++      "other sources": "bdd85d8dd088d4ce08455d48f963705dc4b64f2fd9ac2d2463cbadbe5166ee51"
++    },
++    "version": "12.23.0"
++  },
++  "QuestieDB": {
++    "groups": {
++      "manifests": "7542b200bab8f179496ec346a1c19be15ff36aac57dd428c710820df4241cdb3",
++      "other sources": "f9451b4a447cfc1a8f8396ee985a6aa75cd28be6a526d129f9fb94f9a8e55bd0"
++    },
++    "version": "1.1.19"
++  },
++  "SlideBar": {
++    "groups": {
++      "manifests": "99b5b2b0283375d4c4965a5888c4dadca807077f84ec0148f4b0dccc8fb654cc",
++      "other sources": "cedc33db534d71bd2b3142f1434a31842feb18e2c8c1dd6e821d4adc2b1df8f3"
++    },
++    "version": "4.0.17"
++  },
++  "Stubby": {
++    "groups": {
++      "manifests": "9339e1da848f4c19cdb47d644de237debfd1fd5d84143e1550299f6be3b189dc",
++      "other sources": "d9f3d9935978977b4e6f075713cea23c52cb748cd06def61668384edb41f8750"
++    },
++    "version": "4.0.17"
++  },
++  "TellMeWhen": {
++    "groups": {
++      "manifests": "0a81ba686b801be239572224cf9356fb6e818d5b67810041594c0c2d0585f993",
++      "other sources": "be2f3596e4980cb7ccfac02b5ec16bfb54435e9ed0acecef40fe63b87e7c982e"
++    },
++    "version": "12.1.6"
++  },
++  "TellMeWhen_Options": {
++    "groups": {
++      "manifests": "b3723180dcc051ffb8af4230aaf5297cfa5fe5a884614214da2f563cc98f6d38"
++    },
++    "version": "(unversioned)"
++  },
++  "WhisperMessenger": {
++    "groups": {
++      "manifests": "85810a054fb8921637cfb8586153cf9f660ff3c54a5c710d779683bff3a91a77",
++      "other sources": "05705bbcf3a1e48959badc9d4c83cbdf336c303ef38449c45053d28e53910d87"
++    },
++    "version": "v2.2.5"
++  },
++  "social_diary": {
++    "groups": {
++      "manifests": "525ccb1482aad93b09611aab96dd6f8e037b461aff98cb31a40d1eb941595cab",
++      "other sources": "212009ca4c2414f2e2253d317ecabfb564b4ed9ed355f4851927c715cbadba17"
++    },
++    "version": "5.2.0"
++  },
++  "totalRP3": {
++    "groups": {
++      "manifests": "cf830d31d554df89aa1620807e0ea9fd4624e64183d23132f7e2494231ef242b",
++      "other sources": "3d777f67417d2c94cf5b51a5e7c4ecc4e9ddaa9801c5c4c876e036dac0ec1ab7"
++    },
++    "version": "3.5.7"
++  },
++  "totalRP3_Data": {
++    "groups": {
++      "manifests": "c3cb0f8cda6622b2eb7fefc5a874d5c92f8b6b950bd02952745cc0a13a58e5d4"
++    },
++    "version": "3.5.7"
++  }
++}
+diff --git a/docs/bridge-publishers.json b/docs/bridge-publishers.json
+new file mode 100644
+--- /dev/null
++++ b/docs/bridge-publishers.json
+@@ -0,0 +1,119 @@
++{
++  "Auctioneer": {
++    "file": 10474090,
++    "project": 1722215
++  },
++  "Baganator": {
++    "file": 10537166,
++    "project": 914482
++  },
++  "BooksOnMap": {
++    "file": 10653628,
++    "project": 1710228
++  },
++  "BugSack": {
++    "file": 10520557,
++    "project": 6273
++  },
++  "Chattynator": {
++    "file": 10688436,
++    "project": 1273281
++  },
++  "DandersFrames": {
++    "file": 10243813,
++    "project": 1389690
++  },
++  "DaylightUI": {
++    "file": 10656309,
++    "project": 1712997
++  },
++  "DefaultUIPlusPlus": {
++    "file": 10602663,
++    "project": 1823748
++  },
++  "DoesItDie": {
++    "file": 10687586,
++    "project": 1709161
++  },
++  "DungeonsForever": {
++    "file": 10673119,
++    "project": 1709577
++  },
++  "EllesmereUI": {
++    "file": 10675455,
++    "project": 1477613
++  },
++  "ForeverDungeonJournal": {
++    "file": 10662723,
++    "project": 1707971
++  },
++  "ForeverDungeonRoutes": {
++    "file": 10659727,
++    "project": 1735098
++  },
++  "ForeverLedger": {
++    "file": 10552372,
++    "includeBeta": true,
++    "project": 1720193
++  },
++  "ForeverThreat": {
++    "file": 10673633,
++    "project": 1704969
++  },
++  "Grid2": {
++    "file": 10633887,
++    "project": 15226
++  },
++  "Guidelime": {
++    "file": 10119811,
++    "project": 327139
++  },
++  "Manners": {
++    "file": 10612302,
++    "project": 1705364
++  },
++  "Narcissus": {
++    "file": 9791452,
++    "project": 311718
++  },
++  "OneForAll": {
++    "file": 10686806,
++    "project": 1714201
++  },
++  "OpenMap": {
++    "file": 10415838,
++    "project": 1735937
++  },
++  "OpenXP": {
++    "file": 10420790,
++    "project": 1792509
++  },
++  "Questie": {
++    "file": 10672398,
++    "project": 334372
++  },
++  "SocialDiary": {
++    "file": 10162170,
++    "project": 1733454
++  },
++  "TellMeWhen": {
++    "file": 10052104,
++    "project": 8025
++  },
++  "TotalRP3": {
++    "file": 10103453,
++    "project": 75973
++  },
++  "WhisperMessenger": {
++    "file": 10563120,
++    "project": 1494311
++  },
++  "formwise": {
++    "file": 10460218,
++    "project": 1741632
++  },
++  "syndicator": {
++    "file": 10457115,
++    "project": 988370
++  }
++}
+diff --git a/docs/BRIDGE_UPDATES.md b/docs/BRIDGE_UPDATES.md
+--- a/docs/BRIDGE_UPDATES.md
++++ b/docs/BRIDGE_UPDATES.md
+@@ -58,3 +58,35 @@
+ The zone provider check compares the latest stable file once per publisher project. A new file fails that check while tests for previously reviewed, digest-matched archives continue. Compare an installed addon against its own reviewed version. A publisher upgrade alone never authorizes executing new source.
+ 
+ The snapshot must be new and outside AddOns. Compare it with the checked-in inventory and adopt only the inspected entries. Record the test evidence separately. The optional full-suite anchor audit has its own baseline. A changed runtime source or ZIP still needs the applicable live release checks.
++
++## Running the Help checks
++
++Open Offhand from its minimap icon. Choose **Help & recovery → Run diagnostics**. The report appears in the same tab. Choose **Select report** and press **Ctrl+C** on Windows or **Cmd+C** on macOS. Paste the text into a support conversation when you are ready. Nothing is uploaded. The report is in English so support can compare results across languages. The controls and guidance use the game locale.
++
++Run the checks while the affected window is visible. After an update, compare a fresh report with the one from the failing session. No addon is enabled, no window is opened, no position is applied, and no profile is saved by the check.
++
++| Result | How to read it |
++| --- | --- |
++| Window, Companion, scale and Mainhand | The first rectangle uses UI coordinates. Window size, game x and width use physical pixels. A padded gamepad span can be wider than both displays together. Check an unexpected mismatch against Companion. |
++| Registered and callbacks | Offhand counts registrations seen in the session. Some integrations provide only rules. The count can include unloaded providers. |
++| Loaded | Recognized active modules and safe version strings. This excludes unrelated addons and can omit aliases. A question mark means unknown or unsuitable metadata. |
++| Waiting | A saved rule refers to a window that has not been created. Open that window and rerun the check. Waiting alone is normal. |
++| Check | The snapshot found a problem or a placement Offhand yielded to another mover. Reproduce the issue, then rerun. A successful operation clears its current failure. |
++| Zero findings | No issue was found in the sampled geometry, registrations, methods, active failures or saved rules. Hidden windows, semantic changes and visual overlap can still need inspection. |
++
++The report uses fixed categories and bounded lists. It leaves out chat messages, character names, saved frame names, raw exceptions and profile contents. It includes matched addon identifiers and versions. Review those before sharing. An omitted tail appears as `(+N)`. An incomplete check hides its previous report.
++
++## Maintaining coverage
++
++1. Add a folder under `Bridges` and register through [the shared API](ADDON-RESILIENCE.md). Load it in every manifest. Use a named owner, protected startup, a separate check per optional feature and the guarded placement helpers. Include a fixture for a changed module, a custom placement and recovery.
++2. The local scanner discovers folder names, conventional literal aliases and known module families. Declare dynamically built names in `ALIASES` or add a tested family rule in [bridge_updates.py](../scripts/bridge_updates.py). The scan is offline. First-seen [observations](bridge-observations.json) detect future changes. The [reviewed inventory](bridge-sources.json) takes priority. Never use an observation to authorize writes.
++3. The bridge audit checks registration, startup, ownership, manifest parity, placement sites and fixture references. Review exceptional writes individually. Check the generated diff before committing a refreshed [audit](BRIDGE-AUDIT.md). The update tests also insert a same-version source change into a synthetic module for every folder. A new bridge file that reads addon version metadata or uses a recognized version comparison requires explicit review. These source checks cannot infer intent from dynamic Lua.
++4. Retain specific version checks for private chat and bag saves, HUD and profile transfers, legacy layout conversions, font ownership and version-dependent map behavior. Test a new provider's actual behavior before expanding those permissions. A missing method can resolve on the next normal call. Replacing a failed handler or frame allows an immediate retry through its usual checks.
++5. For a public Forever project, review its project number and file ID and add them to [the publisher list](bridge-publishers.json). The [weekly workflow](../.github/workflows/bridge-updates.yml) checks the first 50 public files per mapped project, filtered to Forever stable releases. Only an explicit `includeBeta` also considers beta releases. A failed listing or no eligible file is unknown. Exit 1 means a changed file and exit 2 means an incomplete check. The workflow reads listing metadata only. It never downloads an addon or updates the baseline. Scheduling requires the workflow on the default branch.
++
++```powershell
++python scripts/audit-addon-bridges.py --check
++python -m unittest discover -s tests -p test_bridge_audit.py
++python -m unittest discover -s tests -p test_bridge_updates.py
++python scripts/watch_bridge_updates.py
++```
+diff --git a/tests/hud-profile-transfer.lua b/tests/hud-profile-transfer.lua
+--- a/tests/hud-profile-transfer.lua
++++ b/tests/hud-profile-transfer.lua
+@@ -102,6 +102,10 @@
+ local router = addon.HUDTransfer
+ assert(not router:IsAvailable())
+ local elv, dpp = addon.API.GetBridgeNamespace("ElvUI").Transfer, addon.API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer
++-- The chooser probes uninstalled and disabled providers too. This probe
++-- must not create a spurious missing-method warning in the Help report.
++assert(not DefaultUIPlusPlus and not dpp:Ready())
++assert(not addon.AddonResilience:Inspect().findings["DefaultUIPlusPlus missing method"])
+ -- An installed but disabled suite never reaches module or geometry inspection.
+ local message, reason, enabled, loaded = nil, "DISABLED", 2, false
+ function addon:Print(fmt, ...) message = string.format(fmt, ...) end
+diff --git a/tests/manifests.lua b/tests/manifests.lua
+--- a/tests/manifests.lua
++++ b/tests/manifests.lua
+@@ -184,7 +184,8 @@
+         and controlsIndex + 2 == optionsActionsIndex
+         and optionsActionsIndex + 1 == workspaceOptionsIndex
+         and workspaceOptionsIndex + 2 == optionsIndex
+-        and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua",
++        and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua"
++        and main[optionsIndex + 1] == "UI/SupportDiagnostics.lua",
+     "shared controls and settings actions must load immediately before Options")
+ for i=2,#tocs do
+     local flavor = entries(tocs[i])
+diff --git a/tests/update-diagnostics.lua b/tests/update-diagnostics.lua
+new file mode 100644
+--- /dev/null
++++ b/tests/update-diagnostics.lua
+@@ -0,0 +1,128 @@
++local client = dofile("tests/support/bridge-client.lua")
++client.Reset()
++local addon=client.LoadOffhand()
++local api, bridges, r=addon.API, addon.Bridges, addon.AddonResilience
++local now, count, other = 1,0,0
++GetTime=function() return now end
++local bad={contract=1,addons={"ChatAlias"},Refresh=function() error("private error") end,
++    bagProvider={GetToggleFrame=function() error("private") end,toggleActions={"TEST"}},
++    mapProvider={owner="Map",UpdateFollow=function() return true end}}
++assert(api.RegisterBridge("Vendor",bad))
++assert(api.RegisterBridge("Healthy",{contract=1,Refresh=function() other=other+1 end}))
++assert(api.RegisterAddonData("Facts",{}))
++for i=1,3 do bridges:Refresh("tick") end
++assert(other==3)
++bad.Refresh=function() count=count+1 end
++bridges:Refresh("tick")
++assert(count==1 and other==4,"replacement must not inherit backoff")
++bad.Refresh=nil
++bad.mapProvider.UpdateFollow=nil
++setmetatable(bad.mapProvider,{__index=function() error("private lookup") end})
++bridges:Refresh("tick")
++bridges:CallMap("Map","UpdateFollow")
++assert(other==5 and not bridges:GetBagToggleFrame("TEST"))
++assert(r:Inspect().issues>=3)
++bad.Refresh=function() count=count+1 end
++bad.mapProvider.UpdateFollow=function() return 1 end
++bad.bagProvider.GetToggleFrame=function() return "safe" end
++assert(bridges:GetBagToggleFrame("TEST")=="safe")
++assert(bridges:CallMap("Map","UpdateFollow")==1)
++bridges:Refresh("tick")
++assert(r:Inspect().issues==0)
++-- All shared anchor writers must reject an anchor changed after capture.
++local f=client.Frame("TestFrame")
++f:SetPoint("CENTER",UIParent,"CENTER",45,0)
++local here={f:GetPoint(1)}
++local nextPoint={"CENTER",UIParent,"CENTER",60,0}
++f:ClearAllPoints()
++f:SetPoint("CENTER",UIParent,"CENTER",50,0)
++assert(not r:Anchor(f,nextPoint,here))
++assert(select(4,f:GetPoint(1))==50)
++here={f:GetPoint(1)}
++nextPoint[4]=math.huge
++assert(not r:Anchor(f,nextPoint,here) and select(4,f:GetPoint(1))==50)
++nextPoint[4]=60
++f.SetPoint=false
++assert(not r:Anchor(f,nextPoint,here) and f:GetNumPoints()==1)
++f.SetPoint=nil
++assert(r:Anchor(f,nextPoint,here))
++client.loaded.ChatAlias=true
++C_AddOns.GetAddOnMetadata=function(name,key)
++    if name=="Offhand" then return key=="Version" and "2.1.5" or "beta.55" end
++    return "1.02 @everyone |Hprivate"
++end
++client.spanned=false
++addon.db={enabled=true,learnedAddonWindows={privateName={owner="privateOwner"}}}
++assert(loadfile("Locales/enUS.lua"))("Offhand",addon)
++local controls={}
++local widgets={}
++local function Widget()
++    local w={scripts={}}
++    function w:SetText(v) self.text=v end
++    function w:GetText() return self.text end
++    function w:SetHeight(v) self.h=v end
++    function w:SetScript(k,fn) self.scripts[k]=fn end
++    function w:CreateFontString() return Widget() end
++    function w:Show() self.hidden=false end
++    function w:Hide() self.hidden=true end
++    function w:SetFocus() self.focus=true end
++    function w:ClearFocus() self.focus=false end
++    function w:HighlightText() self.selected=true end
++    local function noop() end
++    w.SetSize,w.SetJustifyH,w.SetWidth,w.SetPoint,w.ClearAllPoints=noop,noop,noop,noop,noop
++    w.SetAutoFocus,w.SetMultiLine,w.SetFontObject=noop,noop,noop
++    return w
++end
++controls.CreateFrame=function() local w=Widget(); widgets[#widgets+1]=w; return w end
++controls.GetCardContentTop=function() return 32 end
++controls.MeasureWrappedText=function() return 45 end
++addon.UIControls=controls
++assert(loadfile("UI/SupportDiagnostics.lua"))("Offhand",addon)
++local s=addon.SupportDiagnostics
++local function run()
++    local text,n,loaded,waiting=s.Run()
++    assert(#text<1900 and not text:find("private") and not text:find("@"))
++    assert(loaded==1 and waiting==1 and text:find("ChatAlias",1,true),text)
++    return text,n
++end
++local text,n=run()
++assert(n==0,text)
++assert(count==2 and other==6,"diagnostics must not refresh providers")
++local card=s.Create({}, Widget, function() end)
++local first=card.h
++assert(widgets[2].hidden)
++widgets[1].scripts.OnClick()
++assert(card.h>first and widgets[3].text==text)
++widgets[2].scripts.OnClick()
++assert(widgets[3].selected and widgets[3].focus)
++widgets[3].scripts.OnEscapePressed(widgets[3])
++assert(not widgets[3].focus)
++local function rect(l,b,rr,t)
++    return {left=l,bottom=b,right=rr,top=t,screenWidth=7680,screenHeight=1440,isSpanned=true}
++end
++addon.MainhandGeometry.GetCurrentRect=function() return rect(2560,0,5120,1440) end
++for _,x in ipairs({0,5120,2500,7680}) do
++    api.GetWorkspaceRects=function() return {rect(x,0,x+2560,1440)} end
++    local report,warnings=run()
++    assert(warnings==((x==0 or x==5120) and 0 or 1),report)
++end
++addon.MainhandGeometry.GetCurrentRect=function()
++    local area=rect(0,0,7680,1440)
++    area.isSpanned=false
++    return area,{topologyStatus="MISMATCH",physicalWidth=2405,physicalHeight=1353}
++end
++api.GetWorkspaceRects=function() return {} end
++local summary,n=run()
++assert(n==1 and summary:find("Companion MISMATCH") and summary:find("2405x1353"))
++for i=1,300 do
++    local id="Addon"..i
++    api.RegisterAddonData(id,{})
++    client.loaded[id]=true
++    api.CallBridgeFeature(id,"privateThing",function() error("private") end)
++end
++local many, issues=s.Run()
++assert(issues>=300 and #many<1900 and many:find("(+",1,true) and not many:find("private"))
++r.Inspect=function() error("private runtime") end
++widgets[1].scripts.OnClick()
++assert(widgets[2].hidden and widgets[3].hidden,"no stale report after failure")
++print("PASS: provider replacement, stale writes, support privacy, copy, display and failure paths")
+diff --git a/tests/test_bridge_updates.py b/tests/test_bridge_updates.py
+--- a/tests/test_bridge_updates.py
++++ b/tests/test_bridge_updates.py
+@@ -73,3 +73,89 @@
+         self.source.unlink()
+         self.assertEqual(run("--strict", "--baseline", destination), 1)
+         self.assertEqual(run("--baseline", destination), 0)
++
++    def test_every_folder_and_new_alias(self):
++        paths = updates.catalog()
++        for path in updates.BRIDGES.iterdir():
++            if path.is_dir() and path.name != "Shared":
++                self.assertIn(path.name, paths[path.name.casefold()])
++        temp = self.root.parent / "Bridges"
++        new = temp / "NewFeature"
++        new.mkdir(parents=True)
++        (new/"Bridge.lua").write_text('Shared.Start("NewFeature", bridge, fitter, {"New-Windows"})')
++        catalog = updates.catalog(temp)
++        self.assertEqual(updates.family("NewFeature_Child",catalog),{"NewFeature"})
++        self.assertEqual(updates.family("New-Windows",catalog),{"NewFeature"})
++
++    def test_same_version_update_across_the_tree(self):
++        folders = [p.name for p in updates.BRIDGES.iterdir() if p.is_dir() and p.name != "Shared"]
++        for name in folders:
++            module = self.root / name
++            module.mkdir(exist_ok=True)
++            (module / (name + ".toc")).write_text("## Version: 1\n")
++            (module / "Example.lua").write_text("return 1")
++        original = updates.inventory(self.root)
++        self.assertEqual(set(folders) - original.keys(), set())
++        for name in folders:
++            (self.root / name / "Example.lua").write_text("error('never execute')")
++        findings = list(updates.changes(original, updates.inventory(self.root)))
++        self.assertEqual({f["module"] for f in findings if "source" in f["reasons"]}, set(folders))
++
++    def test_new_version_dependencies_need_review(self):
++        # A new metadata dependency could block a harmless update. Require a
++        # feature-specific justification and tests before extending this list.
++        import re
++        reviewed = {
++            "Baganator/Bags.lua", "Chattynator/Bridge.lua",
++            "DefaultUIPlusPlus/Bridge.lua", "DefaultUIPlusPlus/Layout.lua",
++            "EllesmereUI/Layout.lua", "EllesmereUI/Scale.lua", "ElvUI/Editor.lua",
++            "Formwise/Bridge.lua", "Leatrix/Maps.lua", "MapUtils/Bridge.lua",
++            "OpenMap/Contract.lua", "Shared/HUDProfiles.lua", "Shared/WrathActionBars.lua",
++        }
++        gate = re.compile(r"""\bGetAddOnMetadata\b|\b\w*version\s*[~=]=\s*["']v?\d""", re.I)
++        for path in updates.BRIDGES.rglob("*.lua"):
++            if gate.search(path.read_text(encoding="utf-8-sig")):
++                self.assertIn(path.relative_to(updates.BRIDGES).as_posix(), reviewed,
++                              "Prefer capability checks. Document any necessary version gate.")
++
++    def test_legacy_manifest_and_extra_suite(self):
++        for name in ("Guidelime","EllesmereUIFuturePanel"):
++            folder = self.root/name
++            folder.mkdir()
++            (folder/(name+"-Camelot.toc")).write_text("## Version: 1\n")
++            (folder/(name+"-Wrath.toc")).write_text("## Version: 2\n")
++        self.assertEqual(updates.inventory(self.root)["Guidelime"]["version"],"1")
++        self.assertIn("missing or mismatched core",self.changes()[0]["reasons"])
++
++    def test_observations_never_replace_review(self):
++        import json
++        path = updates.BASELINE.with_name("bridge-observations.json")
++        self.assertFalse(set(json.loads(path.read_text())) & set(json.loads(updates.BASELINE.read_text())))
++
++    def test_publisher_check(self):
++        spec = importlib.util.spec_from_file_location("watch",SCRIPT.with_name("watch_bridge_updates.py"))
++        watch = importlib.util.module_from_spec(spec)
++        spec.loader.exec_module(watch)
++        seen=[]
++        def files(project):
++            seen.append(project)
++            if project==1:
++                raise OSError()
++            return [dict(projectId=project, releaseType=1, gameVersionTypeIds=[88568],
++                         dateCreated="2026-12-28", id=100),
++                    dict(projectId=project, releaseType=1, gameVersionTypeIds=[123],
++                         dateCreated="2026-12-29", id=101)]
++        def beta(project):
++            return [dict(projectId=project, releaseType=2, gameVersionTypeIds=[88568],
++                         dateCreated="2026-12-30", id=103)]
++        beta_project = {"beta": {"project": 10, "file": 103}}
++        self.assertEqual(watch.check(beta_project, beta), 2)
++        beta_project["beta"]["includeBeta"] = True
++        self.assertEqual(watch.check(beta_project, beta), 0)
++        projects={"old":{"project":2,"file":100}}
++        self.assertEqual(watch.check(projects, files),0)
++        projects["new"]={"project":3,"file":99}
++        self.assertEqual(watch.check(projects,files),1)
++        projects["down"]={"project":1,"file":1}
++        self.assertEqual(watch.check(projects,files),2)
++        self.assertEqual(seen[-3:],[1,3,2])
+diff --git a/.github/workflows/bridge-updates.yml b/.github/workflows/bridge-updates.yml
+new file mode 100644
+--- /dev/null
++++ b/.github/workflows/bridge-updates.yml
+@@ -0,0 +1,19 @@
++name: Forever addon update watch
++on:
++  schedule:
++    - cron: '23 6 * * 2'
++  workflow_dispatch:
++permissions:
++  contents: read
++jobs:
++  check-publishers:
++    runs-on: ubuntu-latest
++    timeout-minutes: 12
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
++        with:
++          persist-credentials: false
++      - name: Validate provider matching and unavailable listings
++        run: python3 -m unittest discover -s tests -p test_bridge_updates.py
++      - name: Compare tracked Forever file IDs
++        run: python3 scripts/watch_bridge_updates.py

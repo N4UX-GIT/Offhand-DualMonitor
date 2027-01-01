@@ -35,6 +35,8 @@ namespace Offhand.Companion
 
         private static int Main(string[] args)
         {
+            Check(DisplayPreview.HasTour && DisplayPreview.GameEdge.R > DisplayPreview.GameEdge.G
+                && DisplayPreview.WorkspaceEdge.G > DisplayPreview.WorkspaceEdge.R, "embedded atlas and distinct gold / teal borders");
             string folder = args.Length > 0 ? args[0] : null;
             var box = new Size(470, 130);
             RectangleF span;
@@ -48,9 +50,9 @@ namespace Offhand.Companion
             var shapes = DisplayPreview.Shapes(ultrawide, split, box, out span);
             Check(shapes.Count == 4, "the display, the game, the workspace and the free desktop part");
             Check(shapes[0].Badge == "1" && shapes[0].Titles == null, "the display: its number in the corner (areas cover its middle)");
-            Check(shapes[1].Title == "Mainhand (game)" && shapes[1].Fill == DisplayPreview.GameFill, "the game area, green");
+            Check(shapes[1].Title == "Mainhand (game)" && shapes[1].Fill == DisplayPreview.GameFill, "the game area, gold");
             Check(shapes[1].Titles[1] == "Game", "with a short name for a small preview");
-            Check(shapes[2].Title == "Offhand workspace" && shapes[2].Fill == DisplayPreview.WorkspaceFill, "the workspace, amber");
+            Check(shapes[2].Title == "Offhand workspace" && shapes[2].Fill == DisplayPreview.WorkspaceFill, "the workspace, teal");
             Check(shapes[3].Title == "Desktop" && shapes[3].Fill.IsEmpty && shapes[3].Detail == "1280\u00d71440", "the free right side: Desktop, 1280 wide");
             Check(Near(shapes[1].Area.Width, shapes[0].Area.Width / 2), "to scale: the game is half the ultrawide");
             Check(Near(shapes[2].Area.Width, shapes[0].Area.Width / 4), "the workspace a quarter");
@@ -151,6 +153,60 @@ namespace Offhand.Companion
             Check(shapes.Count == 0, "no displays: nothing drawn");
             Check(DisplayPreview.Shapes(ultrawide, split, new Size(4, 4), out span).Count == 0, "a box too small: nothing drawn");
 
+            using (var preview = new DisplayPreview())
+            {
+                int calls = 0;
+                preview.Size = box;
+                preview.AllowMotion = () => { calls++; return true; };
+                preview.SetLayout(ultrawide, split);
+                preview.SetLayout(ultrawide, split);
+                Check(calls == 0, "no timer for an initial or unchanged plan");
+                preview.SetLayout(three, multi);
+                Check(calls == 1, "one transition for a changed proposal");
+                var timer = (Timer)typeof(DisplayPreview).GetField("highlight",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(preview);
+                Check(timer.Enabled, "brief proposal highlight");
+                preview.Hide();
+                Check(!timer.Enabled, "hidden preview has no active timer");
+                preview.Show();
+                preview.AllowMotion = () => false;
+                preview.SetLayout(ultrawide, split);
+                Check(!timer.Enabled, "reduced motion leaves static roles");
+                preview.PreviewSpan();
+                Check(!timer.Enabled, "reduced motion span stays static");
+                preview.AllowMotion = () => true;
+                preview.PreviewSpan();
+                Check(timer.Enabled, "span preview uses the same bounded timer");
+                preview.SetLayout(three, null);
+                preview.PreviewSpan();
+                Check(!timer.Enabled, "missing plan cannot advertise a span");
+                preview.SetLayout(three, twoSpan);
+                var reversed = new MonitorSelection.Plan { Indices = new[] {0,1}, MainhandIndex=1, WorkspaceIndex=0,
+                    Bounds=twoSpan.Bounds, MainhandBounds=twoSpan.WorkspaceBounds, WorkspaceBounds=twoSpan.MainhandBounds };
+                preview.SetLayout(three, reversed);
+                Check(timer.Enabled, "role swap starts a transition");
+                Check(twoSpan.MainhandIndex==0 && reversed.MainhandIndex==1, "preview does not modify either plan");
+            }
+            using (var bitmap = new Bitmap(220, 120))
+            using (var g = Graphics.FromImage(bitmap))
+            {
+                var left = new RectangleF(10,10,100,100);
+                var right = new RectangleF(110,10,100,100);
+                var area = RectangleF.Union(left,right);
+                DisplayPreview.DrawCue(g, left,right,area,false,.5f);
+                var upper = bitmap.GetPixel(110,10);
+                var lower = bitmap.GetPixel(110,110);
+                Check(upper.R > upper.B && lower.B > lower.R, "role indicators use separate edges");
+                Check(bitmap.GetPixel(60,60).A==0 && bitmap.GetPixel(160,60).A==0, "labels remain clear");
+                g.Clear(Color.Transparent);
+                DisplayPreview.DrawCue(g,left,left,area,true,.5f);
+                Check(bitmap.GetPixel(140,10).A>0 && bitmap.GetPixel(180,10).A==0, "span grows from game area");
+                g.Clear(Color.Transparent);
+                DisplayPreview.DrawCue(g,left,right,area,false,1f);
+                Check(bitmap.GetPixel(160,10).A==0, "no marker left at completion");
+                DisplayPreview.DrawCue(g,new RectangleF(10,10,200,50),new RectangleF(10,60,200,50),area,false,.5f);
+                Check(bitmap.GetPixel(10,60).A>0 && bitmap.GetPixel(210,60).A>0, "stacked roles travel vertically");
+            }
             Console.WriteLine("DisplayPreview: " + assertions + " assertions passed");
             return 0;
         }

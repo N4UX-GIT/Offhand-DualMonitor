@@ -1,4 +1,7 @@
-param([Parameter(Mandatory = $true)][string]$CompanionPath)
+param(
+    [Parameter(Mandatory = $true)][string]$CompanionPath,
+    [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]{0,47}\z')][string]$PrivateCandidateId
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $metadata = @{}
@@ -13,12 +16,26 @@ function Get-ManifestVersion($versionKey, $releaseKey) {
 }
 $addon = Get-ManifestVersion 'Version' 'X-Offhand-Addon-Release'
 $paired = Get-ManifestVersion 'X-Offhand-Companion-Version' 'X-Offhand-Companion-Release'
-$companion = '2.1.9-beta.9'
+$companion = '2.1.9-beta.11'
 if ($paired -ne $companion) { throw "Review the addon pairing before packaging $paired." }
+if ($addon -cne '2.1.5-beta.56') { throw "Review the addon release before packaging $addon." }
+# A private build may add a label but must test the same release pair.
+$output = Join-Path $root 'dist'
+$artifact = $addon
+$packageOptions = @{}
+$verifyOptions = @()
+if ($PrivateCandidateId) {
+    $output = Join-Path $output "paired-$PrivateCandidateId"
+    $artifact = "$addon-$PrivateCandidateId"
+    $packageOptions.CandidateId = $PrivateCandidateId
+    $verifyOptions = @('--candidate-id', $PrivateCandidateId)
+}
 # The packager checks ProductVersion, the portable ZIP inventory, and EXE parity
 # across the standalone, portable and complete packages against this build.
 & (Join-Path $root 'package.ps1') -Version $addon -CompanionChanged -UseExistingCompanion `
-    -CompanionVersion $companion -CompanionBinaryPath (Resolve-Path -LiteralPath $CompanionPath).Path
-& python (Join-Path $root 'scripts/verify-addon-archive.py') (Join-Path $root "dist/Offhand-v$addon.zip") `
-    --revision HEAD --checksums (Join-Path $root 'dist/checksums-sha256.txt')
+    -CompanionVersion $companion -CompanionBinaryPath (Resolve-Path -LiteralPath $CompanionPath).Path @packageOptions
+& python (Join-Path $root 'scripts/verify-addon-archive.py') (Join-Path $output "Offhand-v$artifact.zip") `
+    --revision HEAD --checksums (Join-Path $output 'checksums-sha256.txt') @verifyOptions
 if ($LASTEXITCODE -ne 0) { throw 'Current addon publication differs from the checkout.' }
+& python (Join-Path $root 'tests/paired-archives.py') $output $addon $companion $CompanionPath @verifyOptions
+if ($LASTEXITCODE -ne 0) { throw 'Paired archive verification failed.' }

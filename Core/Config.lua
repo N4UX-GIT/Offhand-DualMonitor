@@ -816,9 +816,16 @@ function ForeverPersistence:SeedSessionFallback()
     self:SaveDisplayFlags(Offhand.db)
 end
 
+local function BeforeEnablementChange(enabled)
+    if enabled ~= true and Offhand.db and Offhand.db.enabled and Offhand.RestoreLayoutBeforeDisable then
+        Offhand:RestoreLayoutBeforeDisable()
+    end
+end
+
 function Offhand:SetEnabled(enabled)
     if enabled~=true and Offhand.WorkspaceScale then Offhand.WorkspaceScale:RestoreAll() end
     if not Offhand.db then return end
+    BeforeEnablementChange(enabled)
     Offhand.db.enabled = enabled == true
     -- Only an explicit disable is an opt-out, not the fresh profile default.
     Offhand.db.automaticSetupSuppressed = enabled ~= true
@@ -1029,7 +1036,7 @@ function Offhand:EnsureCharacterIdentity()
             characterGUID = previous, mainhandLayout = record,
             editModeLayoutName = OffhandCharDB.editModeLayoutName,
         }
-        for _, key in ipairs({"mainhandLayout", "mainhandLayoutsByMode", "editModeLayoutName", "mainhandWindowedLayout",
+        for _, key in ipairs({"temporaryHUD", "originalLayout", "mainhandLayout", "mainhandLayoutsByMode", "editModeLayoutName", "mainhandWindowedLayout",
             "mainhandWindowedManualLayout", "foreverEditModeLayoutName", "foreverEditModeLayoutID",
             "foreverEditModeLayoutNameGamepad", "foreverEditModeLayoutIDGamepad",
             "foreverEditModeLegacyRecovery", "foreverEditModeRecovery", "mainhandLayoutDeferred",
@@ -1090,12 +1097,15 @@ local function BridgeRecoveryCharacter()
     if IsCurrentRecoveryCharacter(OffhandCharDB) then return OffhandCharDB end
 end
 
-local function HasCompleteDiskPlacementProfile(account, character)
-    if not IsCurrentRecoveryCharacter(character) or type(character.activeProfile) ~= "string" then return false end
-    local profile = account.profiles[character.activeProfile]
+local function HasCompletePlacement(profile)
     return type(profile) == "table" and type(profile.enabled) == "boolean"
         and type(profile.savedWorkspacePositions) == "table"
         and type(profile.savedMainPositions) == "table" and type(profile.openWorkspacePanels) == "table"
+end
+
+local function HasCompleteDiskPlacementProfile(account, character)
+    return IsCurrentRecoveryCharacter(character) and type(character.activeProfile) == "string"
+        and HasCompletePlacement(account.profiles[character.activeProfile])
 end
 
 -- Keep only labels and step numbers. The absence of a loaded table does
@@ -1323,6 +1333,10 @@ function Offhand:InitializeConfig()
         Offhand.db.panelPositions = nil
     end
 
+    -- Check before defaults fill missing tables. A valid selection can be
+    -- implicit (Default), even without a character-specific profile name.
+    local diskPlacement = Offhand.isForever and OffhandDB == initialAccount
+        and diskRevision and diskRevision > 0 and HasCompletePlacement(Offhand.db)
     CopyDefaults(defaultSettings, Offhand.db)
     if freshForeverBridge then
         -- Refresh the session fields from the selected state, including when
@@ -1335,8 +1349,13 @@ function Offhand:InitializeConfig()
         -- repairs SavedVariables loading.
         if profileSnapshotState == "none" then
             ForeverPersistence:RestoreDisplayFlags(Offhand.db)
-            ForeverPersistence:RestorePositions()
-            ForeverPersistence:RestoreOpenPanels()
+            -- A large account may not fit the complete session snapshot.
+            -- Legacy frame CVars belong to no particular preset, so they can
+            -- resurrect a position or open flag removed by a workspace switch.
+            if not diskPlacement then
+                ForeverPersistence:RestorePositions()
+                ForeverPersistence:RestoreOpenPanels()
+            end
             ForeverPersistence:RestoreOnboarding(onboarding)
         elseif profileSnapshotState == "fallback" then
             -- Account-wide onboarding is intentionally outside the profile.
@@ -1373,6 +1392,7 @@ function Offhand:SetProfile(name)
         OffhandDB.profiles[name] = CopyDefaults(defaultSettings, {})
     end
     OffhandCharDB.activeProfile = name
+    BeforeEnablementChange(OffhandDB.profiles[name].enabled)
     Offhand.db = OffhandDB.profiles[name]
     CopyDefaults(defaultSettings, Offhand.db)
     ForeverPersistence:SaveDisplayFlags(Offhand.db)
@@ -1421,6 +1441,7 @@ function Offhand:CopyProfile(sourceName)
         end
     end
     
+    BeforeEnablementChange(OffhandDB.profiles[dest].enabled)
     Offhand.db = OffhandDB.profiles[dest]
     CopyDefaults(defaultSettings, Offhand.db)
     ForeverPersistence:SaveDisplayFlags(Offhand.db)
@@ -1433,6 +1454,7 @@ end
 function Offhand:ResetConfig()
     local L = Offhand.L or setmetatable({}, { __index = function(t, k) return k end })
     local current = (OffhandCharDB and OffhandCharDB.activeProfile) or "Default"
+    BeforeEnablementChange(defaultSettings.enabled)
     OffhandDB.profiles[current] = CopyDefaults(defaultSettings, {})
     Offhand.db = OffhandDB.profiles[current]
     ForeverPersistence:SaveDisplayFlags(Offhand.db)

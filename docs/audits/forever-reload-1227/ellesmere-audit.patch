@@ -1,0 +1,670 @@
+diff --git a/Bridges/EllesmereUI/Layout.lua b/Bridges/EllesmereUI/Layout.lua
+--- a/Bridges/EllesmereUI/Layout.lua
++++ b/Bridges/EllesmereUI/Layout.lua
+@@ -2301,21 +2301,29 @@
+ -- Keep their transient anchors independent of the linked HUD and of each
+ -- other. Only replace a verified default or our last translation of it.
+ local alerts = {}
+-local function FitAlert(key, frame, point, x, y, dx, dy, feedRect)
++local function MovableAlert(frame)
++    return Scale(frame) and frame:GetParent() == UIParent and not frame:IsProtected()
++        and not (frame.IsUserPlaced and frame:IsUserPlaced())
++end
++
++local function FitAlert(key, frame, point, x, y, dx, dy, feedRect, tolerance)
+     local old = alerts[key]
+     if old and old.frame ~= frame then
+-        if SameOffset(CurrentPoint(old.frame), old.applied)
++        if MovableAlert(old.frame) and SameOffset(CurrentPoint(old.frame), old.applied)
+             and not API.UpdateBridgePoint("EllesmereUI", "release."..key, old.frame, old.original) then return end
+         alerts[key], old = nil, nil
+     end
+-    if not frame or not Scale(frame) or frame:GetParent() ~= UIParent or frame:IsProtected() then return end
++    if not MovableAlert(frame) then alerts[key] = nil; return end
+     local current = CurrentPoint(frame)
+-    local original = old and SameOffset(current, old.applied) and old.original or current
++    local owned = old and SameOffset(current, old.applied)
++    local original = owned and old.original or current
+     -- The provider snaps its default to the pixel grid (260 became 259.81
+     -- at 70%). Retain the actual point for exact restoration and keep the
+     -- stricter ownership comparison above for points we have written.
++    -- A scale change must not invalidate the original snap on an owned point.
++    tolerance = owned and old.tolerance or tolerance or .51
+     if not original or original[1] ~= point or original[3] ~= point
+-        or math.abs(original[4]-x) > .51 or math.abs(original[5]-y) > .51 then
++        or math.abs(original[4]-x) > tolerance or math.abs(original[5]-y) > tolerance then
+         alerts[key] = nil
+         return
+     end
+@@ -2343,19 +2351,81 @@
+     end
+     local target = {point, UIParent, point, original[4]+dx/ratio, original[5]+dy/ratio}
+     if not SameOffset(current, target) and API.UpdateBridgePoint("EllesmereUI", "fit."..key, frame, target) then
+-        alerts[key] = {frame=frame, original=original, applied=target}
+-    end
++        alerts[key] = {frame=frame, original=original, applied=target, tolerance=tolerance}
++    end
++end
++
++local function Unlinked(eui, key)
++    if type(eui.IsUnlockAnchored) ~= "function" or eui.IsUnlockAnchored(key) then return false end
++    local links = EllesmereUIDB and EllesmereUIDB.unlockAnchors or {}
++    if links[key] then return false end
++    for _, link in pairs(links) do
++        if type(link) == "table" and (link.target == key
++            or (type(link.fallback) == "table" and link.fallback.target == key)) then return false end
++    end
++    return true
+ end
+ 
+ local function DefaultFeed(eui)
+     local feed = eui._LootFeed
+     if not feed or type(feed.Get) ~= "function" or not feed.Get("enabled") or feed.Get("pos")
+-        or not eui.IsUnlockAnchored or eui.IsUnlockAnchored("EUI_LootFeed")
++        or not Unlinked(eui, "EUI_LootFeed")
+         or ElementHidden(eui, "EUI_LootFeed") then return end
+-    for _, link in pairs(EllesmereUIDB and EllesmereUIDB.unlockAnchors or {}) do
+-        if type(link) == "table" and link.target == "EUI_LootFeed" then return end
+-    end
+     return ElementFrame(eui, "EUI_LootFeed")
++end
++
++local function RefreshFeed(eui, rect)
++    FitAlert("lootFeed", DefaultFeed(eui), "BOTTOMRIGHT", -320, 260, rect.right-rect.screenWidth, rect.bottom, rect)
++end
++
++-- Only the registered, visual roots in 10.2.5. In particular, the bobber
++-- indicator is independent of both secure fishing buttons. The arrow is
++-- independent of the moving world-space navigation marker.
++local essentials, quality = "EllesmereUIForeverEssentials", "EllesmereUIQoL"
++local optionalAlerts = {
++    {key="EUI_ActiveForm", folder=essentials, field="_ActiveForm", name="EllesmereUIActiveForm", y=-200, snap=true},
++    {key="EUI_FishingBobber", folder=essentials, field="_Fishing", y=-180},
++    {key="EUI_JunkList", folder=essentials, field="_JunkItems", name="EllesmereUIJunkList", y=0, snap=true},
++    {key="EUI_WaypointArrow", folder=quality, field="WaypointArrow", y=220},
++}
++
++local function RefreshOptional(eui, rect, spec)
++    local key = spec.key
++    local element = eui._unlockRegisteredElements and eui._unlockRegisteredElements[key]
++    if not element or (not rect and (ModuleVersion("EllesmereUI") ~= "10.2.5"
++        or ModuleVersion(spec.folder) ~= "10.2.5")) then return FitAlert(key) end
++    local owner = eui
++    if spec.folder == quality then owner = eui._ModuleNS and eui._ModuleNS[quality] end
++    local feature = owner and owner[spec.field]
++    -- The registered getter may construct an enabled widget. Check identity,
++    -- settings and ownership before asking the provider for a frame.
++    if element.key ~= key or element.folder ~= spec.folder or not feature
++        or type(feature.Get) ~= "function" or type(element.loadPosition) ~= "function"
++        or type(element.isHidden) ~= "function" or type(element.getFrame) ~= "function" then
++        return FitAlert(key)
++    end
++    -- An explicit save can coincide with our last point. Respect it even
++    -- when the first refresh after that save is Restore Window.
++    if feature.Get("pos") ~= nil or not Unlinked(eui, key) then alerts[key] = nil; return end
++    if not rect or element.isHidden(key) ~= false then return FitAlert(key) end
++    if spec.field == "_Fishing" then
++        if not feature.IndicatorOn or not feature.IndicatorOn() then return FitAlert(key) end
++    elseif feature.Get("enabled") ~= true then return FitAlert(key) end
++    local pos = element.loadPosition(key)
++    if not pos or pos.point ~= "CENTER" or pos.relPoint ~= "CENTER" or pos.x ~= 0 or pos.y ~= spec.y then
++        alerts[key] = nil
++        return
++    end
++    local frame = element.getFrame(key)
++    if not MovableAlert(frame) or frame:GetName() ~= spec.name or (spec.name and _G[spec.name] ~= frame) then
++        return FitAlert(key)
++    end
++    -- SnapCenterForDim can move the origin by half a physical pixel,
++    -- slightly more than 0.5 UI units on 1080p at 65% scale.
++    local pixel = eui.PP and eui.PP.perfect
++    local tolerance = spec.snap and PublicNumber(pixel) and pixel > 0 and pixel / Scale(UIParent) / 2 or 0
++    FitAlert(key, frame, "CENTER", 0, spec.y, (rect.left+rect.right-rect.screenWidth)/2,
++        (rect.bottom+rect.top-rect.screenHeight)/2, nil, tolerance+.01)
+ end
+ 
+ -- QoL 10.2.5 has no public handle for its lazily created warning. Identify
+@@ -2410,17 +2480,26 @@
+     if rect and (rect.screenWidth ~= UIParent:GetWidth() or rect.screenHeight ~= UIParent:GetHeight()) then return end
+     local active = rect and rect.isSpanned and Scale(UIParent)
+         and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
+-    if active and type(eui.QoLExtrasGet) == "function" and type(eui._durWarnPreviewShown) == "function"
+-        and ModuleVersion("EllesmereUIQoL") == "10.2.5" then
+-        RefreshWarning(eui, rect)
++    local qol = active and ModuleVersion(quality) == "10.2.5"
++    if qol and type(eui.QoLExtrasGet) == "function" and type(eui._durWarnPreviewShown) == "function" then
++        API.CallBridgeFeature("EllesmereUI", "alert.durability", RefreshWarning, eui, rect)
+     else
+-        FitAlert("durability")
++        API.CallBridgeFeature("EllesmereUI", "alert.durability", FitAlert, "durability")
+     end
+     if warningOnly then return end
+-    if active and eui._LootFeed and ModuleVersion("EllesmereUIForeverEssentials") == "10.2.5" then
+-        FitAlert("lootFeed", DefaultFeed(eui), "BOTTOMRIGHT", -320, 260, rect.right-rect.screenWidth, rect.bottom, rect)
++    local forever = active and ModuleVersion(essentials) == "10.2.5"
++    if forever and eui._LootFeed then
++        API.CallBridgeFeature("EllesmereUI", "alert.lootFeed", RefreshFeed, eui, rect)
+     else
+-        FitAlert("lootFeed")
++        API.CallBridgeFeature("EllesmereUI", "alert.lootFeed", FitAlert, "lootFeed")
++    end
++    if IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")
++        or IsMouseButtonDown("MiddleButton")) then return end
++    for _, spec in ipairs(optionalAlerts) do
++        local enabled = (spec.folder == essentials and forever) or (spec.folder == quality and qol)
++        if alerts[spec.key] or (enabled and eui._unlockRegisteredElements and eui._unlockRegisteredElements[spec.key]) then
++            API.CallBridgeFeature("EllesmereUI", "alert."..spec.key, RefreshOptional, eui, enabled and rect, spec)
++        end
+     end
+ end
+ 
+diff --git a/tests/forever-ellesmere-defaults.lua b/tests/forever-ellesmere-defaults.lua
+new file mode 100644
+--- /dev/null
++++ b/tests/forever-ellesmere-defaults.lua
+@@ -0,0 +1,135 @@
++-- Registered, opt-in 10.2.5 elements with no dependency on the HUD suite.
++local versions={EllesmereUI="10.2.5", EllesmereUIForeverEssentials="10.2.5", EllesmereUIQoL="10.2.5"}
++C_AddOns={GetAddOnMetadata=function(name) return versions[name] end}
++local combat, mouse, writes, profile, links, registry=false, false, 0, {}, {}, {}
++InCombatLockdown=function() return combat end
++IsMouseButtonDown=function() return mouse end
++local addon={isForever=true,db={enabled=true}}
++local bridges=dofile("tests/support/core-bridges.lua").Load(addon,{
++    "Bridges/Shared/HUDGeometry.lua","Bridges/EllesmereUI/Layout.lua","Bridges/EllesmereUI/Windows.lua"})
++local r, scale={}, .65
++addon.API.GetMainhandRect=function() return r end
++UIParent={GetWidth=function() return r.screenWidth end,GetHeight=function() return r.screenHeight end,
++    GetEffectiveScale=function() return scale end}
++local function span(w,h,s,right,stacked)
++    scale=s
++    EllesmereUI.PP.perfect=768/h
++    local width,height=w*768/h/s,768/s
++    r={screenWidth=width,screenHeight=height,isSpanned=true,left=0,bottom=0,right=width,top=height}
++    if stacked then r.bottom=height/2 elseif right then r.left=width/2 else r.right=width/2 end
++end
++local qol={}
++EllesmereUIDB={unlockAnchors=links}
++EllesmereUI={PP={perfect=768/1080}, _ModuleNS={EllesmereUIQoL=qol}, _unlockRegisteredElements=registry,
++    IsUnlockAnchored=function(k) return links[k]~=nil end, GetActiveProfileData=function() return profile end}
++local fixtures={}
++local function register(key,source,field,y,name,ratio)
++    local settings={enabled=true,indicator=true}
++    local module={Get=function(k) return settings[k] end}
++    if field=="_Fishing" then module.IndicatorOn=function() return settings.indicator end end
++    source[field]=module
++    local f={key=key,name=name,y=y,ratio=ratio,settings=settings,parent=UIParent,point={"CENTER",UIParent,"CENTER",0,y}}
++    function f:GetName() return self.name end
++    function f:GetParent() return self.parent end
++    function f:IsForbidden() return self.forbidden end
++    function f:IsProtected() return self.secure end
++    function f:IsUserPlaced() return self.placed end
++    function f:GetEffectiveScale() return scale*self.ratio end
++    function f:GetNumPoints() return self.points or 1 end
++    function f:GetPoint() return unpack(self.point) end
++    function f:SetPoint(...)
++        assert(not (combat or mouse or self.forbidden or self.secure or self.placed or self.parent~=UIParent))
++        self.point={...}; writes=writes+1
++    end
++    if name then _G[name]=f end
++    f.default={point="CENTER",relPoint="CENTER",x=0,y=y}
++    f.element={key=key,folder=source==qol and "EllesmereUIQoL" or "EllesmereUIForeverEssentials",
++        loadPosition=function() return settings.pos or f.default end,
++        isHidden=function() return settings.hidden or false end,
++        getFrame=function() assert(not settings.hidden); return f end,
++        savePosition=function() error("must never save position") end}
++    registry[key]=f.element
++    fixtures[#fixtures+1]=f
++    return f
++end
++local function tick() bridges:DisplaySettled() end
++local function check(f,x,y)
++    assert(math.abs(f.point[4]-x)<.01 and math.abs(f.point[5]-y)<.01, f.key.." misplaced at "..f.point[4]..","..f.point[5])
++end
++local function verify()
++    tick()
++    for _,f in ipairs(fixtures) do
++        local dx,dy=0,0
++        if r.isSpanned and addon.db.enabled then
++            dx=(r.left+r.right-r.screenWidth)/2/f.ratio
++            dy=(r.top+r.bottom-r.screenHeight)/2/f.ratio
++        end
++        check(f,(f.x or 0)+dx,f.y+dy)
++        assert(not f.settings.pos)
++    end
++    local n=writes; tick(); assert(n==writes,"steady state rewrote positions")
++end
++span(3840,1080,.65)
++tick()
++local stance=register("EUI_ActiveForm",EllesmereUI,"_ActiveForm",-200,"EllesmereUIActiveForm",1)
++local bobber=register("EUI_FishingBobber",EllesmereUI,"_Fishing",-180,nil,1)
++local junk=register("EUI_JunkList",EllesmereUI,"_JunkItems",0,"EllesmereUIJunkList",1)
++local arrow=register("EUI_WaypointArrow",qol,"WaypointArrow",220,nil,.8)
++stance.x,stance.point[4]=.547,.547
++verify()
++span(5120,1440,.7,true)
++local n=writes
++combat=true; tick(); combat=false
++mouse=true; tick(); mouse=false
++EllesmereUI._unlockActive=true; tick(); EllesmereUI._unlockActive=nil
++assert(n==writes)
++verify()
++span(2560,2880,.7,false,true); verify()
++r.isSpanned=false; verify()
++-- Provider lays the frame out afresh when size or style changes.
++stance.x,stance.point[4]=0,0
++span(3840,1080,.65,true); verify()
++addon.db.enabled=false; verify(); addon.db.enabled=true
++-- Even an explicit saved point identical to the default is user-owned.
++stance.settings.pos=stance.default
++links.child={target=bobber.key}
++links[junk.key]={target="other"}
++arrow.settings.hidden=true
++n=writes; tick(); assert(writes==n)
++links.child={target="other",fallback={target=bobber.key}}
++tick(); assert(writes==n)
++stance.settings.pos=nil; links.child=nil; links[junk.key]=nil; arrow.settings.hidden=nil
++n=writes
++stance.settings.enabled=false; bobber.settings.indicator=false; junk.default.x=1; arrow.points=2
++tick(); assert(writes==n)
++stance.settings.enabled=true; bobber.settings.indicator=true; junk.default.x=0; arrow.points=1
++stance.element.folder="Unexpected"; bobber.name="Other"; junk.points=2; arrow.default.y=225
++tick(); assert(writes==n)
++stance.element.folder="EllesmereUIForeverEssentials"; bobber.name=nil; junk.points=nil; arrow.default.y=220
++stance.placed=true; bobber.secure=true; junk.forbidden=true; arrow.point[4]=51
++tick(); assert(writes==n)
++stance.placed=nil; bobber.secure=nil; junk.forbidden=nil; arrow.point[4]=0
++profile.specOverrides={custom=true}; tick(); assert(writes==n); profile.specOverrides=nil
++versions.EllesmereUI="10.2.6"; tick(); assert(writes==n); versions.EllesmereUI="10.2.5"
++versions.EllesmereUIForeverEssentials="10.2.50"; tick(); assert(writes==n+1)
++versions.EllesmereUIForeverEssentials="10.2.5"; verify()
++-- Explicitly saving the current translated point transfers ownership.
++local saved={point="CENTER",relPoint="CENTER",x=arrow.point[4],y=arrow.point[5]}
++arrow.settings.pos=saved
++r.isSpanned=false; tick(); check(arrow,saved.x,saved.y)
++assert(arrow.settings.pos==saved)
++arrow.settings.pos=nil; arrow.point[4]=0; r.isSpanned=true; verify()
++-- Releasing an owned point may never write to a newly protected or reparented frame.
++stance.parent={}; bobber.secure=true; junk.forbidden=true; arrow.point[4]=73
++r.isSpanned=false; n=writes; tick(); assert(writes==n); check(arrow,73,220)
++assert(not bridges.errors.EllesmereUI,bridges.errors.EllesmereUI)
++-- An optional provider error cannot suppress recovery of its siblings.
++r.isSpanned=true; arrow.point[4]=0
++stance.parent=UIParent; stance.point[4]=stance.x
++stance.element.loadPosition=function() error("simulated provider failure") end
++EllesmereUI._LootFeed={Get=function() error("simulated feed failure") end}
++EllesmereUI._durWarnPreviewShown=function() end
++EllesmereUI.QoLExtrasGet=function() end
++function UIParent:GetChildren() error("simulated optional warning failure") end
++tick(); assert(writes==n+1 and arrow.point[4]>0 and stance.point[4]==stance.x)
++print("PASS independent optional EllesmereUI anchors, both sides, scale, stacking, user ownership and fault isolation")
+diff --git a/scripts/audit-ellesmere-anchors.py b/scripts/audit-ellesmere-anchors.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/audit-ellesmere-anchors.py
+@@ -0,0 +1,118 @@
++"""Review installed EllesmereUI sources for Forever without loading or modifying them."""
++import argparse
++import hashlib
++import json
++from pathlib import Path
++import re
++import sys
++
++BASELINE = Path(__file__).resolve().parents[1] / "docs" / "ellesmere-anchors.json"
++# Triage only. A literal anchor can be temporary, conditional or explicitly saved.
++# Hash the complete source too, so computed points and resolver edits cannot silently
++# pass just because the literal count stayed the same.
++POINT = r"""["'](?:CENTER|TOP|BOTTOM)["']"""
++CALL = re.compile(
++    r"""\b[\w.]+:SetPoint\s*\(\s*["'][A-Z]+["']\s*,\s*(?:_G\.)?UIParent\s*,\s*"""
++    + POINT + r"""(?:\s*,[^\n;]{0,120})?""")
++DEFAULT = re.compile(r"""\b(?:point|relPoint)\s*=\s*""" + POINT + r"""[^}\n;]{0,120}""")
++COMMENTS = re.compile(r"--\[\[.*?\]\]|--[^\n]*", re.S)
++
++
++def anchors(source):
++    code = COMMENTS.sub(lambda m: "\n" * m.group().count("\n"), source)
++    for kind, pattern in (("call", CALL), ("default", DEFAULT)):
++        for match in pattern.finditer(code):
++            yield code.count("\n", 0, match.start()) + 1, kind, " ".join(match.group().split())
++
++
++def read(path):
++    return path.read_text(encoding="utf-8-sig")
++
++
++def module(folder, show):
++    toc = folder / (folder.name + "_Camelot.toc")
++    if not toc.exists():
++        toc = folder / (folder.name + ".toc")
++    manifest = read(toc)
++    meta = dict(re.findall(r"^##\s*([\w-]+):[ \t]*(.*)$", manifest, re.M))
++    if "camelot" not in re.split(r"[,\s]+", meta.get("AllowLoadGameType", "camelot").lower()):
++        return None
++    if "16001" not in re.findall(r"\d+", meta.get("Interface", "")):
++        return None
++    digest = hashlib.sha256(manifest.encode())
++    result = {"version": meta["Version"].strip(), "files": 0, "call": 0, "default": 0}
++    for line in manifest.splitlines():
++        line = line.strip()
++        if not line or line.startswith("#") or folder.name == "EllesmereUILocales":
++            continue
++        gate = re.search(r"\[AllowLoadGameType\s+([^\]]+)\]", line, re.I)
++        if gate and "camelot" not in gate[1].lower():
++            continue
++        path = line.split("[", 1)[0].strip().replace("\\", "/")
++        if path.lower().startswith(("libs/", "locales/", "../ellesmereuilocales/")):
++            continue
++        if not path.lower().endswith(".lua") or not (folder / path).resolve().is_relative_to(folder.resolve()):
++            raise ValueError(f"Review manifest entry in {toc.name}: {path}")
++        source = read(folder / path)
++        digest.update(b"\0" + path.encode() + b"\0" + source.encode())
++        result["files"] += 1
++        for number, kind, text in anchors(source):
++            result[kind] += 1
++            if show:
++                print(f"{folder.name}/{path}:{number} {kind} {text}")
++    result["sha256"] = digest.hexdigest()
++    return result
++
++
++def inventory(root, show=False):
++    result = {}
++    for folder in sorted(root.glob("EllesmereUI*")):
++        if folder.is_dir():
++            record = module(folder, show)
++            if record:
++                result[folder.name] = record
++    if "EllesmereUI" not in result:
++        raise ValueError("Expected a Forever AddOns directory containing EllesmereUI.")
++    return result
++
++
++def changes(expected, actual):
++    for name in sorted(expected.keys() | actual.keys()):
++        if name not in actual:
++            yield f"Missing from full suite: {name}"
++        elif name not in expected:
++            yield f"New module: {name}"
++        elif expected[name] != actual[name]:
++            fields = [key for key, val in actual[name].items() if val != expected[name].get(key)]
++            yield f"Review {name} ({', '.join(fields)})"
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("addons", type=Path)
++    parser.add_argument("--list", action="store_true", help="Print matching lines for local review")
++    parser.add_argument("--snapshot", type=Path, help="Write a NEW candidate inventory outside AddOns")
++    args = parser.parse_args()
++    try:
++        actual = inventory(args.addons, args.list)
++        print(f"{len(actual)} modules, {sum(m['files'] for m in actual.values())} Lua files, "
++              f"{sum(m['call'] for m in actual.values())} calls, "
++              f"{sum(m['default'] for m in actual.values())} point declarations")
++        if args.snapshot:
++            if args.snapshot.resolve().is_relative_to(args.addons.resolve()):
++                raise ValueError("Keep snapshots outside the installed AddOns directory.")
++            with args.snapshot.open("x", encoding="utf-8") as out:
++                json.dump(actual, out, indent=2, sort_keys=True)
++                out.write("\n")
++            return 0
++        pending = list(changes(json.loads(read(BASELINE)), actual))
++        for item in pending:
++            print(item)
++        return int(bool(pending))
++    except (OSError, ValueError, KeyError) as error:
++        print(f"Audit incomplete: {error}", file=sys.stderr)
++        return 2
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tests/test_ellesmere_anchors.py b/tests/test_ellesmere_anchors.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_ellesmere_anchors.py
+@@ -0,0 +1,81 @@
++"""Synthetic source checks for the offline EllesmereUI audit."""
++import importlib.util
++from pathlib import Path
++import tempfile
++import unittest
++
++path = Path(__file__).resolve().parents[1] / "scripts" / "audit-ellesmere-anchors.py"
++spec = importlib.util.spec_from_file_location("audit_ellesmere", path)
++audit = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(audit)
++
++
++class AnchorAudit(unittest.TestCase):
++    def setUp(self):
++        temp = tempfile.TemporaryDirectory()
++        self.addCleanup(temp.cleanup)
++        self.root = Path(temp.name)
++        self.core = self.addon("EllesmereUI")
++        self.source = self.core / "Main.lua"
++        self.source.write_text("""-- foo:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
++--[[ point = 'CENTER'
++]]
++foo:SetPoint(
++ 'BOTTOM', UIParent, 'TOP', 0, -125)
++local default = { point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }
++bar:SetPoint("CENTER", holder, "CENTER", 0, 0)
++""", encoding="utf-8")
++
++    def addon(self, name, manifest="Main.lua", mode="standard,camelot"):
++        folder = self.root / name
++        folder.mkdir()
++        (folder / (name + ".toc")).write_text(
++            "## Version: 10.2.5\n## Interface: 16001\n## AllowLoadGameType: " + mode + "\n" + manifest,
++            encoding="utf-8")
++        return folder
++
++    def test_literal_triage(self):
++        self.assertEqual([(n, kind) for n, kind, _ in audit.anchors(audit.read(self.source))],
++                         [(4, "call"), (6, "default")])
++
++    def test_manifest_selection(self):
++        self.addon("EllesmereUIFriends", mode="standard")
++        folder = self.addon("EllesmereUIExample")
++        (folder / "EllesmereUIExample_Camelot.toc").write_text(
++            "## Interface: 16001\n## Version: 10.2.5\nLibs\\Foo.lua\n"
++            "Retail.lua [AllowLoadGameType standard]\nGame.lua [AllowLoadGameType camelot]\n",
++            encoding="utf-8")
++        (folder / "Game.lua").write_text("", encoding="utf-8")
++        found = audit.inventory(self.root)
++        self.assertEqual(sorted(found), ["EllesmereUI", "EllesmereUIExample"])
++        self.assertEqual(found["EllesmereUIExample"]["files"], 1)
++
++    def test_same_count_drift_and_versions(self):
++        before = audit.inventory(self.root)
++        self.source.write_text(audit.read(self.source).replace("-125", "-140"), encoding="utf-8")
++        edited = audit.inventory(self.root)
++        self.assertEqual(list(audit.changes(before, edited)), ["Review EllesmereUI (sha256)"])
++        toc = self.core / "EllesmereUI.toc"
++        toc.write_text(audit.read(toc).replace("10.2.5", "10.2.6"), encoding="utf-8")
++        self.assertIn("version", next(audit.changes(edited, audit.inventory(self.root))))
++
++    def test_added_and_missing(self):
++        before = audit.inventory(self.root)
++        self.addon("EllesmereUINew", manifest="")
++        after = audit.inventory(self.root)
++        self.assertTrue(next(audit.changes(before, after)).startswith("New module"))
++        self.assertTrue(next(audit.changes(after, before)).startswith("Missing"))
++        self.assertEqual(list(audit.changes(after, after)), [])
++
++    def test_missing_and_unreviewed_inputs(self):
++        self.source.unlink()
++        with self.assertRaises(FileNotFoundError):
++            audit.inventory(self.root)
++        self.source.touch()
++        self.addon("EllesmereUINew", manifest="..\\Elsewhere.lua")
++        with self.assertRaises(ValueError):
++            audit.inventory(self.root)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/docs/ellesmere-anchors.json b/docs/ellesmere-anchors.json
+new file mode 100644
+--- /dev/null
++++ b/docs/ellesmere-anchors.json
+@@ -0,0 +1,156 @@
++{
++  "EllesmereUI": {
++    "call": 27,
++    "default": 6,
++    "files": 85,
++    "sha256": "a7d17b93bbe8ffafb5c73e2e5d236839b80e43d5d66d6663c029929909e5684d",
++    "version": "10.2.5"
++  },
++  "EllesmereUIActionBars": {
++    "call": 13,
++    "default": 10,
++    "files": 32,
++    "sha256": "a39855b9d7cbdd08c5bdf17c868a5687933b6b78113a3cc7377c5ec0f0670a0d",
++    "version": "10.2.5"
++  },
++  "EllesmereUIAuraBuffReminders": {
++    "call": 10,
++    "default": 4,
++    "files": 16,
++    "sha256": "29c9187337e8dc5ba67e27859ab438558aa9897f7164dec394e9137358b41392",
++    "version": "10.2.5"
++  },
++  "EllesmereUIBags": {
++    "call": 0,
++    "default": 0,
++    "files": 28,
++    "sha256": "9930fefdb48ec5cecc12bc853e28629af5383bd4bbbbf7851b02f53b7932d3f4",
++    "version": "10.2.5"
++  },
++  "EllesmereUIBlizzardSkin": {
++    "call": 7,
++    "default": 3,
++    "files": 30,
++    "sha256": "4665c42ba3943a0fa1669075490071e3e33003e12281010b545be069de3127fa",
++    "version": "10.2.5"
++  },
++  "EllesmereUIChat": {
++    "call": 4,
++    "default": 1,
++    "files": 15,
++    "sha256": "f0f4d175226ec239a26f3a78f78b01314b791668e66e833502a6dc8bb6d441db",
++    "version": "10.2.5"
++  },
++  "EllesmereUICooldownManager": {
++    "call": 10,
++    "default": 6,
++    "files": 56,
++    "sha256": "f13c6cd832e07ab7bcf44b172697d5879548fef4b085c3771595d790df0c434b",
++    "version": "10.2.5"
++  },
++  "EllesmereUIDamageMeters": {
++    "call": 4,
++    "default": 1,
++    "files": 15,
++    "sha256": "66f990544296379e2c324b5dc50b8f10aedb83e2080054636ee936aa75af2029",
++    "version": "10.2.5"
++  },
++  "EllesmereUIDataBars": {
++    "call": 1,
++    "default": 1,
++    "files": 25,
++    "sha256": "c8cdef1b033395c4ca688141ae3207bb3caa0d7e9c5648e6c33dd5f8133972b8",
++    "version": "10.2.5"
++  },
++  "EllesmereUIForeverEssentials": {
++    "call": 1,
++    "default": 5,
++    "files": 36,
++    "sha256": "ca255b24f7aabfffe9decbd0f1637ca9f62674b834cfbc2025949204cdfb1491",
++    "version": "10.2.5"
++  },
++  "EllesmereUIGroupFinder": {
++    "call": 0,
++    "default": 0,
++    "files": 9,
++    "sha256": "e8da9bacec50500d01710591801030a5187510490d20082dfdb9111f51d3e308",
++    "version": "10.2.5"
++  },
++  "EllesmereUILocales": {
++    "call": 0,
++    "default": 0,
++    "files": 0,
++    "sha256": "3ef2ed31274e6273df05857f69f20c61ec60984323627d72009511735375091c",
++    "version": "10.2.5"
++  },
++  "EllesmereUIMinimap": {
++    "call": 0,
++    "default": 1,
++    "files": 10,
++    "sha256": "ce3e2ebeb65bd6e565a337344f85b467c977274072bf9e13b9e464243d587032",
++    "version": "10.2.5"
++  },
++  "EllesmereUINameplates": {
++    "call": 0,
++    "default": 2,
++    "files": 22,
++    "sha256": "0584cbdd59cb5f6a33853065fc541563abe4cc0aefa954a0d016c262ce538c5e",
++    "version": "10.2.5"
++  },
++  "EllesmereUIOptions": {
++    "call": 15,
++    "default": 2,
++    "files": 145,
++    "sha256": "f6adad96f837ac8d0fd6779a03fcda4cee71a70e7853b014ece555943d8a0485",
++    "version": "10.2.5"
++  },
++  "EllesmereUIQoL": {
++    "call": 26,
++    "default": 7,
++    "files": 24,
++    "sha256": "3d85a26aa53a9cd3269b118ca60ee2fe481cedb1a4849818cb81d8a9f34c9b38",
++    "version": "10.2.5"
++  },
++  "EllesmereUIQuestTracker": {
++    "call": 2,
++    "default": 0,
++    "files": 12,
++    "sha256": "65c716bf4d55ec5664ad602fc560b7dcc56d27c71bfa2697064cefcd035cae34",
++    "version": "10.2.5"
++  },
++  "EllesmereUIQuickdraw": {
++    "call": 1,
++    "default": 0,
++    "files": 13,
++    "sha256": "71ec3994875cbfa5e7ec7fdb89b73cb36b8506a667e6542a261c09a665b5f1ca",
++    "version": "10.2.5"
++  },
++  "EllesmereUIRaidFrames": {
++    "call": 10,
++    "default": 0,
++    "files": 37,
++    "sha256": "f74e44e79073547a214fb5f199c789d8f2abec53c98d16885807df0a7564d4d5",
++    "version": "10.2.5"
++  },
++  "EllesmereUIResourceBars": {
++    "call": 8,
++    "default": 2,
++    "files": 25,
++    "sha256": "99b8952b250313fbd725d2c90c0f8030bcbb35bb7bebda4ce111469fe9074c97",
++    "version": "10.2.5"
++  },
++  "EllesmereUISimpleLootCouncil": {
++    "call": 2,
++    "default": 1,
++    "files": 68,
++    "sha256": "137198cf035681f525a6a69c15946612e7eea3482d73c6101d57b9943797d8d3",
++    "version": "10.2.5"
++  },
++  "EllesmereUIUnitFrames": {
++    "call": 1,
++    "default": 20,
++    "files": 33,
++    "sha256": "4d3acd821591559745c44a453d13bf40f91d8249cd14d442e4953dc06b5ee5f5",
++    "version": "10.2.5"
++  }
++}

@@ -1,5 +1,58 @@
 # Compatibility regression baseline
 
+Use the [addon update plan and checks](BRIDGE_UPDATES.md) to identify changed provider files and the relevant retests before advancing a baseline.
+
+[QA9j](audits/forever-reload-1227/qa9j-ellesmere.md) records the EllesmereUI 10.2.7 checks on both Mainhand sides with Align Gamepad Aim on and off, including the native controller bar limitation.
+
+[QA9e](audits/forever-reload-1227/qa9e-release.md) records the backpack and workspace restart checks for the exact QA9e archive. Its receipts apply only to the recorded source and package.
+
+For the [QA7 Gamepad chat prompt](audits/forever-reload-1227/gamepad-qa7.md), test a stable overlap with space to the left of the player. Decline, reload and verify the prompt stays closed. With an undecided character, accept and check the first UI update on each Mainhand. Compare the profile, point, dimensions and player bounds before and after. Try a drag and resize on a disposable profile. Keep the keyboard chat zone and any custom HUD positions intact.
+
+The [Chattynator 250 Gamepad check](audits/forever-reload-1227/chattynator-gamepad.md) starts with a saved keyboard chat zone. On Forever, check the native player frame before and after `/ohpadchat fit`, reload with Align Gamepad Aim on both sides, try a different position and verify that `/ohpadchat off` restores the saved placement. Switch to keyboard mode and confirm the chat zone still works. Compare the provider's saved point and size after closing the client.
+
+The [QA6w Gamepad layout and Formwise checks](audits/forever-reload-1227/mainhand-gamepad.md) cover both Mainhand orientations with Align Gamepad Aim enabled. Start in a fresh single window, span and inspect the druid text before reloading. Then reload the span and shrink the window. A round trip alone can hide both font errors. Use a visible quest tracker for the position check and verify its visibility preference afterward.
+
+The [QA6v aligned aim checks](audits/forever-reload-1227/ellesmere-aligned-aim.md) cover the 10.2.5 Classic side columns on both Mainhand orientations. Check both interface styles with Align Gamepad Aim on. Repeat with Gamepad visibility switches on and off. Verify the chat text and XP bar, the saved Bar 5 point, and tracker and stance button clearance after returning to keyboard mode.
+
+The [QA6d EllesmereUI 10.2.5 comparison](audits/forever-reload-1227/qa6d.md) covers the linked Forever Classic action bars and both visible unit frames with the span on and off. It uses the Beta 55 recovery bridge, which this older checkout predates.
+
+The [QA6g follow-up](audits/forever-reload-1227/qa6g.md) covers the reversed span, spanned disable and re-enable, the native Modern systems and the two default EllesmereUI alerts. It also checks restoration from both sides.
+
+The [EllesmereUI source audit](audits/forever-reload-1227/ellesmere-audit.md) adds a full-suite change check and four optional default positions to the Beta 55 bridge. The [QA6j live comparison](audits/forever-reload-1227/ellesmere-live.md) covers both orientations, startup timing, default and saved widget positions, progress bars and dialogs. See the report for which frames were hidden.
+
+The [QA6p action bar comparison](audits/forever-reload-1227/ellesmere-bars678.md) checks bars 6–8 on both sides with the 10.2.5 Forever provider. Repeat with visibility on, with one custom row, and immediately after resizing before reloading. Check the entire row against the native swing timer, buff area and both portrait positions.
+
+The [QA6s investigation](audits/forever-reload-1227/ellesmere-chat-gamepad.md) adds an older saved pixel grid and native Gamepad UI on both sides. Check the visible message frame, panel, default durability warning and all three optional bars. Save chat on the workspace, reload and check that the custom position survives. Toggle the Chat module separately from Offhand and return to one window.
+
+## Layout backup and span text
+
+Offhand captures the character's original Blizzard Edit Mode layout before login placement. On an upgrade with a recognized generated layout active it looks up the recorded source. A new setup shows the backup result and disclaimer before the welcome page. Keep the original native layout. In **Help & recovery → HUD Backup**, choose **Export Backup** or type `/oh backup`. Choose **Select All**, copy the code and save it outside WoW. In **Esc → Edit Mode → Layout → Import**, paste it and choose a new name to recover the snapshot. **Restore Original HUD** asks before switching to the original layout as it exists today. It does not overwrite edits or recreate a deleted layout. Older backups without a capture date retain their original contents. Keep separate backups of other addons’ profiles.
+
+Disable Offhand in game before removing it. The profile toggle and the in-game AddOns save path try to switch away from a recognized generated layout. They preserve a manually selected layout. On Forever a missing source can fall back to a built-in preset of the same input style. If switching fails, leave combat and choose a layout in Edit Mode. Offhand cannot run after removal or at character selection, snapshot other addons' private settings, or reconstruct an unknown pre-install layout.
+
+[Focused Forever 1.60.1.71619 results](audits/forever-layout-1227/README.md) cover Modern restoration on an existing character and font resizing through a portrait span, reload and return. The [follow-up run](audits/forever-chat-1227/README.md) verified Chattynator 250 recovery, the scaled single-display split after reload and the fresh backup notice through setup step 2. Remaining checks include the following.
+
+1. Start with a named custom layout on a single screen. Verify backup, dismissal, resume and export after reload. Repeat with a preset and a second character. Generate a span layout, return to a single screen, and compare the selected layout and bar positions after the profile toggle and separately after AddOns disable and reload. Check Cancel, manual switching, relog and combat refusal.
+2. Repeat DeSync latency, native map coordinates and Moonweaver checks on a physical ultrawide and with OS display scaling. The [DeSync transition retest](audits/forever-desync-1227/README.md) covers pre-reload single-display and portrait changes on Forever with zero mismatched samples. Test opening before and after the resize, reload, return, and re-span. Record font object, point size, effective scale, physical glyph height, wrapping and taint. Check map Shift-click and inherited font updates.
+
+On Forever, disabling Offhand moves a low, bottom-centered Chattynator primary window away from the action bars. Chattynator saves that position in its own profile, which may be shared by multiple characters. Offhand keeps the previous anchor per character for the next active span. Moving or resizing the window while disabled overrides the saved span position. Other chat windows and the shared edit box remain under Chattynator control.
+
+The Lua simulations cover selection, persistence, setup and font refresh calls. Repeat visual and reload checks on other configurations before release.
+
+## Forever Mainhand player and target frames
+
+Creating or refreshing a Mainhand character layout from Blizzard Modern saves the stock player and target anchors relative to the game monitor. This also applies while another HUD displays replacement unit frames. Offhand recognizes the two untouched preset entries together, keeps their spacing and height above the game edge, and checks both positions and custom flags after saving. A refresh of a known alternate character copy can correct that pair without changing the preferred layout. The correction runs during setup or refresh and leaves customized pairs alone.
+
+If a profile restore loses the active character layout's scale record, Offhand can still recognize a Mainhand copy by its native player and target offsets, micro menu and snapped main bar. It adjusts those live anchors for the active HUD scale. This does not recreate ownership, change the preferred layout or save a new Blizzard layout. If the saved anchors have been customized or the layout no longer matches the span, recovery leaves them alone.
+
+The [Forever stock comparison](audits/forever-reload-1227/action-icons.md) tested a targeted save. The [automatic Create and Refresh pass](audits/forever-reload-1227/mainhand-scale.md) and [missing record follow-up](audits/forever-reload-1227/mainhand-metadata.md) tested QA5 candidates on Forever 1.60.1.71619. They verified stock and normal reloads with different root scales on a right Mainhand. The older development checkout has simulation coverage in `tests/forever-mainhand-unit-pair.lua` and `tests/mainhand-placement.lua`. Before release, repeat with a replacement HUD, both monitor orders and a visible target. Check custom anchors, chat, manual spans and blocked or forbidden actions.
+
+On Forever, [stock and addon reloads](audits/forever-reload-1227/portrait.md) briefly showed an empty player portrait and health fill. With a workspace map and Baganator saved open, the tested patch lets the first redraw proceed before reopening Baganator. Keep the map, bags and both together as separate checks. Verify both panels return and that a manual close wins during restoration.
+
+The [QA6 disable and restore test](audits/forever-reload-1227/qa6-lifecycle.md) covers the stock interface, normal addon set and EllesmereUI 10.2.5. Check the active Blizzard layout separately from the preferred layout. A restore offer or a verified active Mainhand copy should prevent contradictory setup guidance. A change of HUD provider can require manual selection.
+
+The [QA6c release checks](audits/forever-reload-1227/qa6c.md) cover the private Beta 55 candidate on Forever 1.60.1.71619. Test the first resize in each direction for EllesmereUI label drift. When restoring the independent workspace, verify that an open map stays visible as Character and Group Finder appear. The live receipts belong to the tested QA6c source. This development checkout has a different runtime.
+
 The [Beta 54 OpenMap investigation](BETA54-OPENMAP.md) covers mixed-height
 workspace recovery, closed-map HUD scale changes, Shifter pins and zoom,
 interrupted corner resizing and left-Mainhand invite placement.
@@ -1509,7 +1562,95 @@ Use `--check-latest` on that command when preparing a release. It checks GitHub 
 
 The installed-addon check below also compares OpenMap's version, manifest and five Lua files with the provider used in the live restart test. All six files from the December 12 installation matched the published [OpenMap 0.8.18 Forever ZIP](https://github.com/openmap-world/openmap/releases/tag/v0.8.18). If those files change, repeat the affected OpenMap checks on Forever. For a size or position change, compare the entire map with its quest pane visible, toggle the pane, reopen the map, and check the saved position and size after a restored-window login and a span at character selection. For changes affecting Escape or resize handling, use the corresponding interaction tests. Record the observed result before updating the live evidence. [Restart record](../tests/compatibility/forever-workspace-restart.json) · [OpenMap window implementation](https://github.com/openmap-world/openmap/blob/c57b2f83c0ed986cc2c2aefb5cff3a64d1e4faee/OpenMap/Map/Window.lua)
 
+### DefaultUI++ update checks
+
+[The DefaultUI++ update guide](DPP-UPDATES.md#reviewing-an-update) covers
+the stable Forever file check, verified stock replay, read-only ZIP
+comparison and installed provider check. Release-candidate promotion
+compares the published file ID and archive hash and runs the stock replay.
+Live action-bar and profile evidence remain separate from those checks.
+
 ### Forever release pass
+
+The [Beta 56 notice repeat](audits/beta56-notice.md) covers the active
+receipts for `Offhand-v2.1.5-beta.56.zip` and portable Companion 2.1.9 Beta 11.
+The [earlier rehearsal](audits/beta56-release.md) used a different addon ZIP.
+Both installed scopes passed with fresh sources and unchanged providers.
+The [Review 7 chat follow-up](audits/review7-chat-draw.md) covers the preceding
+private addon ZIP `desk-review7-fix3` with portable Companion Beta 11.
+Both active checks passed with Baganator 879, Syndicator 296, Prat 3.9.117
+and OpenMap v0.8.19.2 on Windows Forever 1.60.1.71619. The
+[panel](audits/review7-forever/fix3-windows.csv) and [chat](audits/review7-forever/fix3-chat.csv)
+samples include the interruption and the fresh process. See also the
+[bag handoff](audits/review7-forever/fix3-bag.csv), [rendered text samples](audits/review7-forever/fix3-pixels.csv)
+and [earlier fix1 run](audits/review7-forever.md).
+
+The [First Map R6 and Beta 11 pass](audits/first-map-qa10i-r6-b11.md)
+covers the preceding private pair. That installed run verified the
+backpack and full restart scopes with the corrected executable, a real
+interrupted restore and six reference rectangles. The controlled grip
+and physical drag limitations are documented separately.
+
+The [original First Map R6 pass](audits/first-map-qa10i-r6.md) covers the
+earlier Beta 10 pair. The [panel](audits/first-map-qa10i-r6/panels.csv) and
+[Prat chat](audits/first-map-qa10i-r6/chat.csv) measurements cover the three
+backpack cases, interrupted restoration, full restart and explicit closures.
+Separate [Chattynator](audits/first-map-qa10i-r6/chatty.csv) and
+[EllesmereUI](audits/first-map-qa10i-r6/hud.csv) runs cover provider
+profiles, HUD creation and rollback. The R6 archive and test installation
+passed the fresh-live check on Forever 1.60.1.71619 with OpenMap v0.8.19.2.
+
+The [First Map R4 pass](audits/first-map-qa10i-r4.md) covers an earlier
+private package. Its [panel](audits/first-map-qa10i-r4/panels.csv) and
+[chat](audits/first-map-qa10i-r4/chat.csv) measurements cover the three
+backpack cases, one detached Prat pane, two native panes, interrupted
+restoration, closed windows and full client restarts. The exact installed
+package passed the fresh-live check on Forever 1.60.1.71619 with OpenMap
+v0.8.19.2. The separate three-display and EllesmereUI setup runs used the
+stock map. Keep the following older provider results scoped to their builds.
+
+The [QA10i recovery and restart pass](audits/forever-reload-1227/qa10i-recovery.md)
+and [workspace measurements](audits/forever-reload-1227/qa10i-workspace.csv)
+cover the earlier QA10i ZIP. Two detached Prat panes survived interrupted
+restore and relaunch. A [Blizzard chat control](audits/forever-reload-1227/qa10i-native.csv)
+matched both panes and their tab positions through reload and relaunch.
+A separate Chattynator test used a second saved pane.
+The [QA10g map pass](audits/forever-reload-1227/qa10g-map-scale.md) records
+one window coverage file warning during a bag handoff. It did not recur in
+the follow-up. Physical cross-screen drags and display removal remain open.
+See the [QA10f onboarding pass](audits/forever-reload-1227/qa10f-onboarding.md)
+and [earlier measurements](audits/forever-reload-1227/qa10f-workspace.csv)
+for the preceding candidate.
+
+The [earlier Companion and loop retest](audits/forever-reload-1227/visual-qa10e-loop2.md)
+covers the provisional guide, its secondary dialogs and detached Prat panes.
+See the [workspace measurements](audits/forever-reload-1227/visual-qa10e-loop2.csv)
+and [chat measurements](audits/forever-reload-1227/visual-qa10e-loop2-chat.csv).
+
+The [30 December Beta 56 upgrade retest](audits/forever-reload-1227/visual-qa10e-upgrade.md)
+covers the corrected notice order, backpack handoff, interrupted restore, manual
+and automatic re-span, and separate Prat and Chattynator sessions. See the
+[workspace measurements](audits/forever-reload-1227/visual-qa10e-upgrade.csv)
+and [chat measurements](audits/forever-reload-1227/visual-qa10e-upgrade-chat.csv).
+Those results describe the preceding ZIP.
+
+The [30 December recovery and drag retest](audits/forever-reload-1227/visual-qa10e-recovery.md) verified the fix for overlapping recovered windows. It repeated the backpack and restart checks with two detached Prat panes and measured frame travel using the installed drag callbacks. The report separates assisted movement from a hand-operated drag. See the [workspace measurements](audits/forever-reload-1227/visual-qa10e-recovery.csv) and [interaction measurements](audits/forever-reload-1227/visual-qa10e-recovery-chat.csv).
+
+The [30 December workspace motion pass](audits/forever-reload-1227/visual-qa10e-motion-r2.md) covers the revised private add-on and Companion. Both backpack and restart checks were repeated after correcting the profile diagram opacity. See the [live samples](audits/forever-reload-1227/visual-qa10e-motion-r2.csv) for panel geometry and restoration timing.
+
+The [30 December detached chat follow-up](audits/forever-reload-1227/visual-qa10e-interactions.md) used the earlier visual QA10e ZIP. Opposite-screen Prat windows survived a full restart. Explicit closure persisted, while minimization reset on reload even in the native control. Physical controller input, combat and real NPC sessions are still pending.
+
+The [30 December visual QA10e pass](audits/forever-reload-1227/visual-qa10e-release-check.md) verified the three backpack cases, interrupted restoration, full restart and explicit Character close on the same ZIP as the new onboarding step headings. The report includes the observer retry and [measured panel positions](audits/forever-reload-1227/visual-qa10e-release-check.csv).
+
+The [30 December QA10e pass](audits/forever-reload-1227/qa10e-diagnostics.md) repeated all three backpack cases, interrupted workspace restoration and a full exit and relaunch. It also compared the dynamic Help report and slash command with independent frame measurements. See [running the Help checks](BRIDGE_UPDATES.md#running-the-help-checks) for the copy workflow and limits.
+
+The [30 December QA10d pass](audits/forever-reload-1227/qa10d-discord.md) repeated the backpack, interrupted restore and full restart cases on right Mainhand. It also checked RestedXP reset and custom anchors, Titan Panel short bars, windowed World Map sizing and EllesmereUI with aim alignment on and off. The report separates live measurements from the simulated stacked display tests.
+
+The [30 December QA10c pass](audits/forever-reload-1227/qa10c-validation.md) repeated the backpack and workspace restart checks on Forever 1.60.1.71619. It also compared the first Character open with OpenMap present and the first visible frames of Books, Manners and DungeonsForever on both Mainhand orientations. See the [workspace samples](audits/forever-reload-1227/qa10c-workspace.csv) and [provider rectangles](audits/forever-reload-1227/qa10c-providers.csv).
+
+The [30 December QA10a pass](audits/forever-reload-1227/qa10a-workspace.md) verified the three backpack cases, interrupted restore and full restart on Forever 1.60.1.71619. Verify that overlapping windows remain visible in the expected order as well as checking their bounds. [Measurements](audits/forever-reload-1227/qa10a-workspace.csv)
+
+The [29 December QA9t pass](audits/forever-reload-1227/qa9t-workspace.md) verified the three backpack cases, interrupted restore, full relaunch and explicit closes on Forever 1.60.1.71619. [Panel measurements](audits/forever-reload-1227/qa9t-workspace.csv)
 
 The [December 22 Beta 55 results](BETA55-RECOVERY.md#december-22-release-check) distinguish the packaged release checks from local ElvUI profile tests.
 
@@ -2261,3 +2402,7 @@ after a display refresh, and the 95th-percentile frame interval was at most
 Curator 1.15.0's crate retained both native corners and full-canvas size
 through Offhand's scan. Angler's Journal 1.5.1 loaded, but the selected
 character lacked Fishing, which the vendor requires to open the book.
+
+See the [Forever beta.55 temporary HUD test](audits/temporary-hud-qa3/README.md) for resize, reload and return checks. The [QA4 Chattynator retest](audits/chat-return-qa4/README.md) covers the return at a different UI scale with the primary chat panel assigned.
+
+[QA5 on Forever](audits/forever-regression-qa5/README.md) covers the HUD return offer after both disable paths and the narrow Baganator and OpenMap split.

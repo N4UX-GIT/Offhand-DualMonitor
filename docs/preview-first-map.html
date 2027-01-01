@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offhand · A first map walkthrough</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#e5eaf1;--dim:#b2bfc9;--gold:#f0c67a;--aqua:#60d6c9;--edge:#344249;--paper:#10191e}
+body{margin:0;font:1rem/1.64 system-ui,sans-serif;color:var(--ink);background:#0b1116}
+header,main,footer{width:min(77rem,92%);margin:auto}
+header,footer,nav,.controls{display:flex;gap:.65rem;flex-wrap:wrap;align-items:center}
+header,footer{padding:1.25rem 0;justify-content:space-between; border-bottom:1px solid var(--edge)}
+header b{font:700 1.4rem Georgia,serif;letter-spacing:.14em;color:var(--gold)}
+small,footer{font-size:.9rem;color:var(--dim)}
+main{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:5%;align-items:start}
+article{grid-area:1/1}
+aside{grid-area:1/2;position:sticky;top:calc(50vh - 12.6rem);padding:clamp(.8rem,2.3vw,1.9rem);border:1px solid var(--edge);background:var(--paper);border-radius:1rem;box-shadow:0 1rem 4rem #0004}
+section{min-height:88svh;display:flex;flex-direction:column;justify-content:center;align-items:start;border-bottom:1px solid var(--edge);padding:3rem 0}
+h1,h2{font:normal clamp(2rem,4vw,3.5rem)/1.09 Georgia,serif;margin:.75rem 0;color:#fff2d9;text-wrap:balance}
+h2{font-size:clamp(1.9rem,3.5vw,2.8rem)}
+p{margin:.75rem 0 1.3rem;color:#cbd4df;font-size:1.06rem}
+strong{color:var(--ink)}.label{font-weight:700;font-size:.79rem;letter-spacing:.13em;text-transform:uppercase;color:var(--aqua)}
+nav{margin-top:.3rem}
+button,nav a{font:600 .96rem/1.4 system-ui;min-height:44px;color:var(--ink);background:#17252b;padding:.7rem 1rem;border:1px solid #586975;border-radius:.43rem;text-decoration:none;cursor:pointer}
+a{color:var(--aqua);text-underline-offset:.2em}
+nav a:first-child{background:var(--gold);border-color:var(--gold);color:#191c1f}
+:focus-visible{outline:3px solid var(--aqua);outline-offset:4px}
+button:hover,nav a:hover{filter:brightness(1.15)}
+code{color:white;background:#203139;padding:.15em .35em;border-radius:.2em}
+.desk{display:flex;position:relative;gap:3%;margin:1.8rem 0 1rem;--delta:131%}
+.reverse .desk{flex-direction:row-reverse;--delta:-131%}
+.monitor{width:48.5%;text-align:center;color:var(--gold);font-size:.86rem;font-weight:650}
+.monitor+.monitor{color:var(--aqua)}
+.screen{position:relative;aspect-ratio:16 / 9;box-shadow:0 0 0 3px #4d626a,0 0 0 6px #080d11;border-radius:3px;background:#081013}
+.monitor i{display:block;margin:0 auto .4rem;width:28%;border-bottom:4px solid #46565f;height:1rem;background:linear-gradient(90deg,transparent 36%,#384c53 36% 64%,transparent 64%)}
+.field,.map,.over{position:absolute;inset:0;background:url(../Website/assets/setup-tour.png) no-repeat;background-size:200% 200%}
+.field{background-position:right top}
+.map{inset:10%;background-position:left bottom;box-shadow:0 2px 12px #0009;z-index:2;transform:translateX(var(--delta))}
+.before .map,[data-state="install"] .map,[data-state="restore"] .map{transform:none}
+[data-state="install"] .map,[data-state="restore"] .map,[data-state="span"] .map{opacity:0}
+.over{display:none;inset:18% 10%;background:#0f151bee;border:1px solid #f0c67a;font-weight:bold;place-items:center;line-height:1.2}
+[data-state="install"] .over{display:grid}
+[data-state="span"] .field{width:206%;z-index:1;left:0;background-position:left top}
+.reverse[data-state="span"] .field{left:auto;right:0}
+[data-state="span"] .monitor+.monitor .screen{background:transparent;box-shadow:none}
+#caption{display:block;min-height:3.6em;color:var(--dim);margin:.2rem 0 .8rem}
+.controls[hidden]{display:none}
+.controls button{padding:.6rem .8rem}
+[aria-pressed="true"]{border-color:var(--aqua);color:var(--aqua)}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html{scroll-behavior:smooth}
+ .map{transition:transform .55s ease-in-out,opacity .35s ease}
+ .field{transition:width .35s ease}
+}
+@media(max-width:820px),(max-height:620px){
+ main{display:block}aside{position:relative;top:auto;margin:2rem 0 .4rem}
+ section{min-height:0;padding:2rem 0}.desk{margin:1rem 0}
+ .screen{box-shadow:0 0 0 2px #4d626a}.over{font-size:.67rem}
+}
+@media(forced-colors:active){.screen,.map{border:2px solid CanvasText}.map{box-shadow:none}button{border-color:ButtonText}}
+</style>
+<header><b>OFFHAND</b><small>Local concept · Interactive example only</small><a href="#install">Skip to setup ↓</a></header>
+<main>
+<aside id="preview" aria-label="Example display arrangement">
+<div class="label">Your desk · Example</div>
+<div class="desk" aria-hidden="true">
+<div class="monitor"><div class="screen"><div class="field"></div><div class="over">/offhand guide</div><div class="map"></div></div><i></i>Mainhand</div>
+<div class="monitor"><div class="screen"></div><i></i>Offhand</div>
+</div>
+<span id="caption">Play on the left. Keep the map open on the right.</span>
+<div hidden class="controls"><button id="compare" type="button" aria-pressed="false">Show before</button><button type="button" id="swap">Swap sides</button></div>
+</aside>
+<article>
+<section id="result">
+<div class="label">01 / 05 · The result</div>
+<h1>Keep the map open. Keep playing.</h1>
+<p>Play World of Warcraft on one screen. Put your map on the other. Your game stays centered, and your map is still part of WoW.</p>
+<nav><a href="#install">Show me how ↓</a><a href="#span">Already installed</a></nav>
+<p><small>This preview never reads or changes your displays. There are no downloads in this example.</small></p>
+</section>
+<section id="install">
+<div class="label">02 / 05 · In WoW</div>
+<h2>Start with the add-on.</h2>
+<p>Install Offhand for the WoW client you play. Enable it and enter the world. Type <code>/offhand guide</code> if the guide is closed.</p>
+<p>Check your backup. Save other UI profiles separately. On Windows, choose <strong>Use Companion</strong> for guided window placement. You can also place the window manually.</p>
+<nav><a href="#span">Check the screens ↓</a><a href="../Website/manual-spanning.html">Manual setup</a></nav>
+</section>
+<section id="span">
+<div class="label">03 / 05 · Optional Windows Companion</div>
+<h2>Choose where you play.</h2>
+<p>Use Windowed mode when prompted. In Companion, check that <strong>Mainhand</strong> marks your game screen. Use <strong>Swap screens</strong> if available, or choose Mainhand yourself.</p>
+<p>Try <strong>Test WoW Span</strong> for 20 seconds. Keep the layout or let it return. Ready to use the selected screens? Choose <strong>Span WoW Now</strong> if you haven’t kept the test.</p>
+<nav><a href="#confirm">Back to WoW ↓</a><a href="#restore">Undo a span</a></nav>
+</section>
+<section id="confirm">
+<div class="label">04 / 05 · Back in WoW</div>
+<h2>Reload. Try your map.</h2>
+<p>A stretched picture is temporary. Click <strong>Reload UI</strong> and check Mainhand. On a fresh Forever setup, choose <strong>Confirm &amp; open map</strong> when offered. Check that you can reach the title bar. Finish any HUD prompts.</p>
+<p>Prefer to finish first? Choose <strong>Confirm &amp; set up HUD</strong>. If you see <strong>Confirm and use this layout</strong>, use it and move your windowed map afterward.</p>
+<nav><a href="#restore">See how to undo ↓</a><a href="../Website/in-game-setup.html">Full guide</a></nav>
+</section>
+<section id="restore">
+<div class="label">05 / 05 · Going back</div>
+<h2>One screen again.</h2>
+<p>Choose <strong>Restore Window</strong> in Companion. Check the HUD WoW offers before accepting it. Restore any separate UI profiles as needed.</p>
+<nav><a href="#result">Return to the example ↑</a><a href="../Website/support-uninstall.html">Help and recovery</a></nav>
+</section>
+</article>
+</main>
+<footer><span>Planning preview · Standard two-screen example</span><a href="../Website/index.html#setup">Current setup guide</a></footer>
+<script>
+const preview = document.querySelector('#preview')
+const compare = document.querySelector('#compare')
+const swap = document.querySelector('#swap')
+const sections = [...document.querySelectorAll('section')]
+const desktop = matchMedia('(min-width:821px) and (min-height:621px)')
+const captions = {
+    install:'In WoW, open the setup guide. Your second screen is still free.',
+    span:'The game may stretch across both screens until Reload UI.',
+    restore:'The game is back on one screen. Review the HUD separately.'
+}
+function render(state) {
+    const before = preview.classList.contains('before') && state === 'result'
+    const right = preview.classList.contains('reverse')
+    preview.dataset.state = state
+    if (state !== 'result') preview.classList.remove('before')
+    compare.hidden = state !== 'result'
+    compare.setAttribute('aria-pressed', String(before))
+    document.querySelector('#caption').textContent = captions[state] ||
+        (before ? 'The open map covers your view of the game.' :
+        right ? 'Play on the right. Keep the map open on the left.' : 'Play on the left. Keep the map open on the right.')
+}
+function update() {
+    const target = desktop.matches ? sections.find(s => s.getBoundingClientRect().bottom > innerHeight * .5) : sections[0]
+    const state = (target || sections.at(-1)).id
+    if (preview.dataset.state !== state) render(state)
+}
+compare.addEventListener('click', () => {preview.classList.toggle('before'); render('result')})
+swap.addEventListener('click', () => {preview.classList.toggle('reverse'); render(preview.dataset.state)})
+preview.querySelector('.controls').hidden = false
+let scheduled = false
+function requestUpdate() {
+    if (scheduled) return
+    scheduled = true
+    requestAnimationFrame(() => {scheduled = false; update()})
+}
+addEventListener('resize',requestUpdate)
+addEventListener('scroll',requestUpdate,{passive:true})
+update()
+</script>
+</html>

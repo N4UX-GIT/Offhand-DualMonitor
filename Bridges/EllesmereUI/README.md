@@ -1,5 +1,33 @@
 # Built-in EllesmereUI Bridge
 
+## Native Gamepad UI on Forever 71619
+
+For Align Gamepad Aim, test both workspace sides with the visible game in the middle third. Run `lua tests/forever-ellesmere-gamepad-sides.lua`. With the Classic side bars enabled, check the sole Bar 4 link to SCREEN_RIGHT and the original pair of Bar 4 and 5 captures. Repeat with a deliberate Bar 5 position. Switch to keyboard mode without removing the padding and check clearance from the quest tracker. The bridge keeps the user's visibility choices and leaves saved positions alone.
+
+For a controller-only action display, use EllesmereUI’s Global Settings → Gamepad → Hide Bar When Using Gamepad for the keyboard rows, stance and pet bars. On this client the stock Gamepad UI hides the keyboard micro menu and bags. The Classic right end cap follows the bag bar. An enabled keyboard main bar can obscure the left half of the centered Blizzard XP bar even with Offhand disabled. Test actual visible controls and chat text separately from empty parent frames.
+
+With EllesmereUI 10.2.5, verify the visible text under the separate chat panel. Blizzard's text layer can have zero alpha while the replacement frame is fully visible. On a span the bridge projects the recognized Classic wizard chat above the controller actions, keeps the default durability warning clear of chat and places the optional captured rows near the top. It leaves the controller HUD, bindings and profile data alone. Test the matching wizard point, an intentional workspace save, a separate controller owner and a single window with `lua tests/forever-ellesmere-gamepad-chat.lua` and the alert and numbered bar tests. Repeat the placement checks in the live client.
+
+On the first resize, a previous pixel grid must agree with the three captures and a separate fractional MainBar position. In Gamepad UI, hidden MultiBar5–7 may be parked at TOPLEFT with zero offsets. The keyboard Edit Mode lookup fails for those placeholders. A custom save that snaps to the identical default remains indistinguishable from a capture.
+
+## Optional action bars 6–8 on Forever
+
+EllesmereUI 10.2.5 retains its initial Blizzard capture when the setup wizard hides these rows. When enabled, a stock horizontal row of 12 buttons can straddle the seam. The bridge compares both the native TOP anchor and the saved CENTER point to the capture before moving the visible holder. It leaves the saved profile alone. A custom Y still matters at x=0. The default stack reserves space for the target even while hidden. Run `lua tests/forever-ellesmere-numbered-bars.lua` and check a live resize before reloading. Test both sides, a single hidden row, a custom position on the seam and a return to one window.
+
+Keep the rows together. If the lower band is occupied, use the upper center of Mainhand so the Blizzard swing timer, cooldowns and buff slots remain clear. Check the timer and unit bounds as well as the button edges.
+
+## Forever anchor review
+
+Before accepting an EllesmereUI update, run `python scripts/audit-ellesmere-anchors.py "<AddOns>" --list` on the complete Forever installation. The check compares the manifest and non-library Lua sources with [the reviewed 10.2.5 inventory](../../docs/ellesmere-anchors.json). A missing optional module means the comparison is incomplete. Review source changes even when the number of matches stays constant. Use `--snapshot <new-file>` outside AddOns for comparison. An inventory update does not enable a new runtime version.
+
+Run `python -m unittest discover -s tests -p test_ellesmere_anchors.py`, `lua tests/forever-ellesmere-defaults.lua` and `lua tests/forever-ellesmere-alerts.lua`. Check Active Stance, Bobber Indicator, Junk Items, Waypoint Arrow and custom XP and reputation bars on both sides of a span, through Unlock, reload and Restore Window. Check explicit placements and links before and after. The bridge never edits their saved positions.
+
+On Forever 1.60.1.71619 with 10.2.5 the QA6j live pass measured all six default anchors within half a physical pixel of both gameplay centers. For stance, bobber and reputation the frames were hidden. Always check actual artwork separately. Allow for the provider's pixel rounding when identifying a verified default. Retain the exact original point for restoration. Session checks run independently of the linked HUD after registration and position replay, and defer while the display geometry is changing.
+
+Repeat the level-up preview and copy dialog, check keyboard focus and Escape, then test the cursor-relative link prompt. The bridge observes the provider's toast and dialog presentation functions. It leaves the dimmer, link prompt, message contents and keyboard handlers to EllesmereUI. Extra Action Button and Favor Bar are excluded by the Forever provider, and Encounter Bar belongs to Blizzard Edit Mode.
+
+## Bridge overview
+
 Built-in Offhand bridge for the **EllesmereUI** suite. `Bridge.lua` supplies
 facts only (ownership roles, guidance, diagnostics segments and the aura-bar
 and DataBars frame rule, the EllesmereUIBags bag facts and the locale key names
@@ -62,13 +90,27 @@ when resuming setup. On new profiles the vendor substitutes Classic Center.
 
 Run `lua scripts/test-ellesmere-layouts.lua <EllesmereUI-folder>` and
 `lua scripts/test-ellesmere-bridge.lua <EllesmereUI-folder>` from the
-checkout to exercise a matching set of 10.2 or 10.2.2 provider files.
+checkout to exercise matching 10.2, 10.2.2 or 10.2.5 provider files.
 These offline replays use local provider code and simulated frames.
 The 10.2.2 replay reproduced the skipped layout recovery on all 2,256
 Forever Classic cases before the version check was updated. It then
 passed all 11,280 cases across five presets, including Unlock and return
-to a single display. The module checks accept only these two reviewed
-versions. Live measurements below refer to 10.2 unless otherwise stated.
+to a single display. Live measurements below refer to 10.2 unless otherwise stated.
+
+The 10.2.5 HUD check requires matching core, Action Bars and Unit Frames
+versions. It enables layout recovery and the bounded startup checks. The
+separate version checks for wizard hooks, profile imports, chat, cooldowns
+and other modules still apply. The numbered button font check has its own
+version list. On Forever 71619 the QA6d test moved the linked bars and both
+visible unit frames from the seam to the right monitor. Returning to a single
+window restored the original frame positions. See the
+[live comparison](../../docs/QA6D-ELLESMERE.md) for scope and measurements.
+
+The [reversed monitor test](../../docs/QA6G-ELLESMERE.md) covers the
+10.2.5 Forever Classic opt-in to native Modern preset handling. The
+separate Forever Essentials Loot Feed and QoL warning checks require
+matching 10.2.5 core and feature modules. They temporarily translate
+default anchors and preserve manual positions and the warning's Y offset.
 
 ### Older absolute placements
 

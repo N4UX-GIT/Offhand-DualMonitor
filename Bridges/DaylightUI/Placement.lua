@@ -408,10 +408,48 @@ local function registerModuleHooks(key, frame)
     end
 end
 
+-- Forever 71619 can report a visible timer with no rectangle and parks
+-- the hidden Talking Head at TOPLEFT. DaylightUI 3.4 uses those frames as
+-- proxies. Project only the untouched handle, never a live or saved spot.
+local function fitGameHandle(e, handle)
+    local game = DUI.GameMovers
+    local frame = e.frame
+    if not standardProfile() or not game or type(game.Spot) ~= "function"
+        or game.Spot(e.key:sub(6)) or not frame or not frame.IsVisible
+        or (frame.IsForbidden and frame:IsForbidden()) or not handle or not handle.GetPoint
+        or handle.moving or handle.glide or InCombatLockdown() then return end
+    local l, b, r, t, sw, sh = gameRect()
+    if not isSpanned(l,b,r,t,sw,sh) then return end
+    local p, rel, on, x, y = handle:GetPoint(1)
+    if p ~= "CENTER" or rel ~= UIParent or on ~= "CENTER" or handle:GetNumPoints() ~= 1 then return end
+    local k = frameScale(handle)
+    if k <= 0 then return end
+    local w, h = handle:GetWidth() * k, handle:GetHeight() * k
+    if e.key == "game.MirrorTimerContainer" then
+        if frame:IsVisible() and (not frame.GetRect or frame:GetRect()) then return end
+        if math.abs(x*k) < .1 and math.abs(y*k - (sh/2 - 100 - h/2)) < .1 then
+            fitMover(handle, e.key, "TOP")
+        end
+    elseif not frame:IsVisible() and frame.GetPoint and frame:GetNumPoints() == 1 then
+        local at, parent, edge, ox, oy = frame:GetPoint(1)
+        if at == "TOPLEFT" and parent == UIParent and edge == at and ox == 0 and oy == 0
+            and math.abs(x*k + (sw-w)/2) < .1 and math.abs(y*k - (sh-h)/2) < .1 then
+            -- Use GameMovers' unplaced fallback, 96 units above the bottom.
+            Offhand.API.UpdateBridgePoint("DaylightUI", "mover." .. e.key, handle,
+                {"CENTER", UIParent, "CENTER", ((l+r-sw)/2)/k, (b+96+h/2-sh/2)/k})
+        end
+    end
+end
+
 -- For the game's hidden timer and ticket frames only the handle belongs to DUI.
 if type(hooksecurefunc) == "function" and type(Movers.PlaceHandle) == "function" then
     hooksecurefunc(Movers, "PlaceHandle", function(e, handle)
         if not e or not e.proxy or not Movers.unlocked then return end
+        if (e.key == "game.TalkingHeadFrame" or e.key == "game.MirrorTimerContainer")
+            and Offhand.API.IsForeverClient() and e.home then
+            Offhand.API.CallBridgeFeature("DaylightUI", "proxy", fitGameHandle, e, handle)
+            return
+        end
         local bag, edge = bagWindows[e.key], proxyEdges[e.key]
         -- The login toast hangs left of chat. The 260-unit loot handle
         -- extends 20 units beyond its native 220-unit frame. Clamp only
@@ -1268,9 +1306,8 @@ local function waitingForReload()
     return false
 end
 
--- CompleteSetup closes the wizard, ending its click permission on Forever.
--- Existing rows have no layout-added confirmation. Give the player a fresh
--- click, with the reload performed before Offhand hides that button.
+-- Completing the wizard or deferring activation past the Apply click
+-- ends the permission to reload on Forever. Ask for a fresh click.
 local function promptWizardReload(change)
     local api = Offhand.API
     pendingWizardReload = change
@@ -1347,7 +1384,8 @@ local function confirmActivation(change, onReady)
             else
                 Print("switched this character to the existing DaylightUI profile " .. name .. ".")
             end
-            recordAndReload(onReady and not change.added and change)
+            local deferred = attempt > 0 and Offhand.API.IsForeverClient()
+            recordAndReload((deferred or (onReady and not change.added)) and change)
             return true
         end
         if read and chosen == name and change.previous ~= name then

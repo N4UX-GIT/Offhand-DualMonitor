@@ -1,0 +1,955 @@
+/* The display pair is sized as a unit. The page itself remains the scroll container. */
+:root {
+    color-scheme: dark;
+    --gold:#f7c66c; --soft:#d1c9bc; --ice:#83dacf;
+    --u:min(6.37vw,8.85svh,103px);
+    --base:68svh;
+    --body: "Segoe UI",system-ui,sans-serif;
+    font: 100%/1.5 var(--body);
+    color:#fff8e9; background:#100f0e;
+}
+* { box-sizing:border-box }
+body,h1,h2,h3,p,figure { margin:0 }
+a,button { text-decoration:none; color:inherit; cursor:pointer; font:inherit }
+button { border:0; background:none; padding:0 }
+a,button,select,summary { touch-action:manipulation }
+button:disabled { cursor:default; opacity:.35 }
+a:hover,button:enabled:hover,summary:hover { color:var(--gold) }
+:focus-visible { outline:3px solid var(--ice); outline-offset:4px }
+h1:focus,h2:focus { outline:0 }
+.skip { position:fixed; top:-5rem; left:1rem; z-index:30; background:#111; padding:1rem }
+.skip:focus { top:1rem }
+strong { color:#fff4da; font-weight:650 }
+[hidden], html:not(.ready) .js-only,
+[data-method="companion"] [data-for]:not([data-for~="companion"]),
+[data-method="manual"] [data-for]:not([data-for~="manual"]),
+[data-method="zones"] [data-for]:not([data-for~="zones"]) { display:none !important }
+.top {
+    width:min(95%,1560px); margin:auto; min-height:76px; display:flex; align-items:center;
+    justify-content:space-between; gap:1.2rem; z-index:9; position:relative;
+}
+.brand { display:flex; align-items:center; gap:.72rem; font: bold 1.28rem/1.1 Georgia,serif; text-transform:uppercase; letter-spacing:.125em }
+.brand img {
+    object-fit:contain;
+    filter:drop-shadow(0 2px 8px #000c) drop-shadow(0 0 10px #ffbd0a60);
+}
+.brand:is(:hover,:focus-visible) img { filter:drop-shadow(0 2px 9px #000e) drop-shadow(0 0 13px #ffbd0aa0) }
+.brand b { display:inline-block; vertical-align:middle; font:700 .55em/1 var(--body); letter-spacing:.045em; border-radius:4px; padding:.23em .42em; border:1px solid #997233; color:var(--gold); background:#312819 }
+.brand small { font:700 .49em/1.4 var(--body); display:block; letter-spacing:.065em; color:#ffc449; margin-top:.25rem }
+.top nav,.tools,.actions,.command,.hardware,.pager { display:flex; align-items:center }
+.top nav,.tools { gap:clamp(.8rem,1.7vw,2rem); color:#d7d2c9; font-size:.92rem; font-weight:570 }
+.top,.top nav,.tools { flex-wrap:wrap }
+.top nav a { padding:.8rem 0; position:relative }
+.top nav a[aria-current] { color:var(--gold) }
+.top nav a[aria-current]::after {
+    content:""; position:absolute; bottom:2px; width:100%; left:0; height:2px;
+    background:linear-gradient(90deg,transparent,#f3bd69,transparent);
+}
+.tools { gap:.7rem }
+.top-get,.tools summary,.community { display:inline-flex; align-items:center; justify-content:center; gap:.52rem; min-height:40px }
+.top-get,.tools summary { padding:.55em .9em; border-radius:6px; white-space:nowrap }
+.top-get { font-weight:700; color:#231b0d; background:linear-gradient(#ffda78,#f7b635); box-shadow:inset 0 1px #ffffff66,0 2px 14px #e7a43926 }
+.top-get:hover { color:#000; filter:brightness(1.1) }
+.community { min-width:34px }
+.community img { object-fit:contain }
+.community:hover { filter:brightness(1.35) }
+.site-menu { position:relative; border:0 }
+.tools summary { color:white; background:#20232b; border:1px solid #515059; cursor:pointer }
+.tools summary::-webkit-details-marker { display:none }
+.menu-panel {
+    position:absolute; right:-2rem; top:calc(100% + .6rem); padding:1.2rem;
+    background:#14171dfd; border:1px solid #655336; border-radius:.6rem;
+    box-shadow:0 12px 50px #000b; display:grid; grid-template-columns:1fr 1fr; gap:1rem;
+    width:min(30rem,93vw); max-height:74svh; overscroll-behavior:contain; overflow:auto;
+}
+.menu-panel strong { color:var(--gold); display:block; text-transform:uppercase; letter-spacing:.12em; font-size:.78rem; margin-bottom:.5rem }
+.menu-panel a,.menu-panel button { display:block; padding:.4rem 0; text-align:left }
+.menu-links { grid-column:1/-1; display:flex; gap:.65rem; flex-wrap:wrap; justify-content:space-between; padding-top:.75rem; border-top:1px solid #ffffff25 }
+@media(max-width:1200px) {
+    .tools { gap:.35rem }
+    .top nav { gap:.9rem }
+    .top nav,.tools { font-size:.86rem }
+    .top .brand { font-size:1.14rem }
+}
+.room {
+    position:fixed; inset:0; pointer-events:none; z-index:-1; background-color:#100f0e;
+    background-image:linear-gradient(#07080699,transparent 16%,transparent 76%,#060708ce),
+        radial-gradient(ellipse 44% 45% at 36% 48%,#f38f3424,transparent),
+        url(study.jpg);
+    background-size:100% 100%; background-position:center;
+}
+.pair { display:flex; gap:calc(var(--u)*.18); justify-content:center; align-items:flex-end }
+.monitor {
+    position:relative; isolation:isolate; flex-shrink:0;
+    --rim:clamp(7px,.13em,15px); --chin:clamp(21px,.32em,38px);
+    font-size:var(--u); padding:var(--rim) var(--rim) var(--chin);
+    border-radius:.12em; background:linear-gradient(145deg,#333332,#141518 13%,#111214 88%,#212327);
+    box-shadow:0 0 0 1px #99948e75,inset 0 1px 1px #b3aba388,inset 0 -2px 1px #030303,
+        0 4px 0 #07080a,0 .12em .28em #0009;
+    width:10em; height:5.91em;
+}
+.offhand { width:3.52em; height:6.28em }
+.monitor::after {
+    content:"MAINHAND"; display:grid; place-items:center; position:absolute; inset:auto 0 0;
+    height:var(--chin); font:600 max(.63rem, .134em)/1 var(--body); letter-spacing:.23em; color:#b1aaa0;
+    background:radial-gradient(circle at 96% 50%,var(--gold) 0 1.6px,#eca24852 2px,transparent 5px);
+}
+.offhand::after { content:"OFFHAND"; background:radial-gradient(circle at 93% 50%,var(--ice) 0 1.6px,#46dcbf55 2px,transparent 5px) }
+.glass {
+    height:100%; position:relative; overflow:hidden; font-size:clamp(1rem,calc(var(--u)*.23),1.36rem);
+    display:flex; align-items:center; background:#0c1013; border-radius:2px;
+    box-shadow:0 0 0 2px #050606,inset 0 0 2px #000;
+}
+.mainhand .glass::before,.panels::before {
+    content:""; position:absolute; inset:0; background:url(../assets/offhand-screenshot.jpg) right bottom / 156% auto no-repeat;
+}
+.mainhand .glass::before { filter:brightness(.34) saturate(.58) blur(4px); inset:0 }
+.mainhand .world::before { filter:none; inset:0 }
+.mainhand .glass::after {
+    position:absolute; inset:0; content:""; background:linear-gradient(95deg,#070a0eff 0%,#080d12f5 42%,#1215187a);
+}
+.mainhand .world::after {
+    background:linear-gradient(90deg,#060807bf,transparent 97%),linear-gradient(0deg,#060705e6,transparent 91%);
+}
+.panels::before { background-position:left top; background-size:280% 100% }
+.copy { padding:0 6.2%; position:relative; z-index:1; width:100% }
+h1,h2,h3 { font-family:Georgia,"Times New Roman",serif; font-weight:600; line-height:1.08; text-wrap:balance }
+h1,h2 { font-size:clamp(2rem,calc(var(--u)*.618),4rem); letter-spacing:-.035em; text-shadow:0 2px 9px #0009 }
+h1 span { color:#ffce72; display:block; font-size:.91em; margin-top:.115em }
+.copy p { max-width:31em; margin-top:.88em; color:#f1f1ed; line-height:1.46; text-shadow:0 1px 5px #000 }
+#demo .copy p { max-width:27em }
+.copy .note { font-size:.9em; color:#ccc9c5 }
+.eyebrow,.shelf-title span { color:var(--gold); text-transform:uppercase; font-weight:680; font-size:.76em; letter-spacing:.14em }
+.copy .eyebrow { margin-bottom:1.05em }
+.actions { gap:.85em; margin-top:1.5em; flex-wrap:wrap }
+.gold,.ghost,.line { font-weight:650; font-size:.91em; padding:.77em 1.22em; border-radius:.37em; display:inline-flex; align-items:center; justify-content:center; gap:.62em }
+.gold { color:#281a09; background:linear-gradient(#ffdb8b,#eeb354); box-shadow:inset 0 1px 0 #fff2c3,0 3px 8px #0005 }
+.gold:hover,.gold:enabled:hover { color:#100b08; filter:brightness(1.12) }
+.ghost,.line { background:#111419c9; border:1px solid #ffffff54; padding-block:calc(.77em - 1px) }
+.triangle { font-size:.76em; color:var(--gold) }
+.quiet { display:inline-block; font-size:.86em; color:#e1dcd0; text-decoration:underline; text-decoration-color:#ffffff5c; text-underline-offset:.27em }
+.actions + .quiet { margin-top:1.22em }
+.downloads { display:flex; align-items:center; gap:.5em 1.1em; flex-wrap:wrap; margin-top:.8em }
+.downloads .line,.method-picker label { margin:0 }
+.method-picker { margin-top:1em; border-top:1px solid #d4ac6544; padding-top:.9em }
+.method-picker .optional { font-size:.93em; color:#f5eddc }
+.method-picker .downloads { margin-top:.45em; column-gap:.7em }
+#method { width:auto; max-width:100% }
+.method-picker span { font-size:.9em; color:var(--ice) }
+.method-picker .platform { gap:.4em; padding-inline:.72em; white-space:nowrap }
+.platform svg { width:1.22em; height:1.22em; flex:none }
+.text-flow .method-picker .platform { white-space:normal }
+.copy .actions .quiet { margin:0 }
+#install-addon .copy p { max-width:36em }
+.command { margin-top:1em; justify-content:space-between; width:min(100%,20em); background:#0007; border:1px solid #eed49c42; border-radius:5px; padding:.43em .8em; font-size:.98em }
+code { color:#ffdb91; overflow-wrap:anywhere }
+.command button { color:var(--ice); padding:.2em; font-size:.86em }
+.secondary {
+    flex-direction:column; justify-content:center; text-align:center; align-items:stretch;
+    font-size:clamp(.9rem, calc(var(--u)*.204),1.14rem); padding:0 8%;
+    background:radial-gradient(ellipse at top,#1a323b,transparent 65%),#0c1219;
+}
+.secondary .eyebrow { color:var(--ice); font-size:.78em }
+.secondary h3 { font-size:1.36em; line-height:1.15 }
+.secondary p { color:#d3d9db; margin-top:.9em; line-height:1.45 }
+.secondary .quiet,.line { margin-top:1.2em }
+.line { border-color:#87dcd183; color:var(--ice); padding:.58em .78em }
+label { display:block; margin:.95em 0 .45em; font-size:.85em; color:#d0d6dd }
+select { width:100%; border-radius:5px; background:#131b22; color:white; padding:.56em .23em; font:inherit; font-size:.9em; border:1px solid #667176 }
+.diagram { width:90%; margin:1.6em auto; display:flex; gap:4%; justify-content:center; position:relative; align-items:center }
+.diagram i { width:48%; aspect-ratio:16/10; background:#0c1c23; border:2px solid #edbf65; border-radius:4px }
+.diagram i+i { border-color:var(--ice) }
+.choose i:first-child,.split i:first-child { background:url(../assets/setup-tour.png) 100% 0/200% 200% }
+.choose i+i,.split i+i { background:url(../assets/setup-tour.png) 0 100%/200% 200% }
+.span::after {
+    position:absolute; content:""; inset:7% 2%; background:url(../assets/setup-tour.png) 0 0/200% 200%;
+    transform-origin:left;
+}
+/* Small screens and unenhanced pages read as a continuous guide. */
+.chapter { position:relative; scroll-margin-top:4rem }
+.shelf,.photos,.photos a,.hardware,.pager { display:flex; align-items:center; justify-content:center }
+.shelf { width:100%; gap:2rem; color:#fff9ec }
+.shelf-title span,.shelf-title small { display:block }
+.shelf-title small { color:var(--soft); margin-top:.25em }
+.photos { gap:1rem }
+.photos a { position:relative; flex-direction:column; border-radius:5px; font-size:.85rem; font-weight:600 }
+.photos img { display:block; width:clamp(90px,8.6vw,145px); height:clamp(52px,7.2svh,90px); border:1px solid #d8be8b6b; border-radius:5px; object-fit:cover }
+.photos a:hover img { border-color:var(--gold) }
+.photos span { margin-top:.27em }
+.more { color:var(--soft); font-size:.86rem }
+.hardware,.pager { display:none }
+.immersive .top { position:fixed; inset:0 0 auto; min-height:9svh }
+.immersive .chapter { height:88svh; scroll-margin-top:0; visibility:hidden; pointer-events:none }
+.immersive .chapter:last-child { height:100svh }
+.immersive .chapter.active { visibility:visible }
+.immersive .pair { position:fixed; bottom:calc(100svh - var(--base)); left:0; right:0 }
+.immersive .monitor { pointer-events:auto }
+.immersive .shelf { position:fixed; bottom:3.2svh; pointer-events:auto }
+.immersive .hardware,.immersive .pager { position:fixed; display:flex; font-size:.9rem; gap:1.45rem; color:#e3ded3 }
+.immersive .hardware { left:50%; top:calc(var(--base) + var(--u)*.6); transform:translateX(-50%); white-space:nowrap; background:#0d0f11e8; padding:.32rem 1.18rem; border:1px solid #bd926747; border-radius:2rem; box-shadow:0 4px 12px #0006 }
+.hardware button { padding:.35rem 0; font-weight:500 }
+.hardware [aria-pressed=true] { color:var(--gold) }
+.immersive .pager { bottom:5svh; inset-inline:0; margin:auto; width:max-content; gap:1rem }
+.pager button { height:44px; width:44px; border:1px solid #c8b39477; font-size:1.25rem; border-radius:50%; background:#121316bb }
+html:not(.immersive) .stand { display:none }
+.immersive .stand { position:absolute; width:100%; top:100%; left:0; height:1em; z-index:-1 }
+.stand::before,.stand::after { content:""; position:absolute; left:50%; transform:translateX(-50%) }
+.stand::before { width:.85em; height:.99em; background:linear-gradient(90deg,#343333,#161616 5%,#0e0e10 72%,#242527 97%,#494743); box-shadow:0 6px 15px #0007 }
+.stand::after {
+    top:.83em; width:2.9em; height:.36em; border-radius:.05em; background:linear-gradient(#343231,#161717 72%,#0b0b0c 75%);
+    transform:translateX(-50%) perspective(1.5em) rotateX(38deg);
+    box-shadow:0 .06em .04em #050505,0 .16em .22em #000;
+}
+.offhand .stand::after { width:2.2em }
+.reversed .pair { flex-direction:row-reverse }
+.reversed .diagram { flex-direction:row-reverse }
+.reversed .span::after { transform-origin:right }
+.full .active .mainhand .glass::after,.full .active .copy { visibility:hidden }
+/* The atlas is the original 1024 × 655 game capture. Its left 369 pixels
+   contain three panels. Keep each panel's proportions when reflowing it. */
+.game-map,.transfer {
+    background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto no-repeat;
+}
+.game-map {
+    position:absolute; height:78%; aspect-ratio:369/280; top:11%; left:50%; transform:translateX(-50%);
+    box-shadow:0 3px 12px #000; visibility:hidden; z-index:1;
+}
+.immersive.before:not(.transferring) .active .game-map { visibility:visible }
+.immersive.before .active .panels::before { display:none }
+.transfer { display:none; position:fixed; left:0; top:0; pointer-events:none; z-index:5; transform-origin:0 0; box-shadow:0 7px 24px #0009 }
+.transferring .transfer { display:block }
+.transferring .active .panels::before { clip-path:inset(42.7% 0 0 0) }
+html:not(.ready) :is(label[for="method"], #method) { display:none }
+.immersive.before .active .panels::after { content:"Unused display"; position:absolute; inset:0; display:grid; place-items:center; font-size:.92em; color:#a9acb0 }
+.immersive.before .active .mainhand .glass::after,.immersive.before .active .copy { visibility:hidden }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+    .immersive .active .copy,.immersive .active .secondary > * { animation:arrive .39s ease-out }
+    .immersive .active .span::after { animation:span .55s ease-out }
+    .immersive .active .split i:last-child { animation:map .55s ease-in-out }
+    .reversed .active .split i:last-child { --start:108% }
+    .immersive .active .workspace-grid { animation:reveal .38s ease-out }
+}
+@keyframes arrive { from { opacity:.35; transform:translateY(6px) } }
+@keyframes reveal { from { opacity:.5 } }
+@keyframes span { from { transform:scaleX(.46) } }
+@keyframes map { from { transform:translateX(var(--start,-108%)) } }
+@media (max-height:780px), (max-width:1150px) {
+    .immersive .copy .eyebrow { margin-bottom:.72em }
+    .immersive .copy p { margin-top:.62em }
+    .immersive .actions,.immersive .command { margin-top:1em }
+    .immersive .secondary .diagram { margin:.8em auto }
+    .immersive .secondary .quiet,.immersive .line { margin-top:.76em }
+    .immersive .secondary p { font-size:.95em; margin-top:.65em }
+    .immersive .secondary label { margin-top:.6em }
+    .immersive .hardware { font-size:.84rem }
+    .immersive .shelf { bottom:2svh }
+}
+html:not(.immersive) .chapter { margin:auto; max-width:1050px; padding:1.5rem 1rem; border-bottom:1px solid #84745860 }
+html:not(.immersive) .pair { display:grid; grid-template-columns:1.7fr 1fr; gap:.6rem; align-items:stretch }
+/* In reading order these are instruction cards. Only the diagram follows the selected screens. */
+html:not(.immersive) .monitor { font-size:4.7rem; height:auto; width:100%; min-width:0; padding-bottom:var(--rim) }
+html:not(.immersive) .monitor::after { content:none }
+html:not(.immersive) .glass { min-height:23rem; font-size:1rem; padding:1.5rem 0 }
+html:not(.immersive) .secondary { padding:1.3rem }
+html:not(.immersive) .mainhand .glass::before { background-size:auto 180%; background-position:right bottom }
+html:not(.immersive) .panels::before { background-size:280% auto; background-color:black }
+html:not(.immersive) .room { opacity:.72; background-size:cover }
+html:not(.immersive) .shelf { margin:1.4rem 0 .1rem; flex-wrap:wrap; gap:1rem }
+html:not(.immersive) .diagram { max-width:11rem; margin:1.1rem auto }
+noscript p { padding:2rem; text-align:center }
+noscript a { text-decoration:underline }
+@media (max-width:1023px) {
+    .top { flex-wrap:wrap; gap:.25rem 1rem; padding-top:.6rem }
+    .top nav { order:3; width:100%; justify-content:space-between; font-size:.88rem }
+    .brand img { width:33px; height:33px }
+    .tools { font-size:.85rem }
+}
+@media (max-width:700px) {
+    .top nav { gap:.28rem; font-size:clamp(.74rem,3.4vw,.9rem); flex-wrap:wrap }
+    .top-get,.tools summary { padding:.48em .62em }
+    .top { width:94%; gap:.28rem }
+    .top .brand { font-size:1rem; gap:.4rem }
+    .top .brand small { font-size:.52rem }
+    .tools { gap:.22rem; font-size:.8rem }
+    .community { min-width:32px }
+    .tools .help { display:none }
+    .top-get { min-width:38px }
+    .menu-panel { right:-2.5rem; padding:.82rem; gap:.45rem; font-size:.87rem }
+    .menu-links { gap:.52rem }
+    html:not(.immersive) .chapter { padding:1.35rem 3%; scroll-margin-top:0 }
+    html:not(.immersive) #demo { padding-top:.6rem }
+    html:not(.immersive) .pair { display:flex; flex-direction:column; gap:.4rem }
+    html:not(.immersive) .monitor { font-size:3.7rem }
+    html:not(.immersive) .glass { min-height:0; padding-block:1.35rem }
+    html:not(.immersive) .secondary { padding:1.2rem }
+    .copy { padding-inline:5% }
+    .copy h1,.copy h2 { font-size:clamp(1.43rem,6.92vw,2.15rem) }
+    .copy p { font-size:.97rem }
+    .actions { gap:.72rem; margin-top:1.25rem }
+    .gold,.ghost { padding:.77em .86em; font-size:.89rem }
+    html:not(.immersive) .panels { min-height:clamp(8rem,36vw,14rem); padding:0; background:black }
+    html:not(.immersive) .panels::before { background-size:280% 242%; background-position:left top; width:53% }
+    html:not(.immersive) .panels::after { content:""; width:47%; position:absolute; right:0; height:100%; background:url(../assets/offhand-screenshot.jpg) left bottom / 280% 170% }
+    .shelf-title { text-align:center }
+    .shelf-title small { display:none }
+    .photos { gap:.5rem; width:100% }
+    .photos a { flex:1; font-size:.74rem }
+    .photos img { width:100%; height:14vw }
+    .more { font-size:.8rem }
+}
+
+@media(max-width:520px) {
+    .top-get span { display:none }
+    .top .brand { font-size:.92rem }
+    .tools summary { min-height:38px }
+    .site-menu { position:static }
+    .menu-panel { right:0; top:3.35rem }
+}
+@media(max-width:390px) {
+    .top .brand { font-size:.84rem; gap:.3rem }
+    .top .brand img { width:27px; height:27px }
+    .top .brand small { font-size:.46rem }
+    .tools { gap:.08rem; font-size:.76rem }
+}
+@media(max-width:350px) {
+    .brand img { display:none }
+    .tools { gap:.12rem }
+    .tools .community { min-width:28px }
+    .tools summary { padding-inline:.44em }
+    .top-get { min-width:34px }
+}
+@media(min-height:530px) {
+    html:not(.immersive) .top {
+        position:sticky; top:0; background:#0b0c0ef7; width:100%; padding-inline:2.5%; border-bottom:1px solid #332a20;
+    }
+    html:not(.immersive) .chapter { scroll-margin-top:6.5rem }
+}
+/* User text sizes and narrow windows must be able to expand the page. */
+#text-size { position:absolute; pointer-events:none; visibility:hidden; width:1rem; height:1px }
+html.text-flow .top { position:relative; flex-wrap:wrap; gap:.4rem; padding-block:.45rem }
+html.text-flow .top nav { order:3; width:100%; justify-content:space-between; gap:.2rem .55rem }
+html.text-flow .top nav a { padding:.22em 0 }
+.text-flow .top nav a::before { display:none }
+html.text-flow .chapter { scroll-margin-top:0 }
+.text-flow :is(.tools,.brand,.desk-picker,.command,.drawer-top,.photos,.actions,.downloads) { flex-wrap:wrap }
+.text-flow :is(.tools,.brand,.tools summary,.desk-picker,.menu-panel,.method-picker,.command,.copy,.proof,.shelf,.drawer-body) { max-width:100% }
+html:not(.immersive) .game-map { display:none }
+/* Leave enough scroll range for the final scene to clear the sticky header. */
+html:not(.immersive) #play { min-height:calc(100svh - 6.5rem) }
+html.text-flow #play { min-height:100svh }
+html.text-flow .pair { display:flex; flex-direction:column }
+.text-flow .brand,.text-flow .tools { margin-inline:auto }
+.text-flow .tools { justify-content:center }
+.text-flow :is(.brand,.menu-panel,.drawer-body,.drawer-top,.copy,.secondary,.hardware,.shelf) { overflow-wrap:anywhere }
+.text-flow .site-menu { position:static }
+.text-flow .menu-panel { right:2.5%; top:100%; width:95%; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); padding:.5rem }
+.text-flow .menu-panel a { padding-block:.25rem }
+.text-flow .drawer-top { padding:.4rem; gap:.2rem }
+.text-flow .drawer-top h2 { font-size:1rem; flex-basis:4em }
+.text-flow .drawer-body { padding:.55rem }
+.text-flow :is(.gold,.ghost,.line) { max-width:100%; padding:.5em }
+.text-flow .photos a { min-width:3.8rem }
+.text-flow .photos img { width:100% }
+.text-flow #play .play-links > .quiet { display:block }
+.text-flow #play .play-links > .quiet + .quiet { margin-left:0; margin-top:.65em }
+#play .actions + .quiet { display:inline-block }
+@media(max-width:480px) {
+    #play .copy .play-links > .quiet + .quiet { margin: .78em 0 0; display:block }
+}
+@media(max-height:529px) {
+    html:not(.immersive) .chapter { scroll-margin-top:0 }
+}
+.text-flow :is(.desk-picker,.command) { justify-content:center }
+#method-alternate { display:none; text-align:left; border:1px solid var(--ice); color:var(--ice); border-radius:5px; padding:.38em }
+@media(max-width:540px) {
+    .text-flow #method { display:none }
+    .text-flow #method-alternate { display:block; width:100% }
+    .text-flow .desk-picker select { width:100%; padding-inline:.1em }
+}
+.text-flow .menu-links { justify-content:flex-start }
+html:not(.ready) .top { position:relative }
+html:not(.ready) #play .equipped img[data-src],
+html:not(.ready) .proof img,html:not(.ready) .top nav a::before { display:none }
+html:not(.immersive) .proof img { aspect-ratio:4/3; object-fit:contain }
+html:not(.immersive) :is(a,button,summary,select):focus-visible { scroll-margin-block:7rem 1rem }
+html.text-flow :focus-visible { scroll-margin-block:1rem }
+@media(max-width:38em) {
+    .top .brand,.top .tools { max-width:100% }
+    .top nav { order:3; width:100%; justify-content:space-between }
+}
+/* One optional reference at a time. Closing it always returns to the desk. */
+html:has(dialog[open]) { overflow:hidden }
+dialog {
+    width:min(94vw,38rem); max-width:96vw; max-height:90svh; padding:0; overflow:hidden;
+    background:#131719; color:#e8e6df; border:1px solid #a78854; border-radius:13px;
+    box-shadow:0 15px 110px #000b;
+}
+dialog::backdrop { background:#050608d9 }
+dialog[open] { display:flex; flex-direction:column }
+.drawer-top,.photo-buttons { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.85rem 1.3rem; flex-shrink:0 }
+.drawer-top { border-bottom:1px solid #ffffff25; background:#1a1d20 }
+.drawer-top h2 { font-size:1.42rem; flex:1; line-height:1.28 }
+.drawer-top button,.photo-buttons button { min-height:40px; font-weight:600 }
+.drawer-body { padding:1.15rem 1.5rem 1.6rem; overflow:auto; overscroll-behavior:contain }
+.drawer-body a,.drawer-body summary,.go-back { color:var(--gold) }
+.drawer-body a:hover,.drawer-body button:hover { text-decoration:underline }
+.drawer-body section > a,.drawer-body section > button,.drawer-body details > a,summary {
+    padding:.72rem 0; display:block; text-align:left; width:100%; line-height:1.5;
+}
+.drawer-body section > button,details { border-bottom:1px solid #ffffff20 }
+.drawer-body p { color:#dfded8; margin:.65rem 0 }
+.drawer-body details p { margin-top:0; padding-left:.25rem }
+.drawer-body summary { display:list-item; cursor:pointer }
+.trial-link { color:var(--ice); text-decoration:underline; text-underline-offset:.16em }
+#play .copy .play-links > .quiet + .quiet { margin-left:1em }
+.examples { display:flex; flex-wrap:wrap; gap:.58em }
+.examples button { min-height:42px; font-size:.9rem; padding:.6em .8em; border-radius:6px; border:1px solid #7c7768 }
+.examples button[aria-pressed=true] { color:var(--gold); background:#30281c; border-color:currentColor }
+#benefits { padding:1.1rem 0 1.4rem; border-bottom:1px solid #ffffff20 }
+#benefits img { display:block; object-fit:contain; width:100%; max-height:32svh }
+.example-pair,.alignment { display:flex; gap:2%; justify-content:center; align-items:center; text-align:center }
+.example-pair i,.alignment i { display:block; width:49%; border-radius:5px; border:2px solid var(--gold); aspect-ratio:16/9; background:url(../assets/offhand-screenshot.jpg) right bottom / 156% auto no-repeat }
+.example-pair i+i { aspect-ratio:369/184; border-color:var(--ice); background-position:left 59.45%; background-size:277.5% auto }
+#chat .example-pair i+i { aspect-ratio:369/191; background-position:left bottom }
+.alignment span { width:48%; color:var(--ice); font-size:.9em }
+.alignment span+span { color:#ffbd98 }
+.alignment i { width:100%; margin-bottom:.4rem; aspect-ratio:3.55; position:relative; background:linear-gradient(90deg,#212c33 49%,#ffc968 49% 51%,#112631 51%); border-color:#797366 }
+.alignment i::after { content:""; position:absolute; top:50%; left:25%; transform:translate(-50%,-50%); width:12%; aspect-ratio:1; border-radius:50%; background:currentColor; box-shadow:0 0 12px #fff2 }
+.alignment span+span i::after { left:50% }
+.drawer-body [aria-pressed=true] strong { color:var(--ice) }
+.drawer-body [aria-pressed=true] strong::before { content:"✓ " }
+dialog:is([data-pane="photo"],[data-pane="movie"],[data-pane="reference"],[data-pane="studio"]) { width:min(94vw,74rem) }
+#photo img { width:100%; height:56svh; object-fit:contain; display:block }
+#photo figcaption { margin:.85rem 0 .2rem; text-align:center }
+.photo-buttons { padding:0 }
+#movie video { width:100%; display:block; max-height:62svh }
+dialog:is([data-pane="reference"],[data-pane="studio"]) { height:min(92dvh,62rem); max-height:96dvh }
+dialog:is([data-pane="reference"],[data-pane="studio"]) .drawer-body { padding:0; flex:1; min-height:0 }
+#studio,#reference,iframe { height:100%; width:100% }
+iframe { display:block; border:0; background:#101214 }
+@media (max-height:550px),(max-width:560px) {
+    dialog:is([data-pane="reference"],[data-pane="studio"]) { width:96vw; height:96dvh }
+    dialog:is([data-pane="reference"],[data-pane="studio"]) .drawer-top { padding:.15rem .75rem }
+    dialog:is([data-pane="reference"],[data-pane="studio"]) .drawer-top h2 { font-size:1.05rem }
+}
+@media (max-width:600px) {
+    .drawer-top,.drawer-body { padding:.8rem }
+    .drawer-top h2 { font-size:1.1rem }
+    .drawer-top button,.photo-buttons { font-size:.85rem }
+    .drawer-top { gap:.5rem }
+}
+@media (forced-colors:active) {
+    .monitor,.gold,.ghost,button,.top-get,dialog { border:1px solid ButtonText }
+    .copy { background:Canvas }
+    .top nav a[aria-current] { text-decoration:underline }
+    .room,.stand { display:none }
+}
+
+/* The same panel images are links to full-resolution captures. */
+.short-film { color:#fff0cf; font-weight:600; font-size:.85em; text-decoration:underline; text-underline-offset:.3em; text-shadow:0 1px 5px #000 }
+.proof,.third a { display:block; text-align:center; font-size:.84em; position:relative; z-index:1; color:#f2d08b }
+.proof img,.third img { display:block; width:100%; height:auto; max-height:calc(var(--u)*2.95); object-fit:contain;
+    margin:0 auto .7em; border-radius:.3rem; filter:drop-shadow(0 3px 9px #0008) }
+.proof:hover span,.third a:hover span { text-decoration:underline }
+.proof.mode { margin:.7em auto; width:76%; font-size:.85em }
+.proof.mode img { max-height:calc(var(--u)*1.35) }
+.immersive .mainhand .glass:has(.proof) .copy { flex:1; min-width:0; padding-right:4% }
+.immersive .mainhand .proof { width:26%; margin-right:4% }
+.immersive .mainhand .proof img { max-height:calc(var(--u)*2.67) }
+#mobile-layout,.third { display:none }
+.immersive .hardware { gap:1.15rem; font-size:clamp(.8rem,1.6svh,1rem); top:calc(var(--base) + var(--u)*.94); padding:.25em 1.24em; z-index:3; background:#101216f7; border-color:#d4ac6566 }
+.desk-picker { display:flex; align-items:center; gap:.58em }
+.desk-picker label { color:#eadfcf; font-size:.95em; margin:0 }
+.desk-picker select { color:#ffd079; font-weight:600; background:#282420; width:auto; max-width:100%; min-height:2.6em; font-size:1em; border:1px solid #795c35; padding:.28em .42em; cursor:pointer }
+.immersive #swap { color:#fff2dc }
+.immersive .shelf { bottom:2.3svh }
+.immersive .pager { bottom:3.1svh }
+@media(max-height:800px),(max-width:1150px) {
+    .immersive .hardware { top:calc(var(--base) + var(--u)*.87) }
+    .immersive .secondary .proof.mode img { max-height:calc(var(--u)*1.16) }
+    .immersive .mainhand .glass:has(.proof) .copy { font-size:.94em }
+    .immersive .mainhand .glass:has(.proof) .copy h2 { font-size:1.94em }
+    .immersive .copy .actions { gap:.75em }
+    .immersive .copy p { line-height:1.38 }
+    .immersive .shelf { bottom:1.2svh }
+    .immersive .pager { bottom:2.3svh }
+}
+
+/* The two landscape workspaces show the actual map, character and bag
+   regions from the same original screenshot. */
+.immersive:is([data-layout="pair"],[data-layout="wide"]) {
+    --u:min(4.58vw,8.85svh,103px)
+}
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .offhand {
+    width:10em; height:5.91em
+}
+.immersive[data-layout="stack"] .mainhand .world::before { background-position:right 79% }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary { padding-inline:10%; font-size:clamp(.9rem,calc(var(--u)*.23),1.26rem) }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .diagram { max-width:14em; margin:.95em auto }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary select { max-width:20rem; margin:0 auto }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .line { margin-top:.7em }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary label { margin-top:.6em }
+.immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .proof.mode img { max-height:calc(var(--u)*2.08) }
+/* One ultrawide chassis. The two panes are virtual regions inside its glass. */
+.immersive[data-layout="wide"] .pair {
+    gap:0; width:max-content; margin:auto; isolation:isolate;
+    border-radius:calc(var(--u)*.16);
+    background:linear-gradient(155deg,#393938,#16171a 12%,#111214 85%,#252628);
+    box-shadow:0 0 0 1px #99948e75,inset 0 1px 1px #b3aba388,inset 0 -2px 1px #030303,
+        0 4px 0 #07080a,0 10px 28px #0009;
+}
+.immersive[data-layout="wide"] .monitor {
+    height:5.95em; padding-inline:0; background:none; border-radius:0; box-shadow:none;
+}
+.immersive[data-layout="wide"] .monitor::after { background:none }
+.immersive[data-layout="wide"] .stand { display:none }
+.immersive[data-layout="wide"] .glass { border-radius:0; box-shadow:none }
+.immersive[data-layout="wide"]:not(.reversed) .mainhand,
+.immersive[data-layout="wide"].reversed .offhand { padding-left:var(--rim) }
+.immersive[data-layout="wide"]:not(.reversed) .offhand,
+.immersive[data-layout="wide"].reversed .mainhand { padding-right:var(--rim) }
+.immersive[data-layout="wide"] .pair::before {
+    content:""; position:absolute; z-index:1; pointer-events:none;
+    font-size:var(--u); inset:clamp(7px,.13em,15px) clamp(7px,.13em,15px) clamp(21px,.32em,38px);
+    border-radius:3px; box-shadow:0 0 0 2px #050606;
+    background:linear-gradient(90deg,transparent calc(50% - .5px),#ffffff40 50%,transparent calc(50% + .5px));
+}
+.immersive[data-layout="wide"] .pair::after {
+    content:""; position:absolute; font-size:var(--u); left:40%; width:20%; height:1.2em;
+    top:calc(100% - .16em); pointer-events:none;
+    background:radial-gradient(circle at 50% .03em,var(--gold) 0 1.5px,#f1ad4255 2px,transparent 5px),
+        linear-gradient(#353538,#0b0c0e) center bottom/100% .18em no-repeat,
+        linear-gradient(90deg,#101114,#333437,#151619) center bottom/32% 1.04em no-repeat;
+    filter:drop-shadow(0 5px 4px #0009);
+}
+.immersive[data-layout="triple"] { --u:min(5.44vw,8.85svh,103px) }
+.immersive[data-layout="triple"] .third { display:block; order:-1; width:3.52em; height:6.28em }
+.third::after { content:"DESKTOP" }
+.third .glass { background:linear-gradient(#04080b1a,#100e0ec7),url(study.jpg) 70% center / cover }
+.third a { margin:auto 6%; color:#fff6e5 }
+.third .stand::after { width:2.2em }
+.immersive[data-layout="stack"] .pair { align-items:center; flex-direction:column-reverse; gap:.9svh }
+.immersive[data-layout="stack"].reversed .pair { flex-direction:column }
+.immersive[data-layout="stack"] .monitor { width:min(89vw,100svh); height:36svh; --rim:6px; --chin:19px }
+.immersive[data-layout="stack"] .offhand { width:min(79vw,72svh); height:19.6svh }
+.immersive[data-layout="stack"]:not(.reversed) .offhand .stand,
+.immersive[data-layout="stack"].reversed .mainhand .stand { display:none }
+.immersive[data-layout="stack"] .copy { font-size:clamp(.9rem,1.88svh,1.32rem); padding-inline:5% }
+.immersive[data-layout="stack"] .copy h1,.immersive[data-layout="stack"] .copy h2 { font-size:2.18em }
+.immersive[data-layout="stack"] .copy :is(p,.actions,.command,.quiet) { margin-top:.65em }
+.immersive[data-layout="stack"] .copy .actions .quiet { margin-top:0 }
+.immersive[data-layout="stack"] .copy .eyebrow { margin-bottom:.55em }
+.immersive[data-layout="stack"] .copy p { line-height:1.33; max-width:100% }
+.immersive[data-layout="stack"] .mainhand .proof img { max-height:18svh }
+.immersive[data-layout="stack"] .secondary {
+    display:grid; grid-template-columns:1fr 1.26fr; gap:.35em 1.1em; align-content:center; padding:0 4%;
+    font-size:clamp(.84rem,1.7svh,1.18rem); line-height:1.22;
+}
+.immersive[data-layout="stack"] .secondary :is(h3,label,.eyebrow) { display:none }
+.immersive[data-layout="stack"] .secondary :is(.diagram,.mode) { grid-row:1 / span 2; max-width:94%; margin:auto }
+.immersive[data-layout="stack"] .secondary p { line-height:1.28 }
+.immersive[data-layout="stack"] .secondary :is(p,.line,.quiet) { margin-top:0 }
+.immersive[data-layout="stack"] .secondary .mode img { max-height:9svh; margin-bottom:.18em }
+.immersive[data-layout="stack"] #start-in-wow .secondary .mode { grid-row:1/span 4 }
+.immersive[data-layout="stack"] #start-in-wow .secondary .line { padding:.32em }
+.immersive #install-addon .method-picker { padding-top:.6em; margin-top:.6em }
+.immersive #install-addon .actions { margin-top:.7em }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.top nav a:is([href="#start-in-wow"],[href="#first-map"])::before {
+    content:""; position:absolute; top:29%; height:42%; width:1px; background:#e5cb8e50;
+    left:clamp(-1rem,-.85vw,-.4rem);
+}
+@media(max-width:700px) { .top nav a::before { display:none } }
+@media(max-width:1300px),(max-height:760px) {
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .glass { font-size:clamp(.86rem,calc(var(--u)*.242),1rem) }
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .secondary { font-size:.86rem }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .diagram { max-width:10.8em; margin:.6em auto }
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .copy { padding-inline:4.5% }
+    .immersive:is([data-layout="pair"],[data-layout="wide"],[data-layout="triple"]) .actions { margin-top:.9em; gap:.65em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .copy :is(h1,h2) { font-size:2em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .copy p { margin-top:.6em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .copy :is(.gold,.ghost) { padding:.67em .88em }
+}
+
+/* A small live desk keeps all arrangements available when instructions
+   need the full width, including browser zoom and short windows. */
+html.ready:not(.immersive) #demo .offhand { display:none }
+html.ready:not(.immersive) #demo .pair { display:block }
+html.ready:not(.immersive) #mobile-layout { display:block; margin-top:.8rem; border-radius:8px; padding:1rem .5rem .5rem; background:#131210d9; border:1px solid #766044 }
+html:not(.immersive) .hardware { display:flex; flex-wrap:wrap; margin:.8rem auto 0; gap:.5rem 1rem; font-size:.88rem }
+html:not(.immersive) #uncover,#preview-setup { display:none }
+.immersive:is(.before,.full):has(#demo.active) #preview-setup { display:inline-flex; padding-block:.5em }
+#try-desk { display:flex; justify-content:center; align-items:center; gap:.6rem 1rem; flex-wrap:wrap; margin:.9rem auto; text-align:center }
+#match { color:var(--soft); font-size:.9rem }
+.photo-buttons { flex-wrap:wrap }
+#photo img { max-height:51svh }
+html:not(.immersive) #compare { color:var(--ice); border-bottom:1px solid #77bbaa88 }
+html:not(.immersive) .hardware { row-gap:.25em }
+html.ready:not(.immersive) #demo .offhand { display:none }
+html.ready:not(.immersive) #demo .pair { grid-template-columns:1fr }
+html:not(.immersive) .mini { max-width:36rem }
+.mini i { position:relative }
+.mini-game-map { position:absolute; visibility:hidden; aspect-ratio:369/280; background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto; }
+.mini-game-map { height:78%; top:11%; left:50%; transform:translateX(-50%); box-shadow:0 2px 6px black }
+html.before:not(.transferring) .mini-game-map { visibility:visible }
+html:not(.immersive) .mini i:first-child { background-repeat:no-repeat }
+@media(max-width:700px) {
+    html:not(.immersive) .hardware { gap:.32em 1em }
+    #try-desk { flex-direction:column; gap:.4em }
+}
+html:not(.immersive) .hardware button { min-height:40px }
+html:not(.immersive) .proof { margin:auto; width:75%; max-width:12rem }
+html:not(.immersive) .proof img { max-height:8rem }
+html:not(.immersive) .mainhand .glass:has(.proof) { flex-direction:column; gap:1.25rem; justify-content:center }
+html:not(.immersive) .proof.mode { margin:.75rem auto }
+html:not(.immersive) .actions { gap:1em; flex-wrap:wrap }
+.mini { display:flex; justify-content:center; align-items:center; gap:1%; max-width:23rem; margin:auto }
+.mini i { display:block; width:47%; aspect-ratio:16/9; background:url(../assets/offhand-screenshot.jpg) right bottom/156% auto; border:2px solid var(--gold); border-radius:3px }
+.mini i:nth-child(2) { background-position:left top; background-size:280% 242%; border-color:var(--ice) }
+.mini i:nth-child(3) { display:none; border-color:#bba58a; background:url(study.jpg) center/cover }
+.reversed .mini { flex-direction:row-reverse }
+[data-layout="portrait"] .mini i:first-child { width:71% }
+[data-layout="portrait"] .mini i:nth-child(2) { width:25%; aspect-ratio:9/16; background-size:280% 100% }
+[data-layout="triple"] .mini i { display:block; width:31% }
+[data-layout="triple"] .mini i:nth-child(3) { order:-1 }
+[data-layout="stack"] .mini { flex-direction:column-reverse; gap:4px }
+[data-layout="stack"].reversed .mini { flex-direction:column }
+[data-layout="stack"] .mini i { width:48%; aspect-ratio:2.35 }
+[data-layout="wide"] .mini { gap:0 }
+[data-layout="wide"] .mini i { border-inline-width:0; border-radius:0 }
+
+@media(max-width:1230px) {
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .proof.mode img { max-height:calc(var(--u)*1.35) }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary :is(.line,.quiet) { margin-top:.5em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .diagram { margin:.45em auto; max-width:9.5em }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary { padding-inline:6% }
+    .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .eyebrow { display:none }
+    .immersive[data-layout="triple"] .secondary { padding-inline:5.5% }
+    .immersive[data-layout="triple"] .secondary .diagram { max-width:8.5em; margin:.6em auto }
+}
+.immersive :is(#install-addon,#start-in-wow,#first-map,#span-preview) .copy { padding-inline:5% }
+.immersive .chapter:not(:is(#play,#demo)) .copy p { max-width:100%; line-height:1.34; margin-top:.64em }
+.immersive .chapter:not(:is(#play,#demo)) .copy :is(.actions,.command) { margin-top:.8em }
+.immersive .chapter:not(:is(#play,#demo)) .copy .eyebrow { margin-bottom:.65em }
+.immersive .chapter:not(:is(#play,#demo)) .copy h2 { font-size:2.05em }
+.immersive .chapter:not(:is(#play,#demo)) .copy .gold { padding:.65em .95em }
+/* Compact displays keep the full route in the game screen. */
+.immersive:is([data-layout=stack],[data-layout=pair],[data-layout=wide]) .chapter:not(:is(#demo,#play)) .mainhand .proof { width:20%; margin-right:3% }
+.immersive[data-layout=stack] #first-map .secondary { grid-template-columns:1.2fr 1fr }
+.immersive[data-layout=stack] #first-map .secondary .diagram { display:none }
+.immersive[data-layout=stack] #first-map .secondary p { grid-row:span 2 }
+.immersive[data-layout=stack] #first-map .secondary .line { padding-block:.25em }
+.immersive[data-layout=stack] #install-addon .copy { display:grid; grid-template-columns:1fr 1fr; gap:.4em 6%; align-items:center }
+.immersive[data-layout=stack] #install-addon .install-source { grid-row:1 / span 2 }
+.immersive[data-layout=stack] #install-addon .method-picker { padding:0; margin:0; border:0 }
+.immersive[data-layout=stack] #install-addon .downloads { gap:.62em .8em }
+.immersive[data-layout=stack] #install-addon .install-source .downloads a:first-child { flex-basis:100% }
+.immersive[data-layout=stack] #install-addon .copy .actions { margin-top:.15em }
+.immersive[data-layout=stack] #install-addon .method-picker .optional { font-size:.88em }
+.immersive[data-layout=stack] #install-addon .method-picker .downloads { margin-top:.5em; gap:.44em }
+.immersive[data-layout=stack] #install-addon .method-picker .line { padding:.48em .5em; font-size:.85em }
+.immersive[data-layout=stack] #install-addon .copy p { font-size:.97em }
+.immersive[data-layout=stack] .chapter:not(:is(#demo,#play)) .copy .eyebrow { display:none }
+.immersive[data-layout=stack] .chapter:not(:is(#demo,#play)) .copy :is(.command,.actions,p),
+.immersive[data-layout=stack] #install-addon .downloads { margin-top:.45em }
+.immersive[data-layout=stack] #install-addon .copy .quiet { margin:0 }
+@media(max-height:760px),(max-width:1200px) {
+    .immersive #install-addon .method-picker { padding-top:.42em; margin-top:.52em }
+    .immersive #install-addon .downloads { margin-top:.4em; gap:.32em .68em }
+    .immersive #install-addon .line { padding:.48em .6em }
+    .immersive .chapter:not(:is(#demo,#play)) .copy .eyebrow { display:none }
+    .immersive .chapter:not(:is(#demo,#play)) .copy :is(p,.actions,.command) { margin-top:.45em }
+    .immersive .chapter:not(:is(#demo,#play)) .copy h2 { font-size:1.8em }
+    .immersive .chapter:not(:is(#demo,#play)) .copy .actions { gap:.5em .8em }
+    .immersive .chapter:not(:is(#demo,#play)) .copy .command { padding:.21em .7em }
+    .immersive[data-layout=stack] #start-in-wow .mainhand .proof { width:17% }
+}
+@media(max-height:730px) {
+    .immersive[data-layout="stack"] .copy .eyebrow { margin-bottom:.28em }
+    .immersive[data-layout="stack"] .copy :is(p,.actions,.command) { margin-top:.45em }
+    .immersive[data-layout="stack"] .copy .gold { padding-block:.6em }
+}
+
+/* Keep the small placement example aligned with the chosen desk. */
+[data-layout="portrait"] .diagram i:first-child { width:56%; aspect-ratio:16/9 }
+[data-layout="portrait"] .diagram i+i { width:18%; aspect-ratio:9/16; background-size:200% auto; background-position:0 57% }
+[data-layout="portrait"] .span::after { inset-inline:13% }
+[data-layout="stack"] .diagram { flex-direction:column-reverse; gap:3px; --mini:min(44%,8.5svh) }
+[data-layout="stack"].reversed .diagram { flex-direction:column }
+[data-layout="stack"] .diagram i { width:var(--mini) }
+[data-layout="stack"] .span::after {
+    left:calc(50% - var(--mini) / 2 + 2px); right:calc(50% - var(--mini) / 2 + 2px);
+    transform-origin:bottom; background-size:200% auto;
+}
+[data-layout="stack"].reversed .span::after { transform-origin:top }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+    [data-layout="stack"].immersive .active .span::after { animation-name:span-vertical }
+}
+@keyframes span-vertical { from { transform:scaleY(.46) } }
+[data-layout="wide"] .diagram { gap:0 }
+[data-layout="wide"] .diagram i { border-radius:0; border-inline-width:1px }
+[data-layout="wide"] .span::after { inset-inline:4% }
+[data-layout="triple"] .diagram { gap:2% }
+[data-layout="triple"] .diagram::before {
+    content:""; width:31%; aspect-ratio:16/10; background:url(study.jpg) center/cover;
+    border:2px solid #c6b7a5; border-radius:4px;
+}
+[data-layout="triple"] .diagram i { width:31% }
+[data-layout="triple"] .span::after { left:35% }
+[data-layout="triple"].reversed .span::after { left:2%; right:35% }
+
+/* Finish with a real workspace example that responds to the selected activity. */
+/* Fade only the completion screen. The comparison and unobstructed game
+   still reveal the original capture when the copy and overlay are hidden. */
+#play .world { container-type:inline-size }
+#play .world::after {
+    background:radial-gradient(ellipse at 77% 51%,#8d581928,transparent 41%),
+        linear-gradient(100deg,#040a0ef7 3%,#060a0edb 57%,#080d11ca);
+}
+#play .copy { padding-inline:5% 44% }
+#play .equipped img {
+    position:absolute; width:41%; height:auto; top:50%; right:1%;
+    transform:translateY(-50%); pointer-events:none; filter:drop-shadow(0 .25em .9em #000b) drop-shadow(0 0 .85em #dc882426);
+}
+#play .equipped .eyebrow { display:block; margin-bottom:.65em }
+#play h2 { font-size:min(2.12em,5.2cqw) }
+.activities { display:flex; flex-wrap:wrap; align-items:center; margin-top:.8em; gap:.4em }
+.activities button { border:1px solid #ffffff54; padding:.45em .75em; border-radius:.4em; background:#101518de; font-weight:600; font-size:.9em }
+.activities button[aria-pressed="true"] { color:var(--gold); border-color:currentColor; background:#32250fee }
+.activities button:hover { border-color:var(--gold) }
+#play .copy p,#play .copy .actions { line-height:1.35; margin-top:.78em }
+#play .copy .quiet { margin-top:.75em }
+/* The map, character and bags, and chat share a single Offhand display.
+   Size from the glass, so a short monitor can never crop a panel. */
+.panels:has(.workspace-grid), .mini i:nth-child(2):has(.workspace-grid) {
+    container-type:size; background:radial-gradient(ellipse at center,#2a322e,#070d11);
+    display:flex; align-items:center; justify-content:center; padding:0;
+}
+.panels:has(.workspace-grid)::before, html:not(.immersive) .panels:has(.workspace-grid)::after { display:none }
+.workspace-grid {
+    display:grid; width:min(100cqw,225cqh); grid-template-columns:56% 43%; column-gap:1%;
+    grid-template-areas:"map bags" "map chat"; align-items:center;
+}
+:where(.workspace-grid) > span {
+    display:block; width:100%; background:url(../assets/offhand-screenshot.jpg) left top / 277.5% auto no-repeat;
+}
+.work-map { grid-area:map; aspect-ratio:369/280 }
+.work-bags { grid-area:bags; background-position:left 59.45%; aspect-ratio:369/184 }
+.work-chat { grid-area:chat; background-position:left bottom; aspect-ratio:369/191 }
+@container (aspect-ratio < 5/4) {
+    .workspace-grid {
+        grid-template-areas:"map" "bags" "chat"; grid-template-columns:100%; width:min(100cqw,56.33cqh);
+    }
+}
+@container (aspect-ratio > 5/2) {
+    .workspace-grid {
+        grid-template-areas:"map bags chat"; grid-template-columns:24.6% 37.3% 36.1%; width:min(100cqw,534cqh);
+    }
+}
+#play .workspace-grid > span { opacity:.59 }
+#play [data-preview=map] .work-map,
+#play [data-preview=gear] .work-bags,
+#play [data-preview=chat] .work-chat {
+    opacity:1; outline:2px solid var(--gold); outline-offset:-2px;
+}
+.immersive.before .active .workspace-grid, .before .mini .workspace-grid,
+.transferring .mini .work-map, .transferring #demo.active .work-map,
+.transferring #play.active [data-preview=map] .work-map,
+.transferring #play.active [data-preview=gear] .work-bags,
+.transferring #play.active [data-preview=chat] .work-chat { visibility:hidden }
+.immersive:has(#play.active [data-preview=gear]) :is(#play .game-map,.transfer) { aspect-ratio:369/184; background-position:left 59.45% }
+.immersive:has(#play.active [data-preview=chat]) :is(#play .game-map,.transfer) { aspect-ratio:369/191; background-position:left bottom }
+.immersive #play .game-map { max-width:92%; height:auto; width:min(90%,calc(var(--u)*6.1)); top:50%; transform:translate(-50%,-50%) }
+.immersive[data-layout=stack] #play .game-map { width:35% }
+html:not(.immersive) #play .panels[data-preview] { height:clamp(10rem,53vw,21rem) }
+@media (min-width:1024px) {
+    .immersive[data-layout=stack] #play .equipped span { display:none }
+    .immersive[data-layout=stack] #play h2 { font-size:1.84em }
+    .immersive[data-layout=stack] #play .copy { padding-right:40% }
+    .immersive[data-layout=stack] #play .equipped img { width:36%; right:2%; top:50%; transform:translateY(-50%) }
+    .immersive[data-layout=stack] #play .copy :is(p,.activities,.actions,.quiet) { margin-top:.44em }
+    .immersive[data-layout=stack] #play .actions :is(.gold,.ghost) { padding-block:.55em }
+}
+@media(max-height:790px),(max-width:1250px) {
+    .immersive #play .copy :is(p,.activities,.actions,.quiet) { margin-top:.48em }
+    .immersive #play .actions :is(.gold,.ghost) { padding-block:.55em }
+}
+@media(max-height:760px),(max-width:1200px) {
+    .immersive #install-addon .copy .method-picker .downloads { column-gap:.48em }
+    .immersive:is([data-layout=wide],[data-layout=pair]) #install-addon .copy { font-size:.92rem }
+    .immersive:is([data-layout=wide],[data-layout=pair]) #install-addon .copy .method-picker { margin-top:.42em; padding-top:.38em }
+    .immersive #install-addon .copy .method-picker .platform { font-size:.83em; padding-inline:.5em }
+    .immersive #install-addon .actions .quiet { font-size:.85em }
+    .immersive[data-layout=stack] #start-in-wow .copy { padding-inline:3%; font-size:.875rem }
+    .immersive[data-layout=stack] #start-in-wow .copy p { margin-top:.28em }
+}
+
+/* Short and narrow monitors put the emblem beside the heading. */
+@container (max-width: 600px) {
+    #play .copy { padding-inline:4.5% }
+    #play .equipped img { width:33%; top:0; right:3%; transform:none }
+    #play h2 { font-size:min(2em,5.45cqw) }
+    #play .activities { margin-top:.75em }
+    #play .play-tip p { max-width:100% }
+}
+@container (max-width: 430px) {
+    #play .copy { text-align:center }
+    #play .equipped img { position:static; display:block; width:73%; margin:0 auto .65em }
+    #play .equipped .eyebrow { display:none }
+    #play h2 { font-size:clamp(1.48rem,8.22cqw,2rem) }
+    #play .actions,#play .activities { justify-content:center; gap:.48rem }
+    #play .activities button { padding:.55em .64em }
+}
+@container (max-width: 330px) {
+    #play .actions :is(.gold,.ghost) { padding-inline:.55em; font-size:.84rem }
+}
+.text-flow #play .copy { padding-inline:5% }
+.text-flow #play .equipped img { position:static; display:block; transform:none; width:min(68%,17rem); margin:0 auto .7em }
+.text-flow #play h2 { font-size:1.5em }
+@media(max-width:700px) {
+    #play > .play-links { text-align:center; margin-top:.85rem; text-shadow:0 1px 4px black }
+    #play > .play-links .actions { justify-content:center; gap:.6rem; margin:0 0 .25rem }
+    #play > .play-links .quiet { margin:0; display:inline-flex; align-items:center; min-height:44px; padding-inline:.45rem }
+    #play > .play-links :is(.gold,.ghost) { min-height:44px; padding-inline:.75rem }
+    #play .activities button { min-height:44px }
+    #play > .play-links .quiet + .quiet { margin:0 }
+}
+@media(max-width:700px) and (max-height:745px) {
+    html.ready #play { padding-top:.5rem }
+    html.ready #play .world { padding-block:.7rem }
+    html.ready #play .panels[data-preview] { height:clamp(7.5rem,23svh,10.5rem); min-height:0 }
+    #play .equipped img { max-width:32svh; margin-bottom:.45em }
+    #play .copy :is(.activities,p) { margin-top:.55em }
+}
+
+/* Downloads leave the desk. Keep the gold action for the next setup step. */
+.install-source .line { border-color:#ccaa67; color:var(--gold); background:#211b12d9 }
+.install-source .line:hover { background:#3c2e19; color:#ffe8b7 }
+.build-notice { display:block; margin-top:.52em; color:#c5c6c3; font-size:.79em }
+#install-addon .gold { gap:.28em }
+#install-addon .actions { border-top:1px solid #d4ac6544; padding-top:.7em; align-items:stretch; gap:.55em }
+#method-label { margin:0; color:#fff4da; font-weight:650; flex-basis:100%; font-size:.93em; line-height:1.25 }
+#method,#method-alternate { background:#102426; color:#f1ffff; border:1px solid #83dacf; font-weight:600 }
+#method:hover,#method-alternate:hover { background:#1c393b }
+#install-addon .downloads .line,#install-addon .method-picker .quiet { margin-top:0 }
+#install-addon .method-picker .optional { line-height:1.25 }
+#install-addon .actions select { padding:.52em .65em; font-size:.89em }
+.immersive[data-layout=stack] #install-addon .actions { gap:.35em; padding-top:.35em }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .actions { padding-top:.38em; row-gap:.38em }
+.immersive[data-layout=stack] #install-addon .actions .gold { padding-inline:.56em }
+@media(max-width:700px) {
+    #install-addon .copy .downloads { gap:.42em .7em; margin-top:.55em }
+    #install-addon .copy .downloads .quiet { min-height:40px; display:inline-flex; align-items:center }
+    #install-addon .platform { padding-inline:.52em }
+    #install-addon .method-picker { margin-top:.8em; padding-top:.7em }
+    #install-addon .actions { margin-top:.62em; padding-top:.62em }
+    #install-addon .actions select { padding-inline:.35em }
+    #install-addon .actions :is(select,.gold) { min-height:44px }
+    #install-addon .actions .gold { padding-inline:.6em }
+}
+
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .eyebrow { display:none }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .downloads,
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .actions,
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .build-notice { margin-top:.32em }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .method-picker { margin-top:.38em; padding-top:.35em }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .line { padding-block:.4em }
+@media (max-width:1150px) {
+    .immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .actions { padding-top:.22em; row-gap:.18em }
+    .immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .actions :is(.gold,select) { padding-block:.4em }
+}
+@media (max-width:760px) {
+    #install-addon .install-source .eyebrow { display:none }
+    #install-addon .method-picker .optional { font-size:.85em }
+    #install-addon .copy .downloads { gap:.22em .55em }
+    #install-addon .copy .downloads .line { padding-inline:.52em; font-size:.85em }
+    #install-addon .actions .gold { font-size:.84rem }
+}
+@media (max-width:375px) {
+    html.ready #install-addon .copy { padding-inline:3.5% }
+    #install-addon .copy .downloads .quiet { font-size:.8em }
+    #install-addon .actions { gap:.4em }
+    #install-addon .actions select { width:45%; font-size:.8rem; padding-inline:.18em }
+    #install-addon .actions .gold { flex:1; padding-inline:.12em; font-size:.8rem }
+    #install-addon .copy .downloads { margin-top:.35em }
+    #install-addon .method-picker { margin-top:.55em; padding-top:.55em }
+}
+
+.edit-layout { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .8rem; padding:.6rem 0 .9rem; border-bottom:1px solid #ffffff30 }
+.edit-layout label { margin:0 }
+.edit-layout select { width:auto; max-width:100% }
+.edit-layout button { color:var(--ice); min-height:44px }
+#switcher button[aria-pressed=true] strong { color:var(--ice) }
+
+/* On narrow screens, the screenshot opens full size without leaving the step. */
+.pocket { border:0; color:var(--soft) }
+.pocket > summary { display:list-item; padding:.7em .8em; min-height:44px; font-size:.9rem; color:var(--ice); cursor:pointer; background:#101618df; border-radius:.45rem }
+.pocket[open] > summary { margin-bottom:.55em }
+.phone-check { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; border-block:1px solid #ffffff24; padding:.48rem 0; margin-top:.8em }
+html.ready .phone-check .proof { display:flex; flex:1 1 8rem; max-width:none; align-items:center; margin:0; gap:.65em; text-align:left }
+html.ready .phone-check .proof img { width:clamp(3.7rem,18vw,5.5rem); height:auto; max-height:4.5rem; margin:0; flex:none }
+.phone-check .proof span { text-decoration:underline; text-underline-offset:.27em }
+.phone-check :is(.line,.quiet) { padding:.4em 0; margin:0; font-size:.84em; min-height:44px; border:0; background:transparent; color:var(--ice); display:inline-flex; align-items:center; text-align:left }
+@media(max-width:700px) {
+    html.ready .chapter:not(:is(#demo,#play)) .world,
+    html.ready .chapter:not(:is(#demo,#play)) .mainhand .glass { padding-block:1.1rem }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .actions { margin-top:.76em; gap:.5em .8em }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .actions :is(a,button) { display:inline-flex; align-items:center; min-height:44px }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .copy .eyebrow { margin-bottom:.55em }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .copy p { line-height:1.38; margin-top:.66em }
+    .text-flow .phone-check .proof { flex-wrap:wrap }
+}
+
+.continue-pc { display:none; text-align:center; margin:.35em auto 0; color:var(--gold); font-weight:600; min-height:44px }
+@media(max-width:700px) {
+    #install-addon .continue-pc { display:block }
+}
+@media(max-height:529px) {
+    .continue-pc { display:block }
+}
+.text-flow .continue-pc { display:block }
+#handoff input { box-sizing:border-box; width:100%; padding:.8em; background:#091114; color:#fff; font:inherit; border-radius:.35em; border:1px solid #61837e }
+#handoff .actions { margin-top:1em }
+#handoff #handoff-summary { color:var(--gold); overflow-wrap:anywhere }
+#handoff #code-error { color:#ffb9a4 }
+#handoff label { margin:.8rem 0 .4rem }
+#handoff form { padding-bottom:1rem }
+
+/* Keep the actual desks and the two different demonstrations easy to reach. */
+#demo .short-film { display:inline-flex; align-items:center; min-height:44px }
+#demo .copy > .quiet { display:inline-flex; align-items:center; min-height:44px; white-space:pre-wrap }
+#demo .copy > .quiet span { white-space:pre }
+@media(max-width:700px) {
+    html.ready #demo .mainhand .glass { padding-block:1rem .5rem }
+    #demo .copy { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:.55rem }
+    #demo .copy h1,#demo .copy p { grid-column:1/-1 }
+    #demo .copy p { margin:.6em 0 1em; line-height:1.37 }
+    #demo .copy .actions { display:contents }
+    #demo .copy .actions :is(.gold,.ghost) { padding:.65em .3em; min-height:44px; font-size:clamp(.78rem,3.5vw,.94rem); gap:.32em }
+    #demo .copy .short-film,#demo .copy > .quiet { font-size:clamp(.76rem,3.36vw,.92rem); margin:.3rem 0 0; justify-content:center; text-align:center }
+    #demo .copy > .quiet span { display:none }
+    html:not(.immersive) #demo .shelf { display:grid; grid-template-columns:1fr auto; margin:.45rem 0 0; gap:.12rem .8rem; align-items:center }
+    .shelf-title { text-align:left }
+    .shelf .photos { grid-area:2/1/3/-1 }
+    .shelf .more { display:flex; grid-area:1/2; align-items:center; min-height:44px; text-decoration:underline; text-underline-offset:.24em }
+    .shelf .photos img { height:15.2vw }
+    html.ready #mobile-layout { padding:.7rem .6rem .3rem }
+    .hardware .preview-only { display:none }
+    html:not(.immersive) #mobile-layout .hardware { margin:.4rem 0 0; font-size:.8rem; gap:.25em .9em; justify-content:space-around }
+    #mobile-layout .desk-picker select,#mobile-layout button { min-height:44px }
+    #mobile-layout #compare { color:var(--ice); font-weight:650; text-decoration:underline; text-underline-offset:.27em; border:none }
+    .text-flow #demo .copy { grid-template-columns:1fr }
+    .text-flow #demo .copy .actions { display:flex; margin-top:0 }
+}
+@media(max-width:350px) {
+    #demo .copy .triangle { display:none }
+    .shelf .photos { gap:.36rem }
+    #demo .copy .actions .short-film { font-size:.73rem }
+}
+
+#play .play-links .actions { gap:.6em }
+#play .play-links .gold { padding-inline:.85em }
+@media(max-width:700px) {
+    #explore .examples button { min-height:44px }
+    #play > .play-links .actions { gap:.55rem }
+}

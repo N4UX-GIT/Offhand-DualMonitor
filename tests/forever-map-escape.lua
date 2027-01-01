@@ -347,6 +347,67 @@ createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(createdHandles[2].shown == false,
     "The recovery button must hide after the map returns to windowed mode")
 
+do
+    -- The map can change screens without closing or changing zones. Exercise
+    -- the title handle and the open settings card, without Blizzard map events.
+    local previousEvents, previousScale = EventRegistry, addon.MapScale
+    local db, map, handle = addon.db, WorldMapFrame, createdHandles[1]
+    local main, work = db.mainMapScale, db.workspaceMapScale
+    local left, bottom = map.left * map.scale, map.bottom * map.scale
+    local visible, rendered, updates = true, nil, 0
+    EventRegistry = {RegisterCallback = function() end}
+    assert(loadfile("Core/MapScale.lua"))("Offhand", addon)
+    local function refresh()
+        rendered = addon.MapScale:GetState()
+        updates = updates + 1
+    end
+    addon.MapScale:ObserveMapChanges({IsVisible = function() return visible end}, refresh)
+    local function drop(x, y)
+        handle.scripts.OnDragStart()
+        map.left, map.bottom = x / map.scale, y / map.scale
+        handle.scripts.OnDragStop()
+    end
+    db.mainMapScale, db.workspaceMapScale = 1, "AUTO"
+    refresh()
+    assert(rendered.autoFit and rendered.sideTitleKey == "MAP_SCALE_OFFHAND")
+    local oldCursor, cursor = GetCursorPosition, 245
+    GetCursorPosition = function() return cursor, 650 end
+    local function fastDrag(dx)
+        handle.scripts.OnMouseDown(handle, "LeftButton")
+        cursor = cursor + dx
+        handle.scripts.OnDragStart()
+        handle.scripts.OnDragStop()
+    end
+    fastDrag(2100)
+    assert(rendered.sideTitleKey == "MAP_SCALE_MAINHAND" and rendered.value == 1,
+        "one-frame title drag must carry its initial grip across the seam")
+    fastDrag(-2100)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND" and rendered.autoFit)
+    handle.scripts.OnMouseDown(handle, "LeftButton")
+    cursor = cursor + 2000
+    drop(30, 300)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND", "do not add the delta to a native move")
+    fastDrag(2)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND")
+    GetCursorPosition = oldCursor
+    drop(1900, 300)
+    assert(rendered.sideTitleKey == "MAP_SCALE_MAINHAND" and not rendered.autoFit and rendered.value == 1,
+        "map settings still show workspace Auto-Fit after a drop on Mainhand")
+    drop(30, 300)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND" and rendered.autoFit and rendered.value == map.scale)
+    assert(addon.MapScale:Set(.85))
+    drop(1900, 300)
+    assert(rendered.value == 1 and db.workspaceMapScale == .85)
+    drop(30, 300)
+    assert(rendered.value == .85 and not rendered.autoFit and db.mainMapScale == 1)
+    local before = updates
+    visible = false
+    db.mainMapScale, db.workspaceMapScale = main, work
+    drop(left, bottom)
+    assert(updates == before, "a hidden map settings card must stay idle")
+    EventRegistry, addon.MapScale = previousEvents, previousScale
+end
+
 createdHandles[1].scripts.OnDragStart()
 assert(WorldMapFrame.startedMoving == true,
     "the isolated Forever World Map handle must retain map dragging")
@@ -1441,6 +1502,18 @@ if externalOwner == "OpenMap" then
         OpenMapAPI.IsWindowHeld=function() return true end
         activePanels.left=map
         tick()
+        assert(not addon.Canvas:PrepareExternalMapDock(map) and activePanels.left==map,
+            "a foreign dock must defer preflight")
+        OpenMapAPI.IsWindowHeld=function() return false end
+        addon._displayGeometryTransitionActive=true
+        assert(not addon.Canvas:PrepareExternalMapDock(map) and activePanels.left==map,
+            "preflight evicted during a display transition")
+        addon._displayGeometryTransitionActive=nil
+        assert(addon.Canvas:PrepareExternalMapDock(map) and activePanels.left~=map and map:IsShown(),
+            "a visible independent map must leave the panel slot before docking")
+        activePanels.left=map
+        OpenMapAPI.IsWindowHeld=function() return true end
+        tick()
         assert(activePanels.left==map, "panel maintenance hid and re-showed a docked OpenMap")
         OpenMapAPI.IsWindowHeld=function() return false end
         tick()
@@ -1690,6 +1763,36 @@ do
     addon.db.workspaceMapScale = .83
     addon.Canvas:ConfigureWorldMap()
     assert(WorldMapFrame:GetScale() == .83, "explicit keyboard map scale was replaced by auto-fit")
+end
+do
+    -- Forever manual side-by-side span, 5118x1348 physical, 4486x1182 UI.
+    -- A 100% workspace multiplier is independent of the map's destination choice.
+    local span = {
+        isSpanned = true, screenWidth = 4486, screenHeight = 1182,
+        gameLeft = 0, gameRight = 2243, gameBottom = 0, gameTop = 1182,
+        gameWidth = 2243, gameHeight = 1182,
+        workspaceLeft = 2243, workspaceRight = 4486, workspaceBottom = 0, workspaceTop = 1182,
+        workspaceWidth = 2243, workspaceHeight = 1182,
+    }
+    local db, map = addon.db, WorldMapFrame
+    local oldMain, oldWork, oldScale = db.mainMapScale, db.workspaceMapScale, addon.WorkspaceScale
+    local width, height, scale = map.width, map.height, map.scale
+    map.width, map.height = 1035, 534
+    assert(loadfile("Core/WorkspaceScale.lua"))("Offhand", addon)
+    assert(addon.WorkspaceScale:GetMultiplier(span) == 1)
+    db.mainMapScale, db.workspaceMapScale = nil, nil
+    addon.Canvas:ConfigureWorldMap("MAINHAND", span)
+    assert(map:GetScale() == 1, "Mainhand should start at native size")
+    addon.Canvas:ConfigureWorldMap("WORKSPACE", span)
+    local fitted = math.min((2243 - 24) / map.width, (1182 - 24) / map.height)
+    assert(math.abs(map:GetScale() - fitted) < .00001, "unset workspace size should fit once")
+    db.workspaceMapScale = 1
+    for _, destination in ipairs({"WORKSPACE", "MAINHAND", "WORKSPACE"}) do
+        addon.Canvas:ConfigureWorldMap(destination, span)
+        assert(map:GetScale() == 1, "fixed 100% map must survive a change of destination")
+    end
+    db.mainMapScale, db.workspaceMapScale, addon.WorkspaceScale = oldMain, oldWork, oldScale
+    map.width, map.height, map.scale = width, height, scale
 end
 do
     assert(loadfile("Core/MapScale.lua"))("Offhand", addon)

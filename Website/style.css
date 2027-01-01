@@ -2228,3 +2228,13 @@ kbd {
 .showcase-comparison figcaption { color: var(--rio-gold); font-size: 0.86rem; margin-top: 10px; text-align: center; }
 .showcase-comparison-note { font-size: 0.82rem; color: var(--text-secondary); margin: 16px 0 0; text-align: center; line-height: 1.6; }
 @media (max-width: 480px) { .showcase-comparison { grid-template-columns: 1fr; } }
+
+.quick-downloads { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+.quick-downloads .btn { white-space: normal; text-align: center; }
+#placement-method[open] { padding-block: 8px; }
+#placement-method .setup-method-grid { margin-block: 18px; }
+#start-in-wow, #placement-method { scroll-margin-top: 96px; }
+@media (max-width: 620px) {
+    .quick-downloads .btn { width: 100%; min-width: 0; }
+    #placement-method .setup-method-grid { grid-template-columns: minmax(0,1fr); }
+}

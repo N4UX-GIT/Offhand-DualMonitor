@@ -1,0 +1,185 @@
+[data-setup-tour]:not(:empty) {
+    --st-gold: #ebc473;
+    --st-teal: #52c9c7;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 1.5rem;
+    max-width: 62rem;
+    margin: 1.25rem auto;
+    padding: 1.25rem;
+    background: #14161d;
+    border: 1px solid var(--rio-border-mid);
+    border-radius: 8px;
+    text-align: left;
+}
+.st-art {
+    display: flex;
+    line-height: 1.4rem;
+    align-items: center;
+    position: relative;
+    overflow: clip;
+    gap: 2%;
+    align-self: center;
+    text-align: center;
+    font-weight: 600;
+    font-size: .94rem;
+}
+.st-art > div { width: 49%; color: var(--st-gold); }
+.st-art > .st-work, .st-art > .st-extra { color: var(--st-teal); }
+.st-art .st-extra { display: none; }
+[data-layout="split"] .st-art { gap: 0; }
+[data-layout="split"] .st-art > div { width: 50%; }
+[data-layout="triple"] .st-art { font-size: .8rem; }
+[data-layout="triple"] .st-art > div { display: block; width: 32%; }
+[data-layout="portrait"] .st-game { width: 68%; }
+[data-layout="portrait"] .st-work { width: 30%; }
+[data-layout="portrait"] .st-work i { aspect-ratio: 9/16; }
+[data-layout="stack"] .st-art {
+    gap: .6rem; flex-direction: column-reverse;
+}
+[data-layout="stack"].st-reverse .st-art { flex-direction: column; }
+[data-layout="stack"] .st-game { width: 96%; }
+[data-layout="stack"] .st-game i { aspect-ratio: 32/9; }
+[data-layout="stack"] .st-work { width: 48%; }
+.st-reverse .st-art { flex-direction: row-reverse; }
+.st-art i, .st-art b {
+    display: block;
+    aspect-ratio: 16/9;
+    background: #11262d url("assets/setup-tour.png") 100% 0 / 200% 200% no-repeat;
+    border: 2px solid currentColor;
+    border-radius: 3px;
+    margin-bottom: .3rem;
+}
+.st-work i, .st-extra i { background-image: none; }
+[data-step="1"] .st-art i {
+    background-image: url("assets/setup-tour.png");
+    background-position: 0 0;
+    background-size: 400% 200%;
+    border-color: #858f9c;
+}
+[data-step="1"]:not(.st-reverse) .st-work i,
+[data-step="1"].st-reverse .st-game i { background-position: 33.3333% 0; }
+[data-view="map"] .st-work i {
+    background-image: url("assets/setup-tour.png");
+    background-position: 100% 100%;
+}
+[data-layout="stack"][data-step="1"] .st-art i { background-size: 200% 400%; background-position: 0 0; }
+[data-layout="stack"][data-step="1"]:not(.st-reverse) .st-game i,
+[data-layout="stack"][data-step="1"].st-reverse .st-work i { background-position: 0 33.3333%; }
+[data-layout="triple"][data-step="1"] .st-art i { background-size: 600% 200%; background-position: 0 0; }
+[data-layout="triple"][data-step="1"] .st-art .st-work i { background-position: 20% 0; }
+[data-layout="triple"][data-step="1"]:not(.st-reverse) .st-extra i,
+[data-layout="triple"][data-step="1"].st-reverse .st-game i { background-position: 40% 0; }
+/* Use the atlas at its native tile proportions on unusual screens. */
+[data-layout="portrait"][data-view="map"] .st-work i {
+    display: grid;
+    align-content: center;
+    gap: .4rem;
+    background-image: none;
+}
+[data-layout="portrait"][data-view="map"] .st-work i::before,
+[data-layout="portrait"][data-view="map"] .st-work i::after {
+    content: "";
+    aspect-ratio: 2;
+    background: url("assets/setup-tour.png") 0 100% / 200% 200% no-repeat;
+}
+[data-layout="portrait"][data-view="map"] .st-work i::after { background-position: 100% 100%; }
+[data-layout="stack"]:not([data-step="1"]) .st-game i { background-size: 200% auto; background-position: 100% 15%; }
+[data-layout="triple"][data-view="map"] .st-work i { background-position: 0 100%; }
+[data-layout="triple"]:is([data-view="desk"], [data-view="map"]) .st-extra i {
+    background-image: url("assets/setup-tour.png");
+    background-position: 100% 100%;
+}
+/* A single map sprite keeps its proportions on every monitor shape. */
+.st-art b, .st-controls .st-motion { display: none; }
+.st-controls [hidden] { display: none; }
+[data-view="desk"].st-before .st-extra i { background-image: none; }
+[data-view="guide"] .st-game i, [data-view="restore"] .st-game i { position: relative; }
+[data-view="guide"] .st-game i::after {
+    content: "/offhand guide";
+    font: 600 clamp(.58rem,1.1vw,.82rem)/1.3 var(--font-mono);
+    position: absolute; inset: 15% 6%; display: grid; place-content: center;
+    background: #10171ded; border: 1px solid var(--st-gold); border-top-width: 5px;
+}
+[data-view="restore"] .st-game i {
+    outline: 2px solid #94adbb;
+    outline-offset: -3px;
+    border-top: 6px solid #94adbb;
+    transform: scale(.83);
+}
+.st-art b, .st-art .st-sample {
+    pointer-events: none; position: absolute; left: var(--start-x); top: var(--start-y);
+    width: var(--map-width); aspect-ratio: 2; border: 1px solid var(--st-gold);
+    background: #11262d url("assets/setup-tour.png") 0 100% / 200% 200% no-repeat;
+    transform: translate(-50%, -50%);
+}
+.st-sample { display: none; }
+[data-view="desk"] .st-sample {
+    display: block;
+    transform: translate(calc(var(--dx) - 50%), calc(var(--dy) - 50%));
+}
+/* Scroll reveals the map once. The explicitly stepped example keeps
+   its original loop and pause control. */
+.st-arrival .st-work i { background-image: none; }
+.st-arrival .st-work i::before, .st-arrival .st-work i::after { display: none; }
+.st-arrival .st-sample {
+    display: block;
+    transform: translate(calc(var(--dx) - 50%), calc(var(--dy) - 50%));
+}
+[data-view="desk"].st-before .st-sample { transform: translate(-50%, -50%); }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .st-comparing .st-sample { transition: transform .55s ease-in-out; }
+    .st-arrival:not(.st-paused) .st-sample { animation: st-arrive .55s ease-in-out; }
+    [data-view="map"]:not(.st-arrival) .st-controls .st-motion { display: inline-block; }
+    [data-view="map"]:not(.st-arrival) .st-art b { display: block; animation: st-transfer 4s ease-in-out infinite; }
+    [data-setup-tour].st-paused .st-art b { animation-play-state: paused; }
+    [data-view="span"] .st-art i { animation: st-span .48s ease-out; }
+    [data-view="guide"] .st-game i::after,
+    [data-view="reload"] .st-game i { animation: st-enter .42s ease-out; }
+    [data-view="restore"] .st-game i { animation: st-return .4s ease-out; }
+}
+@keyframes st-arrive {
+    from { transform: translate(-50%, -50%); }
+}
+@keyframes st-enter {
+    from { transform: translateY(5px); opacity: .35; }
+}
+@keyframes st-span {
+    from { transform: scaleX(.86); opacity: .6; }
+}
+@keyframes st-return {
+    from { transform: scale(1); }
+}
+@keyframes st-transfer {
+    0% { transform: translate(-50%, -50%); opacity: 0; }
+    5%, 25% { opacity: 1; }
+    31.25%, 100% { transform: translate(calc(var(--dx) - 50%), calc(var(--dy) - 50%)); opacity: 0; }
+}
+.st-layout { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; color: #d4d8dd; margin-bottom: .8rem; }
+.st-layout select { max-width: 100%; color-scheme: dark; }
+.st-copy small { color: var(--st-teal); font-weight: 600; }
+.st-copy h3 { font-size: 1.15rem; color: var(--st-gold); margin: .25rem 0; }
+.st-copy p { min-height: 4.18rem; font-size: .96rem; color: #d4d8dd; line-height: 1.45; margin: 0; }
+.st-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
+.st-layout select, .st-controls button {
+    color: #f5ecd9;
+    font: inherit;
+    font-size: .96rem;
+    font-weight: 600;
+    cursor: pointer;
+    background: #20232d;
+    min-height: 42px;
+    padding: .35rem .8rem;
+    border: 1px solid #646d7c;
+    border-radius: 4px;
+}
+.st-controls .st-next { color: #171612; background: var(--st-gold); border-color: var(--st-gold); }
+.st-controls button:disabled { opacity: .55; cursor: default; }
+.st-layout select:focus-visible, .st-controls button:focus-visible, .st-controls button:enabled:hover { outline: 2px solid var(--st-teal); outline-offset: 2px; }
+@media (max-width: 740px) {
+    [data-setup-tour]:not(:empty) { grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: .9rem; }
+    .st-art { width: min(100%, 360px); justify-self: center; }
+    .st-copy p { min-height: 6.96rem; }
+    .st-controls button { padding-inline: .6rem; }
+}

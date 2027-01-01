@@ -316,6 +316,61 @@ do
     GamepadMode = previousGamepad
 end
 
+do
+    addon.isForever = true
+    local function begin(map, reload)
+        bag.shown, toggles = false, 0
+        addon.db.openWorkspacePanels.WorldMapFrame = map
+        addon.db.baganatorWorkspacePanels = {[name]={x=100,y=300,coordinateVersion=2}}
+        onEvent(nil, "PLAYER_ENTERING_WORLD", not reload, reload)
+        assert(#queue == 1 and queue[1].delay == 0.5)
+        table.remove(queue,1).fn()
+    end
+    begin(true, true)
+    assert(not bag.shown and #queue == 1 and queue[1].delay == 0)
+    table.remove(queue,1).fn()
+    assert(not bag.shown and #queue == 1 and queue[1].delay == 0)
+    flush()
+    assert(bag.shown and toggles == 1 and not tracker.paused)
+    begin(true, true)
+    bag:Show()
+    bag:Hide()
+    flush()
+    assert(not bag.shown and toggles == 0 and not tracker.paused, "honor a close during the redraw")
+    begin(true, true)
+    combat = true
+    flush()
+    assert(not bag.shown and tracker.waitingForCombat)
+    combat = false
+    onEvent(nil, "PLAYER_REGEN_ENABLED")
+    flush()
+    assert(bag.shown and toggles == 1)
+    begin(true, true)
+    onEvent(nil, "PLAYER_LEAVING_WORLD")
+    flush()
+    assert(not bag.shown and toggles == 0, "discard an earlier session's restore")
+    begin(true, true)
+    addon.db.restoreWorkspaceOnReload = false
+    flush()
+    assert(not bag.shown and toggles == 0, "ignored a change to the restore preference")
+    addon.db.restoreWorkspaceOnReload = true
+    local previousMain = addon.db.savedMainPositions
+    addon.db.savedMainPositions = {WorldMapFrame={x=125, y=100}}
+    begin(true, true)
+    assert(bag.shown and toggles == 1, "a Mainhand map must not delay the bag")
+    flush()
+    addon.db.savedMainPositions = previousMain
+    begin(true, false)
+    assert(bag.shown and toggles == 1, "preserve fresh login timing")
+    flush()
+    begin(nil, true)
+    assert(bag.shown and toggles == 1, "preserve bag-only reload timing")
+    flush()
+    bag:Hide()
+    flush()
+    addon.isForever, toggles = false, 0
+end
+
 -- A newly created character can inherit the account profile's saved-open bag.
 -- Do not restore it while Blizzard owns input for the intro; resume only after
 -- PLAYER_CONTROL_GAINED so Escape remains the cinematic skip/menu key.

@@ -91,7 +91,7 @@ namespace Offhand.Companion
             Directory.CreateDirectory(root);
             try {
                 var settings=new Dictionary<string,string>();
-                Check(!CompanionForm.UpdateNoticeNeeded(settings),"Fresh install must use only the tutorial");
+                Check(!CompanionForm.UpdateNoticeNeeded(settings),"Fresh install must open the live Setup page");
                 settings["CompanionTutorialSeen"]="True";
                 Check(CompanionForm.UpdateNoticeNeeded(settings),"Legacy tutorial users should see one migration notice");
                 settings["KeepMe"]="preserve";
@@ -114,8 +114,9 @@ namespace Offhand.Companion
                 Run(legacy,true,false);
                 string fresh=Path.Combine(root,"fresh.ini");
                 PreferenceFile.Write(fresh,new Dictionary<string,string>{{"KeepMe","preserve"}});
-                Run(fresh,false,true);
-                Check(PreferenceFile.Read(fresh)["CompanionLastSeenVersion"]==CompanionForm.BaseVersion,"Fresh tutorial baseline not recorded");
+                Run(fresh,false,false);
+                Check(!PreferenceFile.Read(fresh).ContainsKey("CompanionTutorialSeen"),"Do not mark the optional tour complete");
+                Check(PreferenceFile.Read(fresh)["CompanionLastSeenVersion"]==CompanionForm.BaseVersion,"Fresh setup baseline not recorded");
                 Run(fresh,false,false);
                 Console.WriteLine("PASS: "+checks+" update-notice policy, shown upgrade/dismissal/relaunch, legacy migration and first-run routing checks; isolated preferences, no Store query or game input.");
             }

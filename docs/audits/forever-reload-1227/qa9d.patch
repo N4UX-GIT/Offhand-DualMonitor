@@ -1,0 +1,430 @@
+--- a/Core/BagPersistence.lua
++++ b/Core/BagPersistence.lua
+@@ -698,6 +698,25 @@
+ -- The direct-Escape providers whose root left its native Escape registration
+ -- in this capture pass.
+ local parkedOwners = {}
++
++-- Retire the native visibility marker only when the sole handoff receiver
++-- loses its last recorded open root. Keeping it during handoff allows a
++-- switch back while the backpack is still open. A hidden parent, an old
++-- root during a rebuild or a missing provider cannot establish a close.
++local function ClearClosedHandoff(frames, previous)
++    local db, state = Offhand.db, Offhand.CanvasBackpackState
++    if not Offhand.isForever or not state or not ReloadEnabled() or not IsSpanned()
++        or Offhand._loggingOut or Bags.worldSuspended or InCombatLockdown() or InputReserved()
++        or type(previous) ~= "table" then return end
++    local name, position = next(previous)
++    if not name or next(previous, name) or not CanRestoreOpenPosition(position) then return end
++    local frame, receiver = frames[name], GetNativeHandoffReceiver()
++    if not receiver or not frame or _G[name] ~= frame or (frame.IsForbidden and frame:IsForbidden())
++        or not frame.IsShown or frame:IsShown() or RootOwner(name, frame) ~= receiver then return end
++    if state.ClearOpenState(db) and Offhand.ForeverPersistence and Offhand.ForeverPersistence.SaveOpenPanels then
++        Offhand.ForeverPersistence:SaveOpenPanels(db.openWorkspacePanels)
++    end
++end
+ 
+ function Bags:Capture()
+     for entry in pairs(parkedOwners) do parkedOwners[entry] = nil end
+@@ -830,6 +849,7 @@
+         or next(GetRecord(Offhand.db)) then
+         -- Five polls per second should not allocate a new empty saved-state
+         -- table while no replacement bag is open. Clear old intent once.
++        ClearClosedHandoff(self.frames, GetRecord(Offhand.db))
+         SetRecord(Offhand.db, {})
+     end
+ end
+--- a/Bridges/BooksOnMap/Bridge.lua
++++ b/Bridges/BooksOnMap/Bridge.lua
+@@ -39,6 +39,39 @@
+     BooksOnMapForeverWelcome = { "CENTER", "CENTER", 0, 0 },      -- modules/Welcome.lua create
+     BooksOnMapForeverWhatsNew = { "CENTER", "CENTER", 0, 40 },    -- modules/WhatsNew.lua create
+ })
++-- The 3.0 intro is created lazily. Its final tween keeps resetting the anchor
++-- to UIParent centre when both windows have the same centre. Refit only that
++-- exact anchor, leaving widths, timings, custom destinations and home alone.
++local introName = "BooksOnMapForeverIntro"
++local intro = Shared.NewOwnedFitter("BooksOnMap", {
++    [introName] = { "CENTER", "CENTER", 0, 0, refit = true },
++})
++local waiting
++local function watchIntro()
++    intro:Watch(introName)
++end
++
++local function discoverIntro()
++    watchIntro()
++    if _G[introName] then return end
++    if type(SlashCmdList) == "table" then
++        Shared.HookOnce(SlashCmdList, "BOOKSONMAP", "BooksOnMap:Intro", watchIntro)
++    end
++    -- First-run launch bypasses the slash handler. Watch only while a first
++    -- run is pending and stop as soon as Books publishes the curtain.
++    local db = _G.BooksOnMapForeverDB
++    if waiting or type(db) ~= "table" or not db.introPending then return end
++    waiting = CreateFrame("Frame")
++    local elapsed = 0
++    waiting:SetScript("OnUpdate", function(self, dt)
++        elapsed = elapsed + dt
++        if _G[introName] or elapsed > 10 or not db.introPending then
++            self:SetScript("OnUpdate", nil)
++            if _G[introName] then watchIntro() end
++        end
++    end)
++end
++
+ local bridge = {}
+ 
+ -- ---------------------------------------------------------------------
+@@ -84,6 +117,7 @@
+ 
+ function bridge:Refresh(reason)
+     fitter:Refresh()
++    API.CallBridgeFeature("BooksOnMap", "intro", discoverIntro)
+     if type(self.IsDefaultOnMainhand) ~= "function" then return end
+     for _, name in ipairs(ANIMATED) do pcall(syncHome, name) end
+ end
+--- a/tests/forever-workspace-restart.lua
++++ b/tests/forever-workspace-restart.lua
+@@ -610,8 +610,25 @@
+         assert(waitedForCharacter, "exercise restoration while Syndicator is still initializing")
+         assert(bag:IsShown() and bag.x == position.x and bag.y == position.y,
+             "the first Baganator bag must open at the native workspace position")
++        local nativeOpen = nativeState == "open"
++        if nativeOpen then
++            assert(OffhandDB.nativeBackpackWorkspaceOpen, "keep native intent while the replacement is open")
++            bag:Hide()
++            bag:Show()
++            settle()
++            assert(OffhandDB.nativeBackpackWorkspaceOpen, "a transient hide must not cancel native reopen")
++        end
+         bag:Hide()
++        settle()
+         Offhand.BagPersistence:Capture()
++        if nativeOpen then
++            assert(not OffhandDB.nativeBackpackWorkspaceOpen
++                and not OffhandDB.openWorkspacePanels.ContainerFrameCombinedBags
++                and not OffhandDB.openWorkspacePanels.ContainerFrame1,
++                "a closed replacement must not resurrect the previous native bag on disabling the provider")
++            assert(OffhandDB.savedWorkspacePositions.ContainerFrameCombinedBags.x == position.x,
++                "retire visibility only, keeping native placement")
++        end
+         event("PLAYER_ENTERING_WORLD", false, false)
+         settle()
+         assert(shows() == 1 and not bag:IsShown(), "a later world entry must not replay the consumed native handoff")
+--- a/tests/bridge-booksonmap.lua
++++ b/tests/bridge-booksonmap.lua
+@@ -230,4 +230,38 @@
+ Diag("BooksOnMapAnchors=1/5", "diagnostics must count one moved frame")
+ assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+ 
++-- 3.0.0 lazily creates its curtain, then writes CENTER again on every
++-- closing animation step, even after its options window has been fitted.
++Client.Reset({ loaded = { [FOLDER] = true } })
++Client.LoadOffhand()
++local intro
++SlashCmdList.BOOKSONMAP = function()
++    intro = intro or Client.Frame("BooksOnMapForeverIntro", UIParent)
++    intro:ClearAllPoints()
++    intro:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
++    intro:Show()
++end
++Client.Load(PATH)
++SlashCmdList.BOOKSONMAP("intro")
++Expect(intro, "CENTER>CENTER -1280.0,0.0", "first command must fit before the next poll")
++for i = 1, 12 do
++    intro:ClearAllPoints()
++    intro:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
++    Expect(intro, "CENTER>CENTER -1280.0,0.0", "the closing curtain must follow Mainhand")
++end
++intro:Hide()
++Client.rect = { 2560, 0, 5120, 1440 }
++Client.Tick()
++SlashCmdList.BOOKSONMAP("intro")
++Expect(intro, "CENTER>CENTER 1280.0,0.0", "replay on right Mainhand")
++Client.spanned = false
++Client.Tick()
++Expect(intro, "CENTER>CENTER 0.0,0.0", "no residual offset")
++Client.spanned = true
++intro:ClearAllPoints()
++intro:SetPoint("CENTER", UIParent, "CENTER", 32, -20)
++Client.Tick()
++Expect(intro, "CENTER>CENTER 32.0,-20.0", "a different placement belongs to the provider")
++assert(next(Client.Errors()) == nil)
++
+ print("PASS: BooksOnMap bridge (inert loads, frames fit, homes kept and put back, mid-tween, dragged, saved route card, malformed home, unspanned, right half)")
+--- a/Bridges/Manners/Bridge.lua
++++ b/Bridges/Manners/Bridge.lua
+@@ -69,6 +69,17 @@
+     end
+ end
+ 
++-- Ledger.lua stores a drag in character data. Even a saved position exactly
++-- matching the shipped offsets belongs to the player.
++local ledgerDefault = scaled(40, 40)
++local function ledgerOffsets(frame)
++    local api = _G.MannersAPI
++    local db = type(api) == "table" and type(api.GetDB) == "function" and api:GetDB()
++    local ledger = type(db) == "table" and type(db.char) == "table" and db.char.ledger
++    if type(ledger) == "table" and ledger.window ~= nil then return end
++    return ledgerDefault(frame)
++end
++
+ local prompt = secureButton("MannersPrompt")
+ -- frame name -> { point, relativePoint, x, y }: the addon's own default anchor on UIParent.
+ local fitter = Shared.NewAnchorFitter({
+@@ -80,7 +91,7 @@
+         local toast = type(bar) == "table" and bar.toast
+         return type(toast) == "table" and toast or nil
+     end },
+-    MannersLedger = { "LEFT", "LEFT", 40, 40 },                            -- Ledger.lua Place
++    MannersLedger = { "LEFT", "LEFT", default = ledgerOffsets },                            -- Ledger.lua Place
+     MannersGivenBox = { "TOP", "TOP", 0, -120 },                           -- LedgerBox.lua Place
+     MannersAuthorSeal = { "CENTER", "CENTER", 0, 170 },                    -- Clicks.lua ShowSeal
+     MannersOptions = { "CENTER", "CENTER", 0, 0,                           -- Options/Window/Window.lua Place
+@@ -105,12 +116,83 @@
+ local promptCentre = Shared.NewOwnedFitter("Manners", {
+     MannersPrompt = { "CENTER", "CENTER", default = scaled(0, -140), get = prompt },         -- Prompt/Panel.lua ApplyStyle
+ })
++-- A native clamp changes the displayed rectangle without replacing the prompt's
++-- CENTER point. Its drag handle follows via SetAllPoints. Manners reads the
++-- displayed centre when the player explicitly places the prompt in Move mode.
++local held
++local function paddingInsets(f)
++    local m = API.GetViewportMetrics()
++    if not m or not m.isSpanned or not m.paddedDualDisplay or not m.controllerAimActive
++        or m.topologyStatus ~= "READY" or not API.IsEnabled() or API.IsHUDEditing()
++        or not Shared.Near(m.screenWidth, UIParent:GetWidth())
++        or not Shared.Near(m.gameBottom, 0) or not Shared.Near(m.workspaceBottom, 0)
++        or not Shared.Near(m.gameTop, m.screenHeight) or not Shared.Near(m.workspaceTop, m.screenHeight)
++        or not (Shared.Near(m.gameRight, m.workspaceLeft) or Shared.Near(m.workspaceRight, m.gameLeft)) then return end
++    local api = _G.MannersAPI
++    local profile = type(api) == "table" and type(api.GetProfile) == "function" and api:GetProfile()
++    local p = type(profile) == "table" and profile.prompt
++    if type(p) ~= "table" or p.point ~= "CENTER" or p.relPoint ~= "CENTER"
++        or type(p.x) ~= "number" or type(p.y) ~= "number" or f:GetNumPoints() ~= 1
++        or f:GetParent() ~= UIParent or not f:IsClampedToScreen() then return end
++    local point, parent, relative, x, y = f:GetPoint()
++    local scale, width = f:GetScale(), f:GetWidth()
++    if point ~= "CENTER" or parent ~= UIParent or relative ~= "CENTER"
++        or type(scale) ~= "number" or scale <= 0 or type(width) ~= "number" or width <= 0
++        or not Shared.Near(x * scale, p.x) or not Shared.Near(y * scale, p.y) then return end
++    -- Derive both centres from the unchanged point. Reading GetCenter after
++    -- clamping would release and reacquire the correction every refresh.
++    local left = math.min(m.gameLeft, m.workspaceLeft)
++    local right = math.max(m.gameRight, m.workspaceRight)
++    local raw, half = m.screenWidth / 2 + p.x, width * scale / 2
++    local shown = (left + right) / 2 + p.x
++    if shown - half < left or shown + half > right then return end
++    if raw - half >= right then return 0, (m.screenWidth - shown - half) / scale end
++    if raw + half <= left then return -(shown - half) / scale, 0 end
++end
++
++local function setInsets(f, l, r)
++    f:SetClampRectInsets(l, r, 0, 0)
++    if f:IsClampedToScreen() then
++        f:SetClampedToScreen(false)
++        f:SetClampedToScreen(true)
++    end
++end
++
++local function refreshPadding()
++    if InCombatLockdown() or API.IsGeometryTransitionActive() then return end
++    local f = _G.MannersPrompt
++    if held then
++        local old = held.frame
++        if old:IsForbidden() then return end
++        local l, r, t, b = old:GetClampRectInsets()
++        if not Shared.Near(l, held.l) or not Shared.Near(r, held.r) or t ~= 0 or b ~= 0 then
++            held = nil
++            return
++        end
++        local nl, nr
++        if old == f then nl, nr = paddingInsets(old) end
++        if Shared.Near(nl, l) and Shared.Near(nr, r) then return end
++        setInsets(old, 0, 0)
++        held = nil
++    end
++    if not f or f:IsForbidden() or not API.HasBridgeMethods("Manners", "promptClamp", f,
++        "GetClampRectInsets", "SetClampRectInsets", "IsClampedToScreen", "SetClampedToScreen",
++        "GetScale", "GetWidth", "GetPoint", "GetNumPoints", "GetParent") then return end
++    local l, r, t, b = f:GetClampRectInsets()
++    if l ~= 0 or r ~= 0 or t ~= 0 or b ~= 0 then return end
++    local nl, nr = paddingInsets(f)
++    if not nl then return end
++    held = { frame = f, l = nl, r = nr }
++    setInsets(f, nl, nr)
++end
++
+ local bridge = {}
+ 
+ function bridge:Refresh(reason)
+     fitter:Refresh()
+     promptMinimap:Refresh()
+     promptCentre:Refresh()
++    API.CallBridgeFeature("Manners", "padding", refreshPadding)
+ end
+ 
+ function bridge:GetDiagnostics()
+--- a/tests/bridge-manners.lua
++++ b/tests/bridge-manners.lua
+@@ -141,6 +141,27 @@
+ Expect(ledger, "LEFT>LEFT 2600.0,40.0", "the ledger must follow the game to the right half")
+ Expect(prompt, "CENTER>CENTER 1024.0,-112.0", "the prompt must follow the game to the right half")
+ Expect(bar.toast, "BOTTOM>BOTTOM 1280.0,36.0", "the toast must follow the game to the right half")
++-- Ledger defaults are stored in screen units, then divided by the live scale.
++local db = MannersAPI:GetDB()
++db.char = { ledger = {} }
++ledger:SetScale(1.25)
++ledger:ClearAllPoints()
++ledger:SetPoint("LEFT", UIParent, "LEFT", 32, 32)
++Client.Tick()
++Expect(ledger, "LEFT>LEFT 2080.0,32.0", "scaled ledger follows the game edge")
++Client.spanned = false
++Client.Tick()
++Expect(ledger, "LEFT>LEFT 32.0,32.0", "scaled ledger releases to provider units")
++db.char.ledger.window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 40 }
++Client.spanned = true
++Client.Tick()
++Expect(ledger, "LEFT>LEFT 32.0,32.0", "saved ledger resembling the default is custom")
++db.char.ledger.window = nil
++ledger:ClearAllPoints()
++ledger:SetPoint("LEFT", UIParent, "LEFT", 88, 44)
++Client.Tick()
++Expect(ledger, "LEFT>LEFT 88.0,44.0", "dragged ledger stays put")
++
+ Client.rect = { 0, 0, 2560, 1440 }
+ Client.Tick()
+ 
+@@ -208,4 +229,64 @@
+ assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+ _G.MannersAPI = nil
+ 
++-- The aligned window is three monitors wide. The invisible third changes
++-- sides. The prompt retains its original anchor even while clamped.
++Client.Reset({ loaded = { Manners = true }, width = 7680 })
++Client.LoadOffhand()
++local api = Client.addon.API
++local metrics = {isSpanned=true, topologyStatus="READY", paddedDualDisplay=true,
++    controllerAimActive=true, screenWidth=7680, screenHeight=1440,
++    gameLeft=2560, gameRight=5120, gameBottom=0, gameTop=1440,
++    workspaceLeft=0, workspaceRight=2560, workspaceBottom=0, workspaceTop=1440}
++api.GetViewportMetrics = function() return metrics end
++api.IsEnabled = function() return true end
++api.IsHUDEditing = function() return false end
++Client.rect = {2560,0,5120,1440}
++local placed = Prompt(1.25)
++local profile = { prompt = { point="CENTER", relPoint="CENTER", x=1800, y=-200 } }
++_G.MannersAPI = { GetProfile=function() return profile end }
++local insets, changes = {0,0,0,0}, 0
++function placed:GetClampRectInsets() assert(not Client.combat); return unpack(insets) end
++function placed:SetClampRectInsets(...) assert(not Client.combat); changes=changes+1; insets={...} end
++function placed:IsClampedToScreen() return true end
++function placed:SetClampedToScreen() assert(not Client.combat) end
++placed:SetSize(200,40)
++ApplyStyle(placed,profile.prompt)
++Client.Load(PATH)
++Client.Tick()
++assert(insets[1]==0 and insets[2]==(7680-4360-125)/1.25, "hidden right prompt projects to its ordinary span centre")
++local count = changes
++Client.Tick()
++assert(changes==count and profile.prompt.x==1800, "stable fit must leave the profile alone")
++Expect(placed,"CENTER>CENTER 1440.0,-160.0","the saved point is untouched")
++Client.combat=true
++metrics.workspaceLeft,metrics.workspaceRight=5120,7680
++Client.Tick()
++assert(changes==count,"no clamp change in combat")
++Client.combat=false
++Client.Tick()
++assert(insets[2]==0,"visible custom prompt must be released after combat")
++profile.prompt.x=-1800
++ApplyStyle(placed,profile.prompt)
++Client.Tick()
++assert(insets[1]==-(3320-125)/1.25 and insets[2]==0,"mirror the correction on left padding")
++placed:ClearAllPoints()
++placed:SetPoint("CENTER",UIParent,"BOTTOMLEFT",400,400)
++Client.Tick()
++assert(insets[1]==0,"release when drag takes over")
++ApplyStyle(placed,profile.prompt)
++Client.Tick()
++assert(insets[1]<0)
++metrics.controllerAimActive=false
++Client.Tick()
++assert(insets[1]==0,"ordinary span releases padding")
++metrics.controllerAimActive=true
++Client.Tick()
++insets={-20,0,0,0}
++Client.Tick()
++Client.Tick()
++assert(insets[1]==-20,"do not take over another inset")
++assert(next(Client.Errors())==nil)
++_G.MannersAPI=nil
++
+ print("PASS: Manners bridge (inert loads, prompt places and scale, windows fit, toast get, combat, options save, placed and dragged, ask layer and spot left alone, no API, unspanned, right half)")
+--- a/Bridges/Manners/README.md
++++ b/Bridges/Manners/README.md
+@@ -6,8 +6,7 @@
+ is inert (no frame, hook or timer) unless Manners (folder `Manners`, `Manners_Camelot.toc`) is
+ loaded on the Forever client.
+ 
+-**Untested in game.** This bridge was written from Manners' source and has only run against
+-Offhand's mock client. The parts most at risk:
++The remaining areas of risk include the following.
+ 
+ - The combat cards and fight buttons of Manners: Combat (and a consumables button attached to
+   the prompt) are not moved with the prompt; see below. Until the end of the first fight after
+@@ -28,7 +27,8 @@
+ - `MannersSupplies`, the consumables button of Manners: My Buffs while it is not attached to the
+   prompt (`BOTTOM -170,300`).
+ - `MannersCombatPromptMover`, the move bar (`TOP 0,-14`), and its unnamed toast (`BOTTOM 0,36`).
+-- `MannersLedger` (`LEFT 40,40`, 40 from the left edge of the whole span), `MannersGivenBox`
++- `MannersLedger` (the default `LEFT 40,40` divided by the ledger scale, provided
++  the character has no saved ledger window), `MannersGivenBox`
+   (`TOP 0,-120`), `MannersAuthorSeal` (`CENTER 0,170`), `MannersOptions`, `MannersBugReport` and
+   `MannersLinks` (`CENTER 0,0`).
+ - Each moves to the same spot of the game rectangle while still at the addon's default (or where
+@@ -42,7 +42,12 @@
+ 
+ ## What it leaves alone
+ 
+-- A prompt, button or window the player placed: other offsets or another point pair.
++- Custom placements remain authoritative. With Align Gamepad Aim and adjacent full-height
++  displays, a saved CENTER prompt can fall entirely in invisible padding. If the same offset
++  fits on the visible span, Offhand applies a temporary screen clamp outside combat. The
++  anchor and saved offsets are unchanged. The editor follows the displayed prompt. Enter,
++  Set or a nudge in Manners can explicitly save both displayed coordinates, even when
++  editing one axis. A pre-existing custom clamp takes precedence.
+ - `MannersPromptSpot`, the frame the combat cards, the fight buttons and an attached consumables
+   button hang on. Manners puts it on the prompt's centre in absolute coordinates whenever the
+   prompt's style is applied and at the end of every fight. It has no fixed default the shared
+@@ -72,4 +77,7 @@
+ - Read from source against github.com/fpsacha/Manners commit 81b3d8b (toc version 1.15.25,
+   `Manners_Camelot.toc`, Interface 16001; the module folders `Manners_Combat`, `Manners_MyBuffs`,
+   `Manners_Pets`, `Manners_Services` and `Manners_Achievements`). Not run in a live client.
+-- Automated tests pass (tests/bridge-manners.lua). Live Forever QA is pending.
++- See `tests/bridge-manners.lua`. On Forever 1.60.1.71619 with Manners 1.17.3, the
++  options window, default ledger and prompt editor were checked out of combat on
++  both Mainhand sides with Align Gamepad Aim on and off. Combat and physical resizing
++  were outside this check.
+--- a/Bridges/BooksOnMap/README.md
++++ b/Bridges/BooksOnMap/README.md
+@@ -7,6 +7,11 @@
+ Forever client.
+ 
+ ## What it does
++
++- The 3.0 intro resets its CENTER point when it opens and on each step as it shrinks
++  onto the library. Offhand watches this default separately. A command post-hook
++  picks up the first replay. A short discovery check covers a pending first-run intro.
++  The animation, guide choices and any different anchor stay under Books' control.
+ 
+ - `BooksOnMapForeverToast` (`TOP 0,-150`), `BooksOnMapForeverRoute` (route card, `TOP 0,-120`
+   until the player drags it), `BooksOnMapForeverOptions` (`CENTER 0,0`),
+@@ -38,4 +43,6 @@
+ - Contributed by Kintrok (@DCtheGeek).
+ - Read from source against github.com/EfkaBz/Books-on-Map-Forever commit fc9b1331 (version
+   2.4.6, `Books_on_map_Forever.toc`, Interface 16001). Not run in a live client.
+-- Automated tests pass (tests/bridge-booksonmap.lua). Live Forever QA is pending.
++- See `tests/bridge-booksonmap.lua`. On Forever 1.60.1.71619 with Books 3.0.0,
++  live checks covered the intro, Skip, replay, the closing animation, library and update
++  window. Routes and reward actions were outside this pass.

@@ -1,0 +1,481 @@
+candidate,configuration,editor,layout,element,left_px,bottom_px,width_px,height_px,alpha,inside_mainhand
+qa9t-grid2,normal,Blizzard,Modern,sel.PossessActionBar,3090.56,269.06,81.37,39.38,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MainActionBar,3051.19,2.62,737.63,59.06,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MultiBarBottomLeft,3080.06,115.50,737.63,59.06,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MultiBarRight,5054.38,250.12,59.06,737.63,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MultiBarLeft,4988.75,250.12,59.06,737.63,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MultiBarBottomRight,3846.56,115.50,737.63,59.06,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.PetActionBar,3090.56,224.44,417.38,39.38,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.StanceBar,3090.56,179.81,123.38,39.38,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MinimapCluster,4761.69,1068.56,358.31,371.44,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.DurabilityFrame,4906.06,572.44,76.13,98.44,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MainMenuBarVehicleLeaveButton,3090.56,313.69,42.00,42.00,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.LootFrame,3694.00,540.12,288.75,380.63,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.EssentialCooldownViewer,3712.69,270.38,254.62,65.62,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.UtilityCooldownViewer,3746.81,217.88,186.37,39.38,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.BuffBarCooldownViewer,4174.69,564.38,433.13,82.69,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.BuffIconCooldownViewer,3275.62,349.13,1128.75,52.50,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.PersonalResourceDisplayFrame,3170.63,498.75,262.50,107.62,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.GameTooltipDefaultContainer,4780.06,111.56,328.12,196.88,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.BossTargetFrameContainer,4701.31,684.00,280.87,400.31,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.TargetFrame,4260.00,351.75,252.00,86.62,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.PetFrame,3269.72,304.50,147.00,52.50,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.FocusFrame,4542.19,365.53,189.00,64.97,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.PlayerFrame,3168.00,351.75,252.00,86.62,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.PartyFrame,2588.88,926.81,157.50,320.25,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.CompactRaidFrameContainer,2588.88,942.56,257.25,307.13,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.BuffFrame,4260.31,1249.69,505.31,177.19,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.DebuffFrame,4398.12,1118.44,367.50,118.13,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.ExternalDefensivesFrame,3587.34,1348.13,505.31,59.06,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.QueueStatusButton,4835.19,1115.81,59.06,59.06,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.MicroMenuContainer,3794.72,7.88,396.37,52.50,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.26.1,2922.56,0.00,123.38,115.50,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.26.2,4618.97,0.00,123.38,115.50,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.BagsBar,4200.28,2.62,413.44,59.06,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.LossOfControlFrame,2392.00,645.19,336.00,149.62,1.00000,false
+qa9t-grid2,normal,Blizzard,Modern,sel.MainStatusTrackingBarContainer,3051.19,87.94,1564.50,22.31,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.SecondaryStatusTrackingBarContainer,3051.19,66.94,1564.50,22.31,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.SwingTimerMainHandFrame,3560.44,504.00,559.13,39.38,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.SwingTimerOffHandFrame,3560.44,459.38,559.13,39.38,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.SwingTimerRangedFrame,3560.44,414.75,559.13,39.38,1.00000,true
+qa9t-grid2,normal,Blizzard,Modern,sel.PlayerCastingBarFrame,3703.50,565.69,273.00,30.19,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.PossessActionBar,3090.56,269.06,81.37,39.38,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MainActionBar,3051.19,2.62,737.63,59.06,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MultiBarBottomLeft,3080.06,115.50,737.63,59.06,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MultiBarRight,5054.38,250.12,59.06,737.63,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MultiBarLeft,4988.75,250.12,59.06,737.63,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MultiBarBottomRight,3846.56,115.50,737.63,59.06,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.PetActionBar,3090.56,224.44,417.38,39.38,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.StanceBar,3090.56,179.81,123.38,39.38,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MinimapCluster,4761.69,1068.56,358.31,371.44,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.DurabilityFrame,4906.06,572.44,76.13,98.44,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MainMenuBarVehicleLeaveButton,3090.56,313.69,42.00,42.00,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.LootFrame,3694.00,540.12,288.75,380.63,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.EssentialCooldownViewer,3712.69,270.38,254.62,65.62,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.UtilityCooldownViewer,3746.81,217.88,186.37,39.38,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.BuffBarCooldownViewer,4174.69,564.38,433.13,82.69,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.BuffIconCooldownViewer,3275.62,349.13,1128.75,52.50,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.PersonalResourceDisplayFrame,3170.63,498.75,262.50,107.62,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.GameTooltipDefaultContainer,4780.06,111.56,328.12,196.88,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.BossTargetFrameContainer,4701.31,684.00,280.87,400.31,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.TargetFrame,4260.00,351.75,252.00,86.62,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.PetFrame,3269.72,304.50,147.00,52.50,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.FocusFrame,4542.19,365.53,189.00,64.97,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.PlayerFrame,3168.00,351.75,252.00,86.62,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.PartyFrame,2588.88,926.81,157.50,320.25,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.CompactRaidFrameContainer,2588.88,942.56,257.25,307.13,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.BuffFrame,4260.31,1249.69,505.31,177.19,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.DebuffFrame,4398.12,1118.44,367.50,118.13,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.ExternalDefensivesFrame,3587.34,1348.13,505.31,59.06,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.QueueStatusButton,4835.19,1115.81,59.06,59.06,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MicroMenuContainer,3794.72,7.88,396.37,52.50,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.26.1,2922.56,0.00,123.38,115.50,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.26.2,4618.97,0.00,123.38,115.50,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.BagsBar,4200.28,2.62,413.44,59.06,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.LossOfControlFrame,3672.00,645.19,336.00,149.62,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.MainStatusTrackingBarContainer,3051.19,87.94,1564.50,22.31,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.SecondaryStatusTrackingBarContainer,3051.19,66.94,1564.50,22.31,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.SwingTimerMainHandFrame,3560.44,504.00,559.13,39.38,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.SwingTimerOffHandFrame,3560.44,459.38,559.13,39.38,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.SwingTimerRangedFrame,3560.44,414.75,559.13,39.38,1.00000,true
+qa9u,normal,Blizzard,Modern,sel.PlayerCastingBarFrame,3703.50,565.69,273.00,30.19,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.main,3577.50,34.12,525.00,41.34,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.bar2,3577.50,78.09,525.00,41.34,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.left,3284.81,34.12,261.19,85.31,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.right,4134.00,34.12,261.19,85.31,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.stance,3577.50,127.31,76.13,23.63,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.pet,3842.63,127.31,259.88,23.63,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.possess,3815.06,127.31,49.87,23.63,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.leave,3530.25,34.12,42.00,42.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.actionbars.totemtimers,3581.96,337.33,196.87,52.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.bags.bag,3529.23,0.00,563.06,812.44,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.bags.bank,4411.25,997.87,708.75,196.87,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.bags.viewer,3485.58,1067.25,708.75,215.25,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.buffs.reminders,3643.12,936.56,393.75,91.87,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.buffs.buff,4405.75,1336.19,346.50,49.88,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.buffs.debuff,4342.75,1031.44,409.50,59.06,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.chat,2560.00,0.00,941.31,736.56,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.infopanel,4778.50,1043.25,325.75,381.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.procs.anchor,3420.00,300.00,840.00,840.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.qol.afk,3868.80,588.75,446.25,262.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.qol.flight,3630.00,1227.38,420.00,97.12,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.qol.loot,4673.75,262.50,393.75,262.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.qol.levelup,3498.75,1148.63,682.50,136.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.qol.zone,3603.75,1135.50,472.50,105.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.qol.rep,3669.38,1139.44,341.25,97.12,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.quests.tracker,4793.06,828.00,296.62,210.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.quests.progress,3669.38,1224.75,341.25,94.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.tooltip,4857.50,0.00,262.50,105.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.player,3444.24,293.14,246.00,56.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.target,3989.66,293.14,246.00,56.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.targettarget,4298.66,307.14,124.00,28.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.pet,3441.81,242.21,124.00,31.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.pettarget,3254.81,243.71,124.00,28.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.focus,4642.66,466.86,200.00,44.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.focustarget,4905.66,474.86,124.00,28.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.arena,4604.19,717.38,200.81,212.62,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.raid,2586.25,960.75,193.25,190.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.party,2651.88,626.69,224.00,325.63,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.leader,2742.25,1376.81,21.00,57.75,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.unitframes.pull,3714.00,889.05,252.00,134.40,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.welcome,3446.25,882.75,787.50,68.25,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.LootFrame,2560.00,900.56,341.25,393.75,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.LossOfControlFrame,3671.95,681.94,336.00,76.12,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.MirrorTimerContainer,2415.62,1269.38,288.75,39.37,1.00000,false
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.TalkingHeadFrame,-0.00,1236.56,748.12,203.44,1.00000,false
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.GroupLootContainer,3643.13,457.50,393.75,131.25,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.AlertFrame,3656.25,122.06,367.50,105.00,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.UIWidgetTopCenterContainerFrame,3708.75,1387.50,262.50,52.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.UIWidgetBelowMinimapContainerFrame,4510.75,985.50,262.50,52.50,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.UIErrorsFrame,3504.00,1201.12,672.00,78.75,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.TicketStatusFrame,2560.03,0.00,273.00,98.44,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.game.ChatAlertFrame,2560.00,720.31,328.13,65.63,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.combattext.hits,3472.50,741.00,236.25,36.75,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.combattext.heals,3971.25,741.00,236.25,36.75,1.00000,true
+qa9u,DaylightUI,suite,DaylightUI copy,dui.combattext.notes,3721.87,977.25,236.25,36.75,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.PossessActionBar,1810.56,269.06,81.38,39.38,1.00000,false
+qa9u,DefaultUI++,Blizzard,Modern,sel.EssentialCooldownViewer,3712.69,485.25,254.62,65.63,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.UtilityCooldownViewer,3746.81,433.50,186.38,39.38,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.BuffBarCooldownViewer,3078.75,553.88,433.13,82.69,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.BuffIconCooldownViewer,3275.62,564.38,1128.75,52.50,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.PersonalResourceDisplayFrame,3170.63,498.75,262.50,107.62,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.SwingTimerMainHandFrame,3560.44,332.06,559.13,39.38,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.SwingTimerOffHandFrame,3560.44,287.44,559.13,39.38,1.00000,true
+qa9u,DefaultUI++,Blizzard,Modern,sel.SwingTimerRangedFrame,3560.44,242.81,559.13,39.38,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.PossessActionBar,3090.56,269.06,81.37,39.38,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.MainActionBar,3051.19,2.62,737.63,59.06,0.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.MinimapCluster,4761.69,1068.56,358.31,371.44,0.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.ChatFrame1,2596.37,225.87,639.19,343.88,0.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.DurabilityFrame,5037.31,985.87,76.13,98.44,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.MainMenuBarVehicleLeaveButton,3090.56,313.69,42.00,42.00,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.LootFrame,3694.00,540.12,288.75,380.63,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.EssentialCooldownViewer,3710.00,371.00,260.00,65.00,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.UtilityCooldownViewer,3740.00,326.00,200.00,40.00,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.BuffBarCooldownViewer,0.00,1357.31,433.13,82.69,1.00000,false
+qa9u,EllesmereUI,Blizzard,Modern,sel.BuffIconCooldownViewer,3280.87,237.54,1118.25,52.00,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.PersonalResourceDisplayFrame,3170.63,498.75,262.50,107.62,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.GameTooltipDefaultContainer,4780.06,111.56,328.12,196.88,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.BuffFrame,4260.31,1249.69,505.31,177.19,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.DebuffFrame,4398.12,1118.44,367.50,118.13,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.ExternalDefensivesFrame,3587.34,1348.13,505.31,59.06,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.ObjectiveTrackerFrame,4732.81,161.44,380.62,791.63,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.QueueStatusButton,4772.50,1100.80,59.06,59.06,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.MicroMenuContainer,3794.72,7.88,396.37,52.50,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.26.1,2922.56,0.00,123.38,115.50,0.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.26.2,4618.97,0.00,123.38,115.50,0.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.BagsBar,4200.28,2.62,413.44,59.06,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.LossOfControlFrame,3672.00,645.19,336.00,149.62,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.MainStatusTrackingBarContainer,3051.19,87.94,1564.50,22.31,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.SecondaryStatusTrackingBarContainer,3051.19,66.94,1564.50,22.31,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.SwingTimerMainHandFrame,3560.44,391.91,559.13,39.38,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.SwingTimerOffHandFrame,3560.44,347.29,559.13,39.38,1.00000,true
+qa9u,EllesmereUI,Blizzard,Modern,sel.SwingTimerRangedFrame,3560.44,302.66,559.13,39.38,1.00000,true
+disabled,DefaultUI++,Blizzard,Modern,sel.PossessActionBar,1874.80,246.00,74.40,36.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.EssentialCooldownViewer,2443.60,446.00,232.80,60.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.UtilityCooldownViewer,2474.80,398.00,170.40,36.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.BuffBarCooldownViewer,1864.00,450.00,396.00,75.60,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.BuffIconCooldownViewer,2044.00,518.00,1032.00,48.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.PersonalResourceDisplayFrame,1948.00,456.00,240.00,98.40,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.SwingTimerMainHandFrame,2304.40,303.60,511.20,36.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.SwingTimerOffHandFrame,2304.40,262.80,511.20,36.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,sel.SwingTimerRangedFrame,2304.40,222.00,511.20,36.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,live.FormwiseFrame,2023.60,308.40,148.80,24.00,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,live.FormwiseIcons,2023.60,277.20,60.00,28.80,1.00000,false
+disabled,DefaultUI++,Blizzard,Modern,live.DefaultUIPlusPlusUnitPlayer,3236.00,300.00,243.60,84.00,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.PossessActionBar,3090.56,269.06,81.37,39.38,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MainActionBar,3051.19,2.62,737.63,59.06,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MultiBarBottomLeft,3080.06,115.50,737.63,59.06,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MultiBarRight,5054.38,250.12,59.06,737.63,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MultiBarLeft,4988.75,250.12,59.06,737.63,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MultiBarBottomRight,3846.56,115.50,737.63,59.06,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.PetActionBar,3090.56,224.44,417.38,39.38,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.StanceBar,3090.56,179.81,123.38,39.38,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MinimapCluster,4761.69,1068.56,358.31,371.44,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.DurabilityFrame,4906.06,572.44,76.13,98.44,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MainMenuBarVehicleLeaveButton,3090.56,313.69,42.00,42.00,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.LootFrame,3694.00,540.12,288.75,380.63,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.EssentialCooldownViewer,3712.69,270.38,254.62,65.62,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.UtilityCooldownViewer,3746.81,217.88,186.37,39.38,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.BuffBarCooldownViewer,4174.69,564.38,433.13,82.69,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.BuffIconCooldownViewer,3275.62,349.13,1128.75,52.50,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.PersonalResourceDisplayFrame,3170.63,498.75,262.50,107.62,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.GameTooltipDefaultContainer,4780.06,111.56,328.12,196.88,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.BossTargetFrameContainer,4701.31,684.00,280.87,400.31,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.TargetFrame,4260.00,351.75,252.00,86.62,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.PetFrame,3269.72,304.50,147.00,52.50,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.FocusFrame,4542.19,365.53,189.00,64.97,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.PlayerFrame,3168.00,351.75,252.00,86.62,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.PartyFrame,2588.88,926.81,157.50,320.25,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.CompactRaidFrameContainer,2588.88,942.56,257.25,307.13,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.BuffFrame,4260.31,1249.69,505.31,177.19,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.DebuffFrame,4398.12,1118.44,367.50,118.13,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.ExternalDefensivesFrame,3587.34,1348.13,505.31,59.06,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.QueueStatusButton,4835.19,1115.81,59.06,59.06,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MicroMenuContainer,3794.72,7.88,396.37,52.50,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.26.1,2922.56,0.00,123.38,115.50,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.26.2,4618.97,0.00,123.38,115.50,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.BagsBar,4200.28,2.62,413.44,59.06,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.LossOfControlFrame,3672.00,645.19,336.00,149.62,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.MainStatusTrackingBarContainer,3051.19,87.94,1564.50,22.31,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.SecondaryStatusTrackingBarContainer,3051.19,66.94,1564.50,22.31,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.SwingTimerMainHandFrame,3560.44,504.00,559.13,39.38,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.SwingTimerOffHandFrame,3560.44,459.38,559.13,39.38,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.SwingTimerRangedFrame,3560.44,414.75,559.13,39.38,1.00000,true
+qa9v,normal,Blizzard,Modern,sel.PlayerCastingBarFrame,3703.50,565.69,273.00,30.19,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.main,3577.50,34.12,525.00,41.34,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.bar2,3577.50,78.09,525.00,41.34,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.left,3284.81,34.12,261.19,85.31,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.right,4134.00,34.12,261.19,85.31,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.stance,3577.50,127.31,76.13,23.63,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.pet,3842.63,127.31,259.88,23.63,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.possess,3815.06,127.31,49.87,23.63,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.leave,3530.25,34.12,42.00,42.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.actionbars.totemtimers,3581.96,337.33,196.87,52.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.bags.bag,3529.23,0.00,563.06,812.44,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.bags.bank,4411.25,997.87,708.75,196.87,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.bags.viewer,3485.58,1067.25,708.75,215.25,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.buffs.reminders,3643.12,936.56,393.75,91.87,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.buffs.buff,4405.75,1336.19,346.50,49.88,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.buffs.debuff,4342.75,1031.44,409.50,59.06,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.chat,2560.00,0.00,941.31,736.56,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.infopanel,4778.50,1043.25,325.75,381.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.procs.anchor,3420.00,300.00,840.00,840.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.qol.afk,3868.80,588.75,446.25,262.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.qol.flight,3630.00,1227.38,420.00,97.12,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.qol.loot,4673.75,262.50,393.75,262.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.qol.levelup,3498.75,1148.63,682.50,136.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.qol.zone,3603.75,1135.50,472.50,105.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.qol.rep,3669.38,1139.44,341.25,97.12,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.quests.tracker,4793.06,828.00,296.62,210.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.quests.progress,3669.38,1224.75,341.25,94.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.tooltip,4857.50,0.00,262.50,105.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.player,3444.24,293.14,246.00,56.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.target,3989.66,293.14,246.00,56.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.targettarget,4298.66,307.14,124.00,28.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.pet,3441.81,242.21,124.00,31.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.pettarget,3254.81,243.71,124.00,28.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.focus,4642.66,466.86,200.00,44.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.focustarget,4905.66,474.86,124.00,28.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.arena,4604.19,717.38,200.81,212.62,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.raid,2586.25,960.75,193.25,190.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.party,2651.88,626.69,224.00,325.63,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.leader,2742.25,1376.81,21.00,57.75,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.unitframes.pull,3714.00,889.05,252.00,134.40,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.welcome,3446.25,882.75,787.50,68.25,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.LootFrame,2560.00,900.56,341.25,393.75,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.LossOfControlFrame,3672.00,681.94,336.00,76.12,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.MirrorTimerContainer,3695.58,1269.38,288.75,39.37,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.TalkingHeadFrame,3465.94,126.00,748.13,203.44,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.GroupLootContainer,3643.13,457.50,393.75,131.25,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.AlertFrame,3656.25,122.06,367.50,105.00,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.UIWidgetTopCenterContainerFrame,3708.75,1387.50,262.50,52.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.UIWidgetBelowMinimapContainerFrame,4510.75,985.50,262.50,52.50,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.UIErrorsFrame,3504.00,1201.12,672.00,78.75,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.TicketStatusFrame,2560.03,0.00,273.00,98.44,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.game.ChatAlertFrame,2560.00,720.31,328.13,65.63,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.combattext.hits,3472.50,741.00,236.25,36.75,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.combattext.heals,3971.25,741.00,236.25,36.75,1.00000,true
+qa9v,DaylightUI,suite,Modern,dui.combattext.notes,3721.87,977.25,236.25,36.75,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.main,3577.50,34.12,525.00,41.34,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.bar2,3577.50,78.09,525.00,41.34,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.left,3284.81,34.12,261.19,85.31,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.right,4134.00,34.12,261.19,85.31,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.stance,3577.50,127.31,76.13,23.63,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.pet,3842.63,127.31,259.88,23.63,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.possess,3815.06,127.31,49.87,23.63,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.leave,3530.25,34.12,42.00,42.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.actionbars.totemtimers,3581.96,337.33,196.87,52.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.bags.bag,3529.23,0.00,563.06,812.44,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.bags.bank,4411.25,997.87,708.75,196.87,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.bags.viewer,3485.58,1067.25,708.75,215.25,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.buffs.reminders,3643.12,936.56,393.75,91.87,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.buffs.buff,4405.75,1336.19,346.50,49.88,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.buffs.debuff,4342.75,1031.44,409.50,59.06,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.chat,2560.00,0.00,941.31,736.56,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.infopanel,4778.50,1043.25,325.75,381.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.procs.anchor,3420.00,300.00,840.00,840.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.qol.afk,3868.80,588.75,446.25,262.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.qol.flight,3630.00,1227.38,420.00,97.12,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.qol.loot,4673.75,262.50,393.75,262.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.qol.levelup,3498.75,1148.63,682.50,136.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.qol.zone,3603.75,1135.50,472.50,105.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.qol.rep,3669.38,1139.44,341.25,97.12,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.quests.tracker,4793.06,828.00,296.62,210.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.quests.progress,3669.38,1224.75,341.25,94.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.tooltip,4857.50,0.00,262.50,105.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.player,3444.24,293.14,246.00,56.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.target,3989.66,293.14,246.00,56.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.targettarget,4298.66,307.14,124.00,28.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.pet,3441.81,242.21,124.00,31.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.pettarget,3254.81,243.71,124.00,28.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.focus,4642.66,466.86,200.00,44.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.focustarget,4905.66,474.86,124.00,28.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.arena,4604.19,717.38,200.81,212.62,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.raid,2586.25,960.75,193.25,190.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.party,2651.88,626.69,224.00,325.63,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.leader,2742.25,1376.81,21.00,57.75,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.unitframes.pull,3714.00,889.05,252.00,134.40,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.welcome,3446.25,882.75,787.50,68.25,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.LootFrame,2560.00,900.56,341.25,393.75,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.LossOfControlFrame,3671.95,681.94,336.00,76.12,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.MirrorTimerContainer,3695.58,1269.38,288.75,39.37,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.TalkingHeadFrame,3465.94,126.00,748.13,203.44,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.GroupLootContainer,3643.13,457.50,393.75,131.25,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.AlertFrame,3656.25,122.06,367.50,105.00,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.UIWidgetTopCenterContainerFrame,3708.75,1387.50,262.50,52.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.UIWidgetBelowMinimapContainerFrame,4510.75,985.50,262.50,52.50,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.UIErrorsFrame,3504.00,1201.12,672.00,78.75,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.TicketStatusFrame,2560.03,0.00,273.00,98.44,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.game.ChatAlertFrame,2560.00,720.31,328.13,65.63,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.combattext.hits,3472.50,741.00,236.25,36.75,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.combattext.heals,3971.25,741.00,236.25,36.75,1.00000,true
+qa9v,DaylightUI,suite,DaylightUI copy,dui.combattext.notes,3721.87,977.25,236.25,36.75,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.PetActionBar,3852.03,127.31,250.42,23.63,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.PlayerCastingBarFrame,3703.50,249.38,273.00,30.19,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.BossTargetFrameContainer,4832.56,698.44,280.87,400.31,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.BuffFrame,4260.31,1249.69,505.31,177.19,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.DebuffFrame,4398.12,1118.44,367.50,118.13,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.ExternalDefensivesFrame,3587.29,1348.13,505.31,59.06,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.ChatFrame1,2536.50,-23.50,979.13,788.81,1.00000,false
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.MainMenuBarVehicleLeaveButton,3530.25,34.12,42.00,42.00,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.LootFrame,3694.00,540.12,288.75,380.63,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.GameTooltipDefaultContainer,4446.33,553.88,328.12,196.88,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.ObjectiveTrackerFrame,4707.88,64.11,380.62,1050.00,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.DurabilityFrame,4697.12,939.56,76.13,98.44,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.EssentialCooldownViewer,3712.64,238.88,254.62,65.62,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.UtilityCooldownViewer,3746.81,45.94,186.37,39.38,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.BuffIconCooldownViewer,3275.58,300.00,1128.75,52.50,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.BuffBarCooldownViewer,4174.64,564.38,433.13,82.69,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.PersonalResourceDisplayFrame,3170.58,498.75,262.50,107.62,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.QueueStatusButton,4793.06,1085.38,29.53,29.53,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.LossOfControlFrame,3671.95,645.19,336.00,149.62,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.SwingTimerMainHandFrame,3560.44,187.69,559.13,39.38,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.SwingTimerOffHandFrame,3560.44,143.06,559.13,39.38,1.00000,true
+qa9v,DaylightUI,Blizzard,DaylightUI copy,sel.SwingTimerRangedFrame,3560.44,98.44,559.13,39.38,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.player,3167.88,337.56,254.63,100.41,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.target,4260.28,337.72,250.69,99.75,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.focus,4571.50,338.06,250.69,99.75,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.pet,3233.88,274.41,152.25,55.12,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.targettarget,4382.87,425.41,152.25,55.12,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.boss,4581.50,974.69,250.69,118.13,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.targetCastbar,4260.78,317.09,251.00,18.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.focusCastbar,4572.00,317.44,251.00,18.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.MainBar,3056.09,1.97,732.81,59.06,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.Bar2,3102.09,93.97,732.81,59.06,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.Bar3,3848.09,93.97,732.81,59.06,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.Bar4,5053.97,252.09,59.06,732.81,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.StanceBar,3113.00,157.00,126.00,40.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.PetBar,3112.78,202.81,413.44,39.38,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.QueueStatus,4761.25,1057.90,59.06,59.06,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.EBS_Minimap,4820.32,1116.96,267.75,266.77,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.RF_RaidFrames,2823.00,523.00,656.00,395.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.RF_PartyFrames,3085.00,522.50,164.00,395.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.ERB_CastBar,3673.97,618.94,332.06,43.31,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.EQT_Tracker,4684.25,56.63,363.56,1008.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.CDM_buffs,3759.00,443.00,162.00,52.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.CDM_cooldowns,3710.00,371.00,260.00,65.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.CDM_utility,3740.00,326.00,200.00,40.00,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.EABR_Reminders,3778.31,945.09,123.38,74.81,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.ECHAT_MainChat,2638.37,532.87,564.38,223.13,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.ECHAT_BNToast,2573.00,806.44,328.13,65.63,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.EUI_TooltipAnchor,4726.69,233.72,367.50,216.56,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.EBS_ShardTransfer,2611.50,543.69,328.13,65.63,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.EDM_Win1,4168.87,165.37,492.19,196.88,1.00000,true
+qa9v,EllesmereUI,suite,Modern,eui.EUI_FlightTimer,3643.12,1013.06,393.75,70.88,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.PossessActionBar,3090.56,269.06,81.37,39.38,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.MainActionBar,3051.19,2.62,737.63,59.06,0.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.MinimapCluster,4761.69,1068.56,358.31,371.44,0.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.ChatFrame1,2596.37,225.87,639.19,343.88,0.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.DurabilityFrame,5037.31,985.87,76.13,98.44,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.MainMenuBarVehicleLeaveButton,3090.56,313.69,42.00,42.00,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.LootFrame,3694.00,540.12,288.75,380.63,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.EssentialCooldownViewer,3710.00,371.00,260.00,65.00,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.UtilityCooldownViewer,3740.00,326.00,200.00,40.00,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.BuffBarCooldownViewer,0.00,1357.31,433.13,82.69,0.00000,false
+qa9v,EllesmereUI,Blizzard,Modern,sel.BuffIconCooldownViewer,3280.87,237.54,1118.25,52.00,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.PersonalResourceDisplayFrame,3170.63,498.75,262.50,107.62,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.GameTooltipDefaultContainer,4780.06,111.56,328.12,196.88,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.BuffFrame,4260.31,1249.69,505.31,177.19,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.DebuffFrame,4398.12,1118.44,367.50,118.13,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.ExternalDefensivesFrame,3587.34,1348.13,505.31,59.06,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.ObjectiveTrackerFrame,4732.81,161.44,380.62,791.63,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.QueueStatusButton,4772.50,1100.80,59.06,59.06,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.MicroMenuContainer,3794.72,7.88,396.37,52.50,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.26.1,2922.56,0.00,123.38,115.50,0.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.26.2,4618.97,0.00,123.38,115.50,0.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.BagsBar,4200.28,2.62,413.44,59.06,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.LossOfControlFrame,3672.00,645.19,336.00,149.62,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.MainStatusTrackingBarContainer,3051.19,87.94,1564.50,22.31,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.SecondaryStatusTrackingBarContainer,3051.19,66.94,1564.50,22.31,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.SwingTimerMainHandFrame,3560.44,391.91,559.13,39.38,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.SwingTimerOffHandFrame,3560.44,347.29,559.13,39.38,1.00000,true
+qa9v,EllesmereUI,Blizzard,Modern,sel.SwingTimerRangedFrame,3560.44,302.66,559.13,39.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,live.FormwiseFrame,1973.31,337.31,162.75,26.25,1.00000,false
+qa9v,DefaultUI++,suite,Modern,live.FormwiseIcons,1973.31,303.19,65.63,31.50,1.00000,false
+qa9v,DefaultUI++,suite,Modern,live.DefaultUIPlusPlusUnitPlayer,3179.81,328.12,266.44,91.87,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.right2,5007.12,116.69,47.25,653.63,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.cast.player,3659.93,299.25,360.15,36.01,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.boss,4722.57,722.26,274.05,451.24,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.right1,5061.81,116.69,47.25,653.63,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.totems,3223.39,276.41,149.30,50.53,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.target,4233.75,328.13,266.44,91.87,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.talkinghead,3465.94,498.75,748.13,203.44,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.extraabilities,3583.65,249.38,512.70,246.09,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.aura.buffs,4081.44,1312.69,728.44,116.81,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.aura.defensives,3587.34,1348.13,505.31,59.06,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.totem,3328.13,5.25,39.37,39.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.micro,4803.94,0.00,311.06,48.56,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.cast.boss,4492.89,722.26,229.69,451.24,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.tooltip,4675.06,110.13,328.12,196.88,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.pet,3543.38,192.94,488.25,39.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.group.party,2580.78,818.97,189.38,372.75,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.cooldownbars,3078.81,553.88,433.00,105.00,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.cooldowns,3275.50,432.88,1129.00,184.00,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.bottomleft,3514.50,95.81,653.62,47.25,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.chat.general,2605.94,45.94,542.06,426.56,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.dispel.panel,3337.00,186.38,26.25,26.25,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.raidwarning,3315.00,1069.88,1050.00,131.25,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.whispers.pending,2639.00,911.87,288.75,57.75,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.stance,3771.75,153.56,136.50,39.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.whispers.window,2639.00,641.50,446.25,262.50,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.group.raid,2861.88,1043.63,388.50,385.88,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.bags,4805.25,55.00,309.75,51.19,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.loot.rolls,3658.22,199.50,363.56,87.94,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.exit,3325.50,49.88,42.00,42.00,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.cast.target,4265.51,225.49,236.25,18.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.focus,4233.75,577.89,266.44,91.88,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.cast.focus,4265.51,475.13,236.25,18.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.pet,3271.69,272.34,142.93,60.37,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.lootframe,2581.00,907.13,288.75,380.62,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.main,3504.00,0.00,672.00,69.56,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.cast.pet,3754.69,361.51,170.62,15.75,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.meter.window,4379.81,5.25,311.00,256.00,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.spellalerts.auras,3399.00,559.50,882.00,556.50,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.archaeology,3708.75,328.13,262.50,39.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.minimap,4820.38,1183.75,276.00,251.00,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.timers,3704.81,1274.63,270.38,34.13,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.durability,5015.00,674.06,78.75,98.44,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.encounterbar,3675.94,446.25,328.12,39.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.info.top,3452.00,1416.00,776.00,24.00,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.groupfinder,5040.14,1299.38,46.20,46.20,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.tracker,4647.50,705.00,341.25,393.75,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.lossofcontrol,3672.00,681.94,336.00,76.13,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.hud.vehicleseat,4726.25,510.00,262.50,262.50,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.player,3179.81,328.13,266.44,91.87,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.aura.debuffs,4081.44,1185.38,728.44,55.12,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.focustarget,4356.21,512.92,125.49,60.37,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unit.targettarget,4356.21,263.16,125.49,60.38,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.bar.bags,4533.31,111.56,573.56,433.13,1.00000,true
+qa9v,DefaultUI++,suite,Modern,dpp.unlabeled,3560.44,234.94,559.13,39.38,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.PossessActionBar,1810.56,269.06,81.37,39.38,1.00000,false
+qa9v,DefaultUI++,Blizzard,Modern,sel.EssentialCooldownViewer,3712.69,485.25,254.62,65.63,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.UtilityCooldownViewer,3746.81,433.50,186.38,39.38,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.BuffBarCooldownViewer,3078.75,553.88,433.13,82.69,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.BuffIconCooldownViewer,3275.62,564.38,1128.75,52.50,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.PersonalResourceDisplayFrame,3170.63,498.75,262.50,107.62,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.SwingTimerMainHandFrame,3560.44,332.06,559.13,39.38,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.SwingTimerOffHandFrame,3560.44,287.44,559.13,39.38,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,sel.SwingTimerRangedFrame,3560.44,242.81,559.13,39.38,1.00000,true
+qa9v,DefaultUI++,Blizzard,Modern,live.FormwiseFrame,1973.31,337.31,162.75,26.25,1.00000,false
+qa9v,DefaultUI++,Blizzard,Modern,live.FormwiseIcons,1973.31,303.19,65.63,31.50,1.00000,false
+qa9v,DefaultUI++,Blizzard,Modern,live.DefaultUIPlusPlusUnitPlayer,3179.81,328.12,266.44,91.87,1.00000,true

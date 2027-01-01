@@ -119,8 +119,10 @@ function DisplayCheck:Layout()
     -- Scale the dialog text to fit Mainhand, and independently keep the pattern on
     -- the game's pixel grid. Using a single pitch for X and Y exposes stretching.
     local pixel = m.unitPerPixel or 1
-    local width = m.mainWidth or m.canvasWidth or WIDTH + 16
-    local height = m.mainHeight or m.canvasHeight or 768
+    local guide = self.guide
+    local bounds = m.layout == "SINGLE" and guide and guide.GetPendingDialogBounds and guide:GetPendingDialogBounds()
+    local width = bounds and bounds.gameWidth or m.mainWidth or m.canvasWidth or WIDTH + 16
+    local height = bounds and bounds.gameHeight or m.mainHeight or m.canvasHeight or 768
     local scale = math.max(0.05, math.min(1, (width - 16) / WIDTH, (height - 16 - SQUARE * pixel) / chromeHeight))
     local patternHeight = SQUARE * pixel / scale
     local dialogHeight = chromeHeight + patternHeight
@@ -131,6 +133,7 @@ function DisplayCheck:Layout()
     frame.pattern:SetScale(pixel / scale)
     frame.pattern:ClearAllPoints()
     local x, y = m.mainCenterX, m.mainCenterY
+    if bounds then x, y = bounds.gameLeft + width / 2, bounds.gameBottom + height / 2 end
     if x and y then
         frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
         frame.pattern:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT",

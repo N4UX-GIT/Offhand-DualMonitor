@@ -25,7 +25,7 @@ for _, toc in ipairs(tocs) do
     assert(text:match("## Version:%s*2%.1%.5"), "Matching 2.1.5 addon version missing: " .. toc)
     assert(text:match(releaseMarker) == release, "Shared release marker differs from Offhand.toc: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Version:[ \t]*2%.1%.9[ \t]*\r?\n"), "Matching Companion version marker missing: " .. toc)
-    assert(text:match("## X%-Offhand%-Companion%-Release:[ \t]*beta%.9[ \t]*\r?\n"), "Companion beta release marker missing: " .. toc)
+    assert(text:match("## X%-Offhand%-Companion%-Release:[ \t]*beta%.11[ \t]*\r?\n"), "Companion beta release marker missing: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Protocol:%s*1"), "Companion protocol marker missing: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Min%-Version:%s*2%.1%.2%-beta%.19"), "Companion minimum version marker missing: " .. toc)
     assert(text:match(addonReleaseMarker) == release, "Addon release marker differs from Offhand.toc: " .. toc)
@@ -182,9 +182,11 @@ for i,file in ipairs(main) do if file=="UI/WorkspaceOptions.lua" then workspaceO
 assert(controlsIndex and optionsActionsIndex and workspaceOptionsIndex and optionsIndex
         and main[controlsIndex+1]=="UI/WorkspaceScaleControls.lua"
         and controlsIndex + 2 == optionsActionsIndex
-        and optionsActionsIndex + 1 == workspaceOptionsIndex
+        and main[optionsActionsIndex + 1] == "UI/WorkspaceZoneEditor.lua"
+        and optionsActionsIndex + 2 == workspaceOptionsIndex
         and workspaceOptionsIndex + 2 == optionsIndex
-        and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua",
+        and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua"
+        and main[optionsIndex + 1] == "UI/SupportDiagnostics.lua",
     "shared controls and settings actions must load immediately before Options")
 for i=2,#tocs do
     local flavor = entries(tocs[i])
@@ -293,6 +295,7 @@ local expectedAnchorBridges = {
     "Bridges/ForeverPlus/Bridge.lua",
     "Bridges/ForeverThreat/Bridge.lua",
     "Bridges/ForeverXPBar/Bridge.lua",
+    "Bridges/Formwise/Bridge.lua",
     "Bridges/Gargul/Bridge.lua",
     "Bridges/Gathercraft/Bridge.lua",
     "Bridges/GatherLite/Bridge.lua",

@@ -64,6 +64,7 @@ map.workspace=true
 addon.db.savedMainPositions={WorldMapFrame={}}
 local anchor, size = ownerDB.window, ownerDB.windowSize
 assert(scale:GetState().max==1.6 and scale:Set(1.5))
+assert(not scale:GetState().sideTitleKey, "OpenMap has its own scale setting")
 assert(map.scale==1.5 and ownerDB.windowScale==1.5 and applies==2)
 assert(ownerDB.window==anchor and ownerDB.windowSize==size)
 assert(scale:Set(2.5) and ownerDB.windowScale==1.6)
@@ -177,11 +178,13 @@ C_Timer = {After=function(delay, callback)
     table.insert(timers, callback)
 end}
 scale:ObserveMapChanges(card, function() table.insert(observed, scale:GetState().available) end)
+scale:OnMapDrop()
 callbacks.WorldMapOnShow()
 assert(#timers == 0)
 card.visible = true
 stitched = false
 callbacks["MapCanvas.MapSet"]()
+scale:OnMapDrop()
 callbacks.WorldMapMinimized()
 assert(#timers == 1)
 stitched = true
@@ -224,6 +227,7 @@ do
     owner = nil
     local st = scale:GetState()
     assert(st.available and st.owner == nil and st.gamepad and st.max == 2.50 and st.value == 1.0)
+    assert(not st.sideTitleKey, "Gamepad uses one shared scale")
     local prevOwnerScale = ownerDB.windowScale
     assert(scale:Set(1.35) and gpCalls[1] == 1.35 and not scale:GetState().autoFit and scale:GetState().value == 1.35)
     assert(scale:Set("AUTO") and gpCalls[2] == "AUTO" and scale:GetState().autoFit and scale:GetState().value == 1.42)

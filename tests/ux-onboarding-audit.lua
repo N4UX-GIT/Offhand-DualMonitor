@@ -94,7 +94,8 @@ local function Widget(kind, name, parent, template)
     function f:SetPropagateKeyboardInput(value) self.propagate = value end
     function f:SetTextColor() end
     function f:SetColorTexture() end
-    function f:SetTexture() end
+    function f:SetTexture(path) self.texturePath = path end
+    function f:SetAllPoints(target) self.cover = target end
     function f:SetVertexColor() end
     function f:SetBackdrop() end
     function f:SetBackdropColor() end
@@ -197,7 +198,24 @@ local companionMetrics = {
     workspacePixelLeft = 0, workspacePixelBottom = 0, workspacePixelWidth = 1440, workspacePixelHeight = 2560,
 }
 addon.Viewport.GetMetrics = function() return companionMetrics end
+local backupState = "pending"
+addon.Mainhand = {CaptureOriginalLayout=function() return backupState end}
 addon.Onboarding:Open()
+local notice = assert(frames.OffhandFirstLaunchFrame)
+assert(notice.layoutNotice == "pending" and notice.nextButton:GetText() == addon.L.LAYOUT_NOTICE_RETRY)
+assert(not notice.actionButton:IsShown())
+backupState = "saved"
+local exports=0
+function addon.Mainhand:GetOriginalLayoutExport() return "code", "Modern" end
+function addon:ShowHUDBackup() exports=exports+1 end
+notice.nextButton.scripts.OnClick()
+assert(notice.actionButton:IsShown() and notice.pageBody:GetText():find("Modern",1,true))
+notice.actionButton.scripts.OnClick()
+assert(exports==1)
+assert(notice.layoutNotice == "saved" and not OffhandDB.onboarding.layoutNoticeAccepted and not notice.progressRail:IsShown())
+notice.nextButton.scripts.OnClick()
+assert(not notice.layoutNotice and OffhandDB.onboarding.layoutNoticeAccepted and notice.progressRail:IsShown())
+addon.Mainhand = nil
 local ob = assert(frames.OffhandFirstLaunchFrame)
 assert(ob:IsShown() and ob.page == 1, "Onboarding opens at Welcome page")
 for _, name in ipairs(UISpecialFrames) do
@@ -232,8 +250,16 @@ ob:Hide()
 -- and panelCheck does not show Escape tooltip.
 local tooltips = {}
 addon.SetTooltip = function(_, widget, title, desc) tooltips[widget] = { title = title, desc = desc } end
+OffhandDB.onboarding.reduceMotion = true
 local cfg = addon.Options:CreateFloatingPanel()
 addon.Options:RefreshPanel()
+local motion = assert(cfg.reduceMotionCheck)
+assert(motion:GetChecked() and motion.parent.parent == cfg.tab3 and motion.Text:GetText()==addon.L.TOUR_REDUCE)
+assert(motion.parent.searchTerms:find(addon.L.TOUR_REDUCE,1,true))
+assert(tooltips[motion].desc == addon.L.TOUR_REDUCE_HINT and tooltips[motion.labelButton].desc==addon.L.TOUR_REDUCE_HINT)
+OffhandDB.onboarding.reduceMotion = false
+addon.Options:RefreshPanel()
+assert(not motion:GetChecked())
 assert(cfg.autoDetectBtn and not cfg.autoDetectBtn:IsEnabled(),
     "1-Click Auto-Configure must be disabled while Companion exact topology is active")
 assert(tooltips[cfg.autoDetectBtn].desc == addon.L.EXACT_TOPOLOGY_AUTOCONFIG_TIP)
@@ -304,4 +330,143 @@ assert(ob.actionButton:IsEnabled(),
 SettingsPanel = nil
 ob:Hide()
 
+-- Fresh quick start uses the same method and placement state as the detailed guide.
+IsWindowsClient = function() return true end
+OffhandDB.onboarding = {}
+OffhandCharDB = {}
+addon.Viewport.GetMetrics = function() return {physicalWidth=2560,physicalHeight=1440,isSpanned=false} end
+local captures = 0
+addon.EditModeLibrary = {CaptureSetup=function() captures=captures+1 end}
+ob:SetPage(1)
+assert(ob.quickStart and ob.nextButton:GetText()==addon.L.ONBOARD_USE_COMPANION)
+assert(ob.stepText:GetText()==string.format(addon.L.ONBOARD_PROGRESS,1,3))
+assert(not ob.progressRail.cells[4]:IsShown())
+assert(ob.modeIllustration:IsShown() and ob.secondaryActionButton:IsShown())
+ob.secondaryActionButton.scripts.OnClick()
+assert(ob.page==2 and ob.tertiaryActionButton:IsShown())
+ob:SetPage(1)
+addon.OpenCompanionDownloadDialog = function(_, onClose) addon.closeDownload=onClose; return {} end
+ob.actionButton.scripts.OnClick()
+assert(not ob:IsShown())
+addon.closeDownload()
+assert(ob:IsShown() and ob.page==1 and not addon:GetOnboardingSetupMethod())
+cvars.gxMaximize="1"
+ob.nextButton.scripts.OnClick()
+assert(ob.page==3 and addon:GetOnboardingSetupMethod()=="COMPANION")
+assert(ob.progressRail.cells[5]:IsShown() and ob.progressRail.cells[3].state=="current")
+cvars.gxMaximize="0"
+ob:SetPage(1)
+addon._displayGeometryTransitionActive=true
+ob.nextButton.scripts.OnClick()
+assert(ob.page==3)
+addon._displayGeometryTransitionActive=nil
+ob:SetPage(1)
+SettingsPanel={IsShown=function() return true end}
+ob.nextButton.scripts.OnClick()
+assert(ob.page==3)
+SettingsPanel=nil
+ob:SetPage(1)
+local before=captures
+ob.nextButton.scripts.OnClick()
+assert(ob.page==4 and captures>before and addon:GetOnboardingResumeStep()==4)
+assert(ob.stepText:GetText()==string.format(addon.L.ONBOARD_PROGRESS,2,3))
+assert(ob.progressRail.cells[2].state=="current" and not ob.progressRail.cells[4]:IsShown())
+assert(ob.actionButton:GetText()==addon.L.ONBOARD_RELOAD_UI)
+addon:SetOnboardingSetupMethod("MANUAL")
+ob:SetPage(1)
+assert(not ob.quickStart)
+addon:SetOnboardingSetupMethod("FANCYZONES")
+ob:SetPage(1)
+assert(not ob.quickStart)
+addon:SetOnboardingSetupMethod("COMPANION")
+ob:SetPage(1)
+IsWindowsClient=function() return false end
+ob.nextButton.scripts.OnClick()
+assert(ob.page==1 and not ob.quickStart)
+-- The diagram loops while visible without restarting on layout refresh.
+local art = addon.SetupVisuals:CreateIllustration(UIParent, 540)
+local resume = addon:GetOnboardingResumeStep()
+art:Update("POSITION", nil, nil, "RIGHT")
+assert(not art.scripts.OnUpdate, "hidden art must have no driver")
+art:Show(); art:Fire("OnShow")
+assert(art.boxes[1].scene:IsShown() and art.boxes[2].scene:IsShown())
+assert(art.boxes[2].equipment:IsShown(), "narrow screens must stack the workspace contents")
+assert(math.abs(art.boxes[2].scene:GetWidth()/art.boxes[2].scene:GetHeight()-2)<.001)
+assert(art.scripts.OnUpdate and art.moving:IsShown() and not art.replay)
+art:Fire("OnUpdate", .42)
+local _,_,_,startX = art.moving:GetPoint(1)
+art:Fire("OnUpdate", .16)
+local _,_,_,nextX = art.moving:GetPoint(1)
+assert(nextX > startX)
+art:Fire("OnUpdate", 1)
+art:Update("POSITION", nil, nil, "RIGHT")
+assert(art.scripts.OnUpdate and not art.moving:IsShown() and art.cycle>1.5)
+assert(art:GetHeight()==130+art.caption:GetHeight() and art.legend.points.BOTTOM.y==10)
+art:Fire("OnUpdate", 2.9)
+assert(art.moving:IsShown() and art.cycle<.5)
+local apply = addon.ApplyFullLayout
+addon.ApplyFullLayout = function() error("Changing motion must not apply a layout") end
+motion:SetChecked(true)
+motion:Click()
+assert(not art.scripts.OnUpdate and not art.moving:IsShown() and OffhandDB.onboarding.reduceMotion)
+art:Update("POSITION", nil, nil, "TOP")
+assert(not art.scripts.OnUpdate and art.boxes[2].scene:IsShown() and not art.boxes[2].equipment:IsShown())
+motion.labelButton:Click()
+assert(art.scripts.OnUpdate and not motion:GetChecked())
+addon.ApplyFullLayout = apply
+addon._displayGeometryTransitionActive=true
+art:Fire("OnUpdate", .01)
+assert(not art.moving:IsShown())
+addon._displayGeometryTransitionActive=nil
+art:Hide(); art:Fire("OnHide")
+assert(not art.scripts.OnUpdate and addon:GetOnboardingResumeStep()==resume)
+art:Show(); art:Fire("OnShow")
+art:Update("POSITION")
+assert(art.plan.game.w==art.plan.workspace.w and art.plan.game.h==art.plan.workspace.h)
+local geometry = {isSpanned=true, gameLeft=0,gameBottom=0,gameRight=1920,gameTop=1080,
+    workspaceLeft=-1120,workspaceBottom=-200,workspaceRight=-40,workspaceTop=1720}
+art:Update("PREVIEW",geometry)
+assert(not art.plan.example and art.scripts.OnUpdate)
+for i=1,3 do assert(art.boxes[i].scene:IsShown()) end
+assert(not art.boxes[4].scene or not art.boxes[4].scene:IsShown())
+art:Fire("OnUpdate", .45)
+assert(art.moving.alpha>0 and art.moving.alpha<1)
+geometry.workspaceLeft=-1130
+art:Update("PREVIEW",geometry)
+assert(art.cycle==.45)
+art:Update("HUD",geometry)
+assert(art.bars[2].parent and art.moving:IsShown() and not art.moving.scene:IsShown())
+art:Fire("OnUpdate", 1.35)
+assert(not art.moving:IsShown() and art.bars[2]:IsShown())
+art:Update("WINDOW")
+art:Fire("OnUpdate",.6)
+assert(art.moving.alpha>.85 and art.moving:GetHeight()==3 and art.boxes[2].chrome:GetText()=="x")
+assert(not art.boxes[2].equipment:IsShown())
+addon.SetupVisuals:SetMotionReduced(true)
+assert(art.bars[1]:IsShown() and not art.moving:IsShown() and not art.scripts.OnUpdate)
+addon.SetupVisuals:SetMotionReduced(false)
+for _,kind in ipairs({"SCALE","SEAM","RELOAD"}) do
+    art:Update(kind,geometry)
+    assert(not art.replay and not art.scripts.OnUpdate)
+end
+local button=Widget("Button",nil,UIParent)
+addon.UIControls.SetRecommendedButton(button,true)
+button.setupCue:Fire("OnUpdate",.22)
+assert(button.recommendationArrow.alpha<1)
+addon.UIControls.SetRecommendedButton(button,true)
+assert(button.setupCue.elapsed==.22)
+button.setupCue:Fire("OnUpdate",.2)
+assert(not button.setupCue:IsShown())
+button.setupCue:Fire("OnHide")
+assert(button.recommendationArrow.alpha==1 and not button.setupCue.scripts.OnUpdate)
+OffhandDB.onboarding.reduceMotion=true
+addon.UIControls.SetRecommendedButton(button,false)
+addon.UIControls.SetRecommendedButton(button,true)
+assert(not button.setupCue:IsShown())
+OffhandDB.onboarding.reduceMotion=false
+assert(not addon.SetupVisuals.AttachTour and not rawget(addon.L, "TOUR_TITLE"))
+local card = Widget("Frame", nil, UIParent)
+local heading = Widget("FontString",nil,card)
+addon.SetupVisuals:SetStepHeading(card,heading,string.rep("long ",20),100)
+assert(not heading.stepRules[1]:IsShown() and not heading.stepRules[2]:IsShown())
 print("PASS: UX & onboarding audit regressions verified")

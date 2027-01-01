@@ -141,6 +141,7 @@ function Motion.InstallGenericDragging(Canvas, services)
                     or ShouldYieldFrameToExternalOwner(frame, name) then return end
                 local started = pcall(frame.StartMoving, frame)
                 frame._OffhandDragging = started and true or false
+                if started and Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:PanelDrag(name) end
                 if started then WatchInteractionRelease(frame, name) end
             end)
 
@@ -280,6 +281,7 @@ function Motion.Install(Canvas, services)
                 if not db or not db.enabled then return false end
                 return (db.savedWorkspacePositions and db.savedWorkspacePositions[panelName] ~= nil)
                     or (db.savedMainPositions and db.savedMainPositions[panelName] ~= nil)
+                    or (Offhand.WorkspaceZones and Offhand.WorkspaceZones:HasPanel(panelName))
             end
             local function IsSuppressed()
                 return state.repairing or state.moveStartX or IsPanelDragging(frame)
@@ -457,6 +459,7 @@ function Motion.Install(Canvas, services)
             onBegin = function()
                 if not Offhand.db or not Offhand.db.enabled then return end
                 SetPanelDragging(frame, true)
+                if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:PanelDrag(name) end
             end,
             onFinish = function()
                 if IsPanelDragging(frame) and Offhand.db and Offhand.db.enabled then

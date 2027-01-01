@@ -363,9 +363,12 @@ local function replay(gw, gh, ww, wh, side, align, scale)
         else checkAnchor(layout,name,original.point,original.relativePoint,
             original.offsetX+x,original.offsetY+y) end
     end
-    translated("MicroMenuContainer",dx,y0)
-    translated("PlayerFrame",dx,y0)
-    translated("TargetFrame",dx,y0)
+    -- The saved Modern bottom roots use the original UIParent scale.
+    local stock = 768 / (ph*scale)
+    local sx, sy = (left+(gw-pw)/2)*stock, bottom*stock
+    translated("MicroMenuContainer",sx,sy)
+    translated("PlayerFrame",sx,sy)
+    translated("TargetFrame",sx,sy)
     translated("FocusFrame",dx,y0)
     translated("ChatFrame1",x0,y0)
     translated("DamageMeter",x0,y1)
@@ -700,6 +703,27 @@ print("PASS: DPP to Blizzard default anchors, Edit Mode exit and restore on both
 reset()
 Enum.EditModePresetLayouts = {Modern=0}
 add(72,nil,"RaidWarningFrame",800,100,"TOP","UIParent","TOP",0,-182)
+system.LossOfControl, system.LootFrame = 73, 74
+add(73,nil,"LossOfControlFrame",256,58,"CENTER","UIParent","CENTER",0,0)
+add(74,nil,"LootFrame",220,290,"TOPLEFT","UIParent","TOPLEFT",16,-116)
+local function instrument(f,p,x,y)
+    function f:GetPoint() return p,UIParent,p,x,y end
+    function f:GetParent() return UIParent end
+    function f:GetNumPoints() return 1 end
+    function f:IsForbidden() return false end
+    f.IsUserPlaced,f.IsProtected=f.IsForbidden,f.IsForbidden
+    function f:SetPoint(pt,parent,relative,nx,ny)
+        assert(pt==p and parent==UIParent and relative==pt)
+        x,y=nx,ny
+    end
+    return function() return x end
+end
+local locX=instrument(LossOfControlFrame,"CENTER",0,0)
+local lootX=instrument(LootFrame,"TOPLEFT",16,-116)
+LootFrameMixin={Open=function() end}
+LootFrame.Open,LootFrame.isOpen,LootFrame.IsShown=LootFrameMixin.Open,true,function() return true end
+local cursor=false
+GetCVarBool=function(key) assert(key=="lootUnderMouse"); return cursor end
 local warningX,warningY=0,-182
 function RaidWarningFrame:GetPoint() return "TOP",UIParent,"TOP",warningX,warningY end
 function RaidWarningFrame:GetParent() return UIParent end
@@ -726,9 +750,113 @@ main:RefreshModernRoots()
 assert(reviews==2, "missed direct Modern selection")
 assert(math.abs(warningX-(metrics.gameLeft+metrics.gameRight-UIParent:GetWidth())/2)<.01 and warningY==-182,
     "Modern raid warning is still centered on the span")
+assert(close(locX(),warningX),"Modern loss of control must follow the game centre")
+local ok,why=main:CreateOrUpdateEditModeLayout({repairFrameName="LossOfControlFrame"})
+assert(not ok and why=="repair-system" and saves==0)
+local function loot()
+    main:FitModernLoot()
+    return lootX()
+end
+local expected=16+metrics.gameLeft
+assert(close(loot(),expected) and close(loot(),expected),"stock loot anchor must fit once")
+main:RefreshModernRoots()
+assert(close(lootX(),expected), "a HUD refresh released the open loot window")
+LootFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",16,-116)
+cursor=true
+assert(loot()==16)
+cursor=false
+assert(close(loot(),expected),"native second loot open lost the fit")
+LootFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",37,-116)
+assert(loot()==37)
 warningX=11
 metrics.isSpanned = false
 main:RefreshModernRoots()
 assert(warningX==11,"overwrote an independent raid warning edit")
-assert(reviews==2 and saves==0, "unexpected single-screen resource translation or save")
+assert(close(locX(),0) and lootX()==37, "loss of control release or independent loot edit lost")
+assert(reviews==3 and saves==0, "unexpected single-screen resource translation or save")
 print("PASS: Direct Modern selection and native resource review")
+
+-- Re-enabling a reviewed suite can leave the Modern preset active. It
+-- supplies its own bars, but the remaining native defaults still move.
+metrics.isSpanned, warningX = true, 0
+addon.HUDCompatibility.HasCustomActionBarAddon=function() return true end
+local permit=false
+addon.Bridges={HasRole=function(_,role) return permit and role=="hud.modernPreset" end}
+main:RefreshModernRoots()
+assert(warningX==0)
+permit=true
+main:RefreshModernRoots()
+assert(math.abs(warningX-(metrics.gameLeft+metrics.gameRight-UIParent:GetWidth())/2)<.01)
+metrics.isSpanned=false
+main:RefreshModernRoots()
+assert(warningX==0 and saves==0)
+print("PASS: opted-in provider leaves remaining Modern defaults with Mainhand")
+
+-- Forever 71619. The controller is protected. Its cast bar follows it,
+-- and both XP containers follow the status manager rather than UIParent.
+do
+    reset()
+    local preset, controller, combat, statusOwned = true, false, false, false
+    style, data.activeLayout, metrics.isSpanned, metrics.companionTopology = 1, 3, true, true
+    Enum.EditModePresetLayouts.Gamepad = 2
+    EditModeManagerFrame.GetActiveLayoutInfo = function() return pad end
+    EditModeManagerFrame.IsActiveLayoutPreset = function() return preset end
+    addon.Bridges.HasRole = function(_, role) return controller and role=="hud.controller" end
+    addon.HUDCompatibility.IsExternallyOwnedEditModeSystem = function(entry)
+        return statusOwned and entry.system == system.StatusTrackingBar
+    end
+    InCombatLockdown = function() return combat end
+    local function root(name, y, protected)
+        local f = frame(name, 600, 20)
+        _G[name] = f
+        f.x, f.y, f.n = 0, y, 0
+        function f:GetNumPoints() return 1 end
+        function f:GetParent() return UIParent end
+        function f:IsForbidden() return false end
+        function f:IsUserPlaced() return self.placed end
+        function f:IsProtected() return protected end
+        function f:CanChangeProtectedState() return not self.blocked end
+        function f:GetPoint() return "BOTTOM",UIParent,"BOTTOM",self.x,self.y end
+        function f:SetPoint(p,parent,q,x,dy)
+            assert(not combat and not self.blocked and p=="BOTTOM" and q==p and parent==UIParent and dy==y)
+            self.n, self.x = self.n+1, x
+        end
+        return f
+    end
+    local bar, xp = root("GamepadMainActionBarFrame",110,true), root("StatusTrackingBarManager",0,false)
+    function MainStatusTrackingBarContainer:GetParent() return xp end
+    function MainStatusTrackingBarContainer:IsForbidden() return false end
+    frames[30] = {[0]=bar}
+    pad.systems = {
+        {system=30,isInDefaultPosition=true,anchorInfo=anchor("BOTTOM","UIParent","BOTTOM",0,110)},
+        {system=system.StatusTrackingBar,systemIndex=1,isInDefaultPosition=true,
+            anchorInfo=anchor("BOTTOM","StatusTrackingBarManager","BOTTOM",0,0)},
+    }
+    local width = UIParent:GetWidth()/2
+    local function check(left, bx, sx)
+        metrics.gameLeft, metrics.gameRight = left, left+width
+        main:RefreshModernRoots()
+        assert(math.abs(bar.x-bx)<.01 and math.abs(xp.x-sx)<.01 and saves==0)
+    end
+    check(0,-width/2,-width/2)
+    check(0,-width/2,-width/2)
+    assert(bar.n==1 and xp.n==1)
+    combat=true
+    check(width,-width/2,-width/2)
+    combat=false
+    check(width,width/2,width/2)
+    check(width/2,0,0)
+    controller=true
+    check(0,0,0)
+    controller, preset=false,false
+    check(width,0,0)
+    preset, bar.blocked, statusOwned=true,true,true
+    check(width,0,0)
+    bar.blocked,statusOwned,bar.placed=false,false,true
+    check(width,0,width/2)
+    bar.placed=false
+    check(width,width/2,width/2)
+    bar.x, metrics.isSpanned = 91,false
+    check(0,91,0)
+    print("PASS: stock Gamepad controller and XP roots, both sides, protected frames, edits and restore")
+end

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-backpack-release",
+  "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
+  "companion_sha256": "e8fd89a01d7a80cd61e310678ae791556b757ab368610c088d071f8894c9f415",
+  "deferred": [
+    "Merchant and bank sessions, controller input, item interactions and combat."
+  ],
+  "client": "Forever 1.60.1.71619",
+  "recorded_at": "2026-12-29",
+  "candidate": "Offhand 2.1.5-beta.55 zones-border-layout-qa9b",
+  "package_sha256": "447331983faa03e2b117e479962e0fa842cafb3a66f01be9063e7e99937d06d5",
+  "cases": {
+    "native-to-baganator": "At 13:01:15 B opened the native backpack at (7083.71,857.25), size 564.37 x 565.69. After re-enabling Baganator and reloading, the single view appeared at (7083.71,687.94), size 572.25 x 735.00 at 13:01:35 before another B press.",
+    "bag-key-keep-open": "With keep-open enabled at 13:01:46, pressing B (TOGGLEBACKPACK) left the bag visible with identical bounds at 13:01:55.",
+    "closed-reload-and-reopen": "The actual close button was activated. It was closed at 13:01:56 and all four backpack roots remained closed at 13:02:15 following a reload. B reopened the same view at the same rectangle by 13:02:29. Restored the initial keep-open setting."
+  },
+  "previous_receipt": "forever-backpack-release-qa7d.json",
+  "evidence": "qa9b-release.md",
+  "providers": {
+    "Offhand": "2.1.5-beta.55 zones-border-layout-qa9b",
+    "Companion": "2.1.9-beta.10",
+    "Bags": "Blizzard combined bags to Baganator 878 with Syndicator 296",
+    "Map": "OpenMap 0.8.19.2",
+    "Chat": "Chattynator 251 primary window via its hyperlink handler",
+    "Character": "Blizzard CharacterFrame",
+    "HUD": "Native Blizzard with normal addon selections"
+  },
+  "observations": "Left Mainhand with aligned aim on Forever. The game covered x 2560-5120 and the workspace x 5120-7680. Measurements in physical pixels from bottom left. A separate temporary addon sampled UI state out of combat. No blocked or forbidden actions, current-session BugGrabber errors or bridge issues were recorded. Manual Character opens can still dismiss OpenMap through Blizzard panel management.",
+  "source_fingerprints": {
+    "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
+    "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
+    "Core/AddonResilience.lua": "de85bdbb99938162d08ff404c0651ff09c8d17dad96028288bc09729b88042c6",
+    "Core/BagPersistence.lua": "d4efb92ff33322012177cf046b111cae8b01073dd3b5ccc6df89390c4e210de7",
+    "Core/Bridges.lua": "01764301b03e6c3e31f26467aa3de60d9b861be4c705a82c182e7a9c638bab70",
+    "Core/Canvas.lua": "24fb78a002e99c374e80c43af60763f1da3ebeb829b5ba433c18fab2b2bec536",
+    "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
+    "Core/CanvasForeverBags.lua": "ae028fe0e182edbc5f0c9216496a6685a9483e3347152ff353a5f99fb31dd504",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
+    "Core/Init.lua": "33bebbcdc3d83de61e4a01a9b96be9dd7793cf26c3dcddbe48bea1608e76b775",
+    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
+    "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
+    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d"
+  }
+}

@@ -121,6 +121,11 @@ try {
         throw 'Beta 55 lowers the world text minimum only. Speech bubbles still start at 50%.'
     }
 
+    $workflow = Get-Content -LiteralPath (Join-Path $root '.github/workflows/release.yml') -Raw
+    if (!$workflow.Contains("github.ref_name != 'v2.1.5-beta.56'")) {
+        throw 'The generic tag workflow must never attach the frozen legacy Companion to Beta 56.'
+    }
+
     $beta23Notes = Join-Path $temp 'beta23.md'
     & $script -Tag 'v2.1.2-beta.23' -ChangelogPath $projectChangelog -OutputPath $beta23Notes | Out-Null
     $beta23Body = Get-Content -LiteralPath $beta23Notes -Raw -Encoding utf8
@@ -191,6 +196,35 @@ try {
 
     $candidateId = 'metadata.test1'
     & (Join-Path $packageRoot 'package.ps1') -Version '2.1.5-beta.28' -AddonOnly -CandidateId $candidateId 6>$null
+    # Exercise the refusal paths in the disposable copy, without a real release binary.
+    foreach ($options in @(@{}, @{ CompanionVersion = '2.1.9-beta.10'; CompanionChanged = $true; UseExistingCompanion = $true },
+            @{ CompanionVersion = '2.1.9-beta.9'; CompanionChanged = $true; UseExistingCompanion = $true })) {
+        try {
+            & (Join-Path $packageRoot 'package.ps1') -Version '2.1.5-beta.56' @options 6>$null
+            throw 'Beta 56 accepted a legacy or private Companion for public packaging.'
+        } catch {
+            if ($_.Exception.Message -ne 'Beta 56 requires Companion 2.1.9-beta.11.') { throw }
+        }
+    }
+    $flavor = Join-Path $packageRoot 'Offhand_Forever.toc'
+    $original = [IO.File]::ReadAllBytes($flavor)
+    try {
+        $stale = [IO.File]::ReadAllText($flavor).Replace('X-Offhand-Companion-Release: beta.11', 'X-Offhand-Companion-Release: beta.9')
+        [IO.File]::WriteAllText($flavor, $stale)
+        & (Join-Path $packageRoot 'package.ps1') -Version '2.1.5-beta.56' -AddonOnly 6>$null
+        throw 'Beta 56 accepted a stale Forever manifest in the addon-only ZIP.'
+    } catch {
+        if ($_.Exception.Message -ne 'Offhand_Forever.toc must pair with Companion 2.1.9-beta.11.') { throw }
+    } finally {
+        [IO.File]::WriteAllBytes($flavor, $original)
+    }
+    try {
+        & (Join-Path $packageRoot 'package.ps1') -Version '2.1.5-beta.56' -CandidateId 'missing-exe' 6>$null
+        throw 'Private paired packaging accepted an unspecified Companion.'
+    } catch {
+        if ($_.Exception.Message -notlike 'Paired QA requires an explicit*') { throw }
+    }
+    Write-Output 'PASS: Beta 56 legacy tag, public pairing and private candidate guards'
     $candidateDir = Join-Path $packageRoot "dist/$candidateId"
     $zipName = "Offhand-v2.1.5-beta.28-$candidateId.zip"
     $zipPath = Join-Path $candidateDir $zipName
