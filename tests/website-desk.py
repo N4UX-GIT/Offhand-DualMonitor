@@ -1,4 +1,4 @@
-"""Exercise the unlisted dual-monitor desk locally, with public requests blocked."""
+"""Exercise the public Offhand desk locally, with public requests blocked."""
 import argparse
 import subprocess
 from tempfile import TemporaryDirectory
@@ -11,13 +11,13 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 SITE = Path(__file__).resolve().parents[1] / 'Website'
-INDEX = SITE / 'desk/index.html'
+INDEX = SITE / 'index.html'
 CHAPTERS = ['demo', 'install-addon', 'start-in-wow', 'span-preview', 'first-map', 'play']
 
 
 def check_links():
     html = INDEX.read_text(encoding='utf-8')
-    for page in (INDEX, SITE / 'index.html', SITE / 'support.html', SITE / 'support-uninstall.html'):
+    for page in (INDEX, SITE / 'desk/index.html', SITE / 'support.html', SITE / 'support-uninstall.html'):
         assert not re.search(r'\bwow\s*up\b', page.read_text(encoding='utf-8'), re.I), page
     ids = re.findall(' id="([^"]+)"', html)
     assert len(ids) == len(set(ids))
@@ -33,7 +33,7 @@ def check_links():
     for name in re.findall(' data-open="([^"]+)"', html):
         assert name in ids
     assert 'Start setup' in html and 'href="#start-in-wow">Finish in WoW' in html
-    assert 'href="../in-game-setup.html">Finish in WoW' not in html
+    assert 'href="in-game-setup.html">Finish in WoW' not in html
     print('PASS: page, asset, fragment and dialog targets')
 
 
@@ -66,6 +66,9 @@ def first_view():
         p = open_page(width, height)
         settle(p)
         assert p.locator('.top').bounding_box()['y'] >= 0
+        icon = p.locator('#demo .slot-icon')
+        assert icon.is_visible() and icon.evaluate('e => e.naturalWidth >= e.clientWidth')
+        assert 'Up to four monitors' in p.locator('#demo .copy').inner_text()
         if width != 844:
             rail = p.locator('.photos').bounding_box()
             assert rail['y'] + rail['height'] <= height + 1, (width, rail)
@@ -650,7 +653,7 @@ def handoff():
         page.route('**/*', local)
         page.on('pageerror', lambda error: errors.append(str(error)))
         return page
-    url = 'https://preview.invalid/desk/index.html'
+    url = 'https://preview.invalid/index.html'
     source = hosted_page()
     source.add_init_script("""Object.defineProperty(navigator, 'share', {value:async d=>{
           if (window.shareError) throw new DOMException('Simulated', window.shareError);
@@ -753,7 +756,7 @@ def install_choices():
                 next.top >= elem('#method-label').getBoundingClientRect().bottom - 1;
         }"""), (width, height)
         notice = p.locator('.build-notice').inner_text()
-        assert all(label in notice for label in ('Beta 56', 'Beta 11', 'Downloads pending'))
+        assert all(label in notice for label in ('Beta 56', 'Beta 11')) and 'pending' not in notice.lower()
         p.locator('#install-addon .gold').click()
         assert 'Configure Manually' in p.locator('#start-in-wow').inner_text()
         assert 'Use Companion' not in p.locator('#start-in-wow').inner_text()
@@ -1093,7 +1096,7 @@ def access_and_loading():
         assert p.locator('.menu-panel').evaluate('e=>e.scrollWidth <= e.clientWidth+1')
         p.close()
     p = open_page(320, 675, js=False)
-    assert p.locator('#install-addon .copy a[href$="#placement-method"]:visible').count() >= 1
+    assert p.locator('#install-addon .copy a[href="manual-spanning.html"]:visible').count() >= 1
     p.close()
     # Use HTTP for the network checks. Firefox doesn't report file requests.
     class LocalSite(SimpleHTTPRequestHandler):
@@ -1110,7 +1113,7 @@ def access_and_loading():
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(LocalSite, directory=str(SITE))) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            url = f'http://127.0.0.1:{server.server_port}/desk/'
+            url = f'http://127.0.0.1:{server.server_port}/'
             fresh_setup_links(url)
             media_loading(url)
         finally:

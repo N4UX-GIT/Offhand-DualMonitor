@@ -18,20 +18,31 @@ for (const page of pages) {
 let checked = 0;
 const home = readFileSync(resolve(root, 'index.html'), 'utf8');
 // The Windows path and its alternatives must stay reachable independently.
-const setup = home.slice(home.indexOf('id="setup"'), home.indexOf('class="faq-card setup-optional"'));
-const downloads = setup.match(/<div class="quick-downloads">([\s\S]*?)<\/div>/)?.[1] ?? '';
-assert.deepEqual([...downloads.matchAll(/href="([^"]+)"/g)].map(link => link[1]), [
-    'https://www.curseforge.com/wow/addons/offhand', 'https://apps.microsoft.com/detail/9PL4PW84Q90W'
-]);
-assert.equal((setup.match(/class="setup-stage"/g) ?? []).length, 3);
+const setup = home.slice(home.indexOf('id="install-addon"'));
+const downloads = setup.slice(0, setup.indexOf('id="method"'));
+for (const url of ['https://www.curseforge.com/wow/addons/offhand', 'https://apps.microsoft.com/detail/9PL4PW84Q90W'])
+    assert.ok(downloads.includes('href="' + url + '"'), url);
+assert.deepEqual([...home.matchAll(/<section id="([^"]+)" class="chapter"/g)].map(match => match[1]),
+    ['demo', 'install-addon', 'start-in-wow', 'span-preview', 'first-map', 'play']);
 assert.match(setup, /href="#start-in-wow"[\s\S]*id="start-in-wow"/);
-const alternatives = setup.match(/<details id="placement-method">([\s\S]*?)<\/details>/)?.[1] ?? '';
-for (const name of ['FancyZones', 'Manual', 'Linux', 'portable ZIP']) assert.ok(alternatives.includes(name), name);
+for (const name of ['manual','zones','linux','mac','companion']) assert.ok(downloads.includes(`data-route-link="${name}"`) || setup.includes(`data-method="${name}"`), name);
+assert.match(home, /<img src="desk\/icon-80.png" class="slot-icon"/);
+assert.match(home, /One game[.] Up to four monitors[.]/);
+assert.match(home, /rel="canonical" href="https:\/\/www.offhandwow.com\/"/);
+assert.doesNotMatch(home, /noindex|\/classic\//i);
+assert.ok(!existsSync(resolve(root, 'classic')));
+const redirect = readFileSync(resolve(root, 'desk/index.html'), 'utf8');
+assert.match(redirect, /location.replace\(.+location.search \+ location.hash/);
+assert.match(redirect, /name="robots" content="noindex"/);
 const companion = readFileSync(resolve(root, 'companion.html'), 'utf8');
 const guide = readFileSync(resolve(root, 'in-game-setup.html'), 'utf8');
 for (const page of [setup, companion.slice(companion.indexOf('id="first-setup"')), guide.slice(guide.indexOf('id="guided-setup"'))]) {
     let previous = -1;
-    for (const action of ['/offhand guide', 'Use Companion', 'Span WoW Now', 'Reload UI', 'Confirm &amp; open map', 'Confirm &amp; set up HUD', 'Confirm and use this layout']) {
+    const actions = ['/offhand guide', 'Use Companion', 'Span WoW Now', 'Reload UI', 'Confirm &amp; open map'];
+    // The desk presents the HUD-first branch in the optional decisions drawer.
+    actions.push(...(page === setup ? ['Confirm and use this layout', 'Confirm &amp; set up HUD'] :
+        ['Confirm &amp; set up HUD', 'Confirm and use this layout']));
+    for (const action of actions) {
         const at = page.indexOf(action, previous + 1);
         assert.ok(at > previous, 'Missing or out-of-order setup action ' + action);
         previous = at;
@@ -48,8 +59,8 @@ for (const path of ['../README.md', '../docs/CURSEFORGE_DESCRIPTION.md', '../Com
 }
 const metadata = [...home.matchAll(/<meta\b([^>]+)>/gi)].map(match => attributes(match[1]));
 const previews = {
-    'og:title': 'Offhand – Dual-Monitor Addon for World of Warcraft',
-    'og:description': 'Dual-wield your monitors in World of Warcraft. Keep your game centered on your main screen while moving your map, bags, and UI panels to a second monitor.',
+    'og:title': 'Offhand – World of Warcraft on up to four monitors',
+    'og:description': 'One game. Up to four monitors. Try the interactive desk and set up your first Offhand workspace.',
     'og:image': 'https://www.offhandwow.com/assets/offhand-banner.png',
     'og:url': 'https://www.offhandwow.com/',
 };
@@ -87,7 +98,6 @@ const listing = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.md'),
 // The website links to the published GitHub pair. Listing copy ships separately.
 const manifest = readFileSync(resolve(root, '../Offhand.toc'), 'utf8');
 const candidate = readFileSync(resolve(root, '../Companion/Source/Program.cs'), 'utf8');
-const desktop = readFileSync(resolve(root, 'desk/index.html'), 'utf8');
 const addonVersion = manifest.match(/^## Version: (\S+)/m)[1];
 const addonBeta = manifest.match(/^## X-Offhand-Addon-Release: beta\.(\d+)/m)[1];
 const publicBuild = manifest.match(/^## X-Offhand-Companion-Version: (\S+)/m)[1]
@@ -96,11 +106,11 @@ const [, appVersion, appBeta] = candidate.match(/BaseVersion = "([\d.]+)-beta\.(
 assert.ok(candidate.includes('AssemblyInformationalVersion("' + appVersion + '-beta.' + appBeta + '")'));
 assert.equal(publicBuild, appVersion + '-beta.' + appBeta);
 assert.ok(home.includes('/releases/tag/v' + addonVersion + '-beta.' + addonBeta));
-for (const source of [home, desktop, listing, readFileSync(resolve(root, 'companion.html'), 'utf8')]) {
+for (const source of [home, listing, readFileSync(resolve(root, 'companion.html'), 'utf8')]) {
     assert.ok(source.includes(addonVersion + ' Beta ' + addonBeta));
     assert.ok(source.includes('Windows Companion ' + appVersion + ' Beta ' + appBeta));
     if (source === listing) {
-        assert.match(source, /pending/i);
+        assert.doesNotMatch(source, /next release.*pending/i);
     } else {
         assert.match(source, /Available on GitHub/);
         assert.doesNotMatch(source, /Downloads (?:are )?pending|Next release|will work once/i);
@@ -108,9 +118,8 @@ for (const source of [home, desktop, listing, readFileSync(resolve(root, 'compan
         assert.ok(source.includes('/download/v' + publicBuild + '/Offhand-Companion-v' + publicBuild + '.zip'));
     }
 }
-assert.match(desktop, /name="robots" content="noindex"/);
-for (const asset of desktop.matchAll(/(?:data-src|data-poster|srcset)="([^" ]+)/g)) {
-    assert.ok(existsSync(resolve(root, 'desk', asset[1])), asset[1]);
+for (const asset of home.matchAll(/(?:data-src|data-poster|srcset)="([^" ]+)/g)) {
+    assert.ok(existsSync(resolve(root, asset[1])), asset[1]);
 }
 // Capture dimensions are used before lazy media arrives. Keep the cropped
 // files, their intrinsic sizes and both desk sources in sync.
@@ -138,10 +147,10 @@ for (const page of [...pages, 'desk/index.html', 'desk/desk.js']) {
                 assert.equal(Number(image.height), png.readUInt32BE(20), file);
             }
         }
-        if (!page.startsWith('desk/') && match[0].startsWith('<img ')) assert.ok(image.alt?.trim(), file);
+        if (page !== 'index.html' && !page.startsWith('desk/') && match[0].startsWith('<img ')) assert.ok(image.alt?.trim(), file);
         if (!addon) continue;
-        if (page === 'desk/index.html') assert.ok(image['data-caption']?.trim(), file);
-        if (['desk/index.html', 'in-game-setup.html', 'manual-spanning.html'].includes(page)) {
+        if (page === 'index.html') assert.ok(image['data-caption']?.trim(), file);
+        if (['index.html', 'in-game-setup.html', 'manual-spanning.html'].includes(page)) {
             const link = source.slice(0, match.index).match(/<a\b[^>]*>\s*$/);
             assert.equal(attributes(link?.[0] || '').href, path, page + ' full-size image ' + file);
         }
@@ -158,7 +167,7 @@ assert.ok(listing.startsWith('## ' + identity));
 const lead = listing.split('**Public beta.**')[0];
 assert.equal((lead.match(/^\d+\. /gm) ?? []).length, 3);
 for (const item of ['Spada', 'Lodenk', 'Kaylani', 'offhand-irl.jpg', 'offhand-screenshot.jpg']) {
-    assert.ok(home.indexOf(item) >= 0 && home.indexOf(item) < home.indexOf('id="setup"'), item);
+    assert.ok(home.indexOf(item) >= 0 && home.indexOf(item) < home.indexOf('id="install-addon"'), item);
     assert.ok(lead.includes(item), item);
 }
 assert.ok(lead.indexOf('offhand-irl.jpg') < lead.indexOf('offhand-map-comparison.png'));
@@ -186,3 +195,20 @@ for (const match of listing.matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
     handoffs++;
 }
 console.log(`CurseForge: ${handoffs} local destinations, hero, player credits and text-only walkthrough passed.`);
+
+// The formatted CurseForge listing is pasted as a fragment. It must also work
+// without any preview scripts, unpublished art or version-specific entry points.
+const formatted = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.html'), 'utf8');
+assert.doesNotMatch(formatted, /<script|<iframe|data:image|\/desk\/|\/classic\/|#setup"|localhost/i);
+for (const phrase of ['One game. Up to four monitors.', 'Three workspaces', 'Windows Companion',
+    'offhand-map-loop.gif', 'Kintrok', 'Buttchopper', 'Abezir', 'href="https://www.offhandwow.com/"'])
+    assert.ok(formatted.includes(phrase), phrase);
+for (const [, ref] of formatted.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    const url = new URL(ref);
+    assert.equal(url.protocol, 'https:');
+    if (url.hostname !== 'www.offhandwow.com') continue;
+    const target = url.pathname.slice(1) || 'index.html';
+    assert.ok(existsSync(resolve(root, target)), ref);
+    if (url.hash) assert.ok(idsByPage.get(target)?.has(url.hash.slice(1)), ref);
+}
+console.log('Formatted CurseForge description, artwork and links passed.');

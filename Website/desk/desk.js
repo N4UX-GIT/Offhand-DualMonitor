@@ -29,7 +29,7 @@
         portrait: pitch.textContent,
         pair: 'Keep the game centered on one display. Move the map, bags and chat to the monitor beside it.',
         stack: 'Keep the game on one display and your workspace above or below it.',
-        triple: 'Keep WoW in the center and your map on one side. Leave a third screen for desktop apps.',
+        triple: 'Keep WoW in the center. Add a second workspace or leave a screen free for desktop apps.',
         wide: 'Play on one side of a single ultrawide. Keep your map and other panels open on the other side.'
     };
     const routeNames = {manual:'Manual', companion:'Windows app', linux:'Linux app', mac:'Mac', zones:'FancyZones'};
@@ -104,8 +104,8 @@
     for (const chapter of chapters) {
         const monitor = document.createElement('div');
         monitor.className = 'monitor third';
-        monitor.innerHTML = `<div class="glass"><a data-proof href="../assets/offhand-companion-b11-multiple.png">
-            <img data-src="../assets/offhand-companion-b11-multiple.png" alt="" loading="lazy">
+        monitor.innerHTML = `<div class="glass"><a data-proof href="assets/offhand-companion-b11-multiple.png">
+            <img data-src="assets/offhand-companion-b11-multiple.png" alt="" loading="lazy">
             <span>Multiple workspaces ↗</span></a></div>`;
         chapter.querySelector('.pair').append(monitor);
     }
@@ -315,8 +315,8 @@
         }
         const open = {
             'restore-window': '#restore-window', features: '[data-open=explore]',
-            'companion-preview-title': '[data-open=options]', 'client-versions': '[href="../index.html#client-versions"]',
-            faq: '[href="../index.html#faq"]', support: '.tools .help', 'community-support-title': '.tools .help',
+            'companion-preview-title': '[data-open=options]', 'client-versions': '[href="support.html#client-versions"]',
+            faq: '[href="support.html#faq"]', support: '.tools .help', 'community-support-title': '.tools .help',
             'background-promo-title': '[data-open=explore]', 'photo-viewer': '.photos a'
         };
         if (Object.hasOwn(open, id)) $(open[id]).click();
@@ -557,7 +557,7 @@
             if (trigger.hasAttribute('data-tour')) {
                 frame.title = $('#drawer-title').textContent = 'Offhand layout tour';
                 frame.dataset.tour = '';
-                frame.src = '../demonstration.html?desk-tour=1';
+                frame.src = 'demonstration.html?desk-tour=1';
             } else frame.src = trigger.href;
             pane.append(frame);
         } else if (name === 'photo') {
@@ -749,7 +749,9 @@
         }
     });
     function followAddress() {
-        const id = location.hash.slice(1);
+        let id = location.hash.slice(1);
+        try { id = decodeURIComponent(id); }
+        catch { id = 'demo'; }
         if (id.startsWith('desk/')) {
             if (resumeSetup(id, false)) return;
             history.replaceState(null, '', '#demo');

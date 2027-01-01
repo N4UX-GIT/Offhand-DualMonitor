@@ -1,4 +1,4 @@
-"""Capture the desktop comparison and player gallery for the CurseForge listing.
+"""Capture the static comparison and gallery for the Markdown listing fallback.
 
 Run with the same Playwright + Chromium environment as tests/website-setup-tour.py.
 No network requests, image processing or publishing.
@@ -14,7 +14,7 @@ with sync_playwright() as engine:
     browser = engine.chromium.launch()
     page = browser.new_page(viewport={'width': 1200, 'height': 720}, reduced_motion='reduce')
     page.route('https://**/*', lambda route: route.abort())
-    page.goto((SITE / 'index.html').as_uri())
+    page.goto((SITE / 'companion.html').as_uri())
     page.add_style_tag(content="""
         .map-route .st-art { width: 538px; font: 600 25px/1.6 "Segoe UI", sans-serif; }
         .map-route .st-art i { border-width: 3px; border-radius: 7px; }
@@ -57,8 +57,23 @@ with sync_playwright() as engine:
             out.append(scene);
         }
         document.body.prepend(out);
+        // The source guide is narrower than these export cards. Measure the
+        // cloned screen in each card so the map never lands on the seam.
+        for (const scene of out.children) {
+            const art = scene.querySelector('.st-art');
+            const box = art.getBoundingClientRect();
+            const target = scene.querySelector(scene.classList.contains('st-before') ?
+                '.st-game i' : '.st-work i').getBoundingClientRect();
+            Object.assign(art.querySelector('.st-sample').style, {
+                left: (target.x - box.x + target.width / 2) + 'px',
+                top: (target.y - box.y + target.height / 2) + 'px',
+                width: (target.width * .85) + 'px',
+                transform: 'translate(-50%, -50%)'
+            });
+        }
     }""")
     page.locator('#comparison').screenshot(path=str(OUTPUT))
+    page.goto((SITE / 'index.html').as_uri())
     # Show the complete player submissions at their original proportions.
     # Take the credits from the website so the two surfaces stay in sync.
     page.add_style_tag(content="""
@@ -73,14 +88,14 @@ with sync_playwright() as engine:
     page.evaluate("""async () => {
         const gallery = document.createElement('div');
         gallery.id = 'desks';
-        for (const link of document.querySelectorAll('.player-photos [data-photo]')) {
+        for (const link of document.querySelectorAll('.photos a[data-credit]:not(:first-child)')) {
             const image = link.querySelector('img').cloneNode();
             const card = document.createElement('div');
-            card.append(image, link.querySelector('strong').textContent);
+            card.append(image, link.querySelector('span').textContent);
             gallery.append(card);
             await image.decode();
         }
-        document.body.prepend(gallery);
+        document.body.replaceChildren(gallery);
     }""")
     page.locator('#desks').screenshot(path=str(GALLERY), quality=90)
     browser.close()

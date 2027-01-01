@@ -95,7 +95,7 @@ def check_touch(browser, errors):
                                 reduced_motion='reduce')
         page.route('https://**/*', lambda route: route.abort())
         page.on('pageerror', lambda exc: errors.append(exc))
-        for site in ('index', 'companion', 'in-game-setup'):
+        for site in ('companion', 'in-game-setup'):
             page.goto((root / (site + '.html')).as_uri(), wait_until='domcontentloaded')
             page.add_style_tag(content='html { scroll-behavior: auto !important }')
             menu = page.locator('.site-menu')
@@ -117,10 +117,12 @@ def check_touch(browser, errors):
                     page.emulate_media(reduced_motion='reduce')
                 assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
         page.goto((root / 'index.html').as_uri() + '#placement-method')
-        page.locator('#placement-method a[href*="manual-spanning.html#manual"]').first.tap()
-        page.wait_for_url('**/manual-spanning.html#manual', timeout=5000)
+        page.locator('#method').select_option('manual')
+        page.locator('nav [href="#span-preview"]').tap()
+        page.locator('#manual-details').tap()
+        page.wait_for_selector('#reference iframe[src$="manual-spanning.html#manual"]', timeout=5000)
         page.close()
-    print('PASS: 9 emulated touch tours and 3 manual setup links')
+    print('PASS: 6 emulated touch tours and 3 manual setup links')
 
 
 def check_alternatives(browser, errors):
@@ -130,7 +132,7 @@ def check_alternatives(browser, errors):
                                 reduced_motion='no-preference', java_script_enabled=scripts)
         page.route('https://**/*', lambda route: route.abort())
         page.on('pageerror', lambda exc: errors.append(exc))
-        for site in ('index', 'companion', 'in-game-setup'):
+        for site in ('companion', 'in-game-setup'):
             page.goto((root / (site + '.html')).as_uri(), wait_until='domcontentloaded')
             text = page.locator('body').inner_text()
             for action in ('/offhand guide', 'Reload UI', 'Confirm & open map', 'Confirm & set up HUD'):
@@ -148,7 +150,7 @@ def check_alternatives(browser, errors):
                 'e => document.activeElement === e && getComputedStyle(e).outlineStyle !== "none"')
             assert tour.evaluate('e => e.scrollWidth <= e.clientWidth + 1'), site
         page.close()
-    print('PASS: text-only setup and forced colors at 320px with enlarged text on all three pages')
+    print('PASS: text-only setup and forced colors at 320px with enlarged text on both guide pages')
 
 
 def check_navigation(browser, errors):
@@ -171,7 +173,7 @@ def check_navigation(browser, errors):
         assert menu.evaluate('e => !e.open') and toggle.evaluate('e => e === document.activeElement'), site
     page.goto((root / 'index.html').as_uri() + '#%E0%A4', wait_until='domcontentloaded')
     page.evaluate("location.hash = 'placement%2Dmethod'")
-    page.wait_for_selector('#placement-method[open]', timeout=3000)
+    page.wait_for_selector('#method:focus', timeout=3000)
     page.close()
     print(f'PASS: {len(pages)} menus, malformed and encoded links, {len(pages)*len(widths)} viewport checks')
 
@@ -185,7 +187,7 @@ if __name__ == '__main__':
                                     reduced_motion='reduce' if reduced else 'no-preference')
             page.route('https://**/*', lambda route: route.abort())
             page.on('pageerror', lambda exc: errors.append(exc))
-            for site in ('index', 'companion', 'in-game-setup'):
+            for site in ('companion', 'in-game-setup'):
                 check_example(page, site, width, reduced)
             page.close()
         check_alternatives(browser, errors)
@@ -193,4 +195,4 @@ if __name__ == '__main__':
         check_touch(browser, errors)
         browser.close()
         assert not errors, errors
-        print('PASS: 12 setup examples including keyboard, looping and reduced motion')
+        print('PASS: 8 setup examples including keyboard, looping and reduced motion')
