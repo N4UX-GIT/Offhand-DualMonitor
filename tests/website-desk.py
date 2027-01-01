@@ -68,7 +68,8 @@ def first_view():
         assert p.locator('.top').bounding_box()['y'] >= 0
         icon = p.locator('#demo .slot-icon')
         assert icon.is_visible() and icon.evaluate('e => e.naturalWidth >= e.clientWidth')
-        assert 'Up to four monitors' in p.locator('#demo .copy').inner_text()
+        assert 'up to three additional monitors' in p.locator('#pitch').inner_text()
+        assert 'up to four monitors' not in p.locator('#demo .copy').inner_text().lower()
         if width != 844:
             rail = p.locator('.photos').bounding_box()
             assert rail['y'] + rail['height'] <= height + 1, (width, rail)
@@ -287,7 +288,7 @@ def desk_sizes():
     for w, h in [(1024, 680), (1280, 720), (1366, 768), (1440, 900), (1920, 1080)]:
         p = open_page(w, h)
         assert p.locator('html.immersive').count(), (w, h)
-        assert p.locator('h1').text_content() == 'Equip your Offhand. Dual wield your monitors.'
+        assert p.locator('h1').text_content() == 'Equip Your Offhand. Dual Wield Your Monitors.'
         assert p.locator('.shelf').bounding_box()['y'] > p.locator('.hardware').bounding_box()['y']
         for key in CHAPTERS:
             p.locator('#'+key).evaluate('e => e.scrollIntoView()')

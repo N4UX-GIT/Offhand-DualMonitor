@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'Website'
 HOME = (SITE / 'index.html').as_uri()
 MOCK = 'http://offhand.test/index.html'
-PHRASE = 'Equip your Offhand. Dual wield your monitors.'
+PHRASE = 'Equip Your Offhand. Dual Wield Your Monitors.'
 
 
 def serve_file(route):
@@ -159,8 +159,10 @@ def check_hosted_desk(browser):
         assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
         assert page.locator('#layout-description').bounding_box()['y'] < height
     page.locator('#layout-explorer summary').click()
-    page.locator('#layouts button').nth(6).click()
-    assert page.locator('#layouts button').nth(6).get_attribute('aria-pressed') == 'true'
+    four = page.locator('#layouts button').filter(has_text='Four monitors')
+    four.click()
+    assert four.get_attribute('aria-pressed') == 'true'
+    assert page.locator('#layout-title').inner_text() == 'One Game. Up to Four Monitors.'
     page.locator('.tour-nav [href$="#demo"]').click()
     page.wait_for_selector('html.ready')
     assert page.locator('#layout').input_value() == 'triple'

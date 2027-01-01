@@ -27,7 +27,7 @@ assert.deepEqual([...home.matchAll(/<section id="([^"]+)" class="chapter"/g)].ma
 assert.match(setup, /href="#start-in-wow"[\s\S]*id="start-in-wow"/);
 for (const name of ['manual','zones','linux','mac','companion']) assert.ok(downloads.includes(`data-route-link="${name}"`) || setup.includes(`data-method="${name}"`), name);
 assert.match(home, /<img src="desk\/icon-80.png" class="slot-icon"/);
-assert.match(home, /One game[.] Up to four monitors[.]/);
+assert.doesNotMatch(home, /One game[.] Up to four monitors[.]/i);
 assert.match(home, /rel="canonical" href="https:\/\/www.offhandwow.com\/"/);
 assert.doesNotMatch(home, /noindex|\/classic\//i);
 assert.ok(!existsSync(resolve(root, 'classic')));
@@ -58,9 +58,10 @@ for (const path of ['../README.md', '../docs/CURSEFORGE_DESCRIPTION.md', '../Com
         assert.ok(copy.includes(action), path + ' missing ' + action);
 }
 const metadata = [...home.matchAll(/<meta\b([^>]+)>/gi)].map(match => attributes(match[1]));
+const heroCopy = 'Keep World of Warcraft centered on your main display. Give your map, bags and chat their own space across up to three additional monitors.';
 const previews = {
     'og:title': 'Offhand – World of Warcraft on up to four monitors',
-    'og:description': 'One game. Up to four monitors. Try the interactive desk and set up your first Offhand workspace.',
+    'og:description': heroCopy,
     'og:image': 'https://www.offhandwow.com/assets/offhand-banner.png',
     'og:url': 'https://www.offhandwow.com/',
 };
@@ -161,7 +162,7 @@ for (const version of ['companion-b11', 'guide-b56', 'wizard-b56', 'settings-b56
 }
 assert.deepEqual(captureRefs, captures);
 console.log('Companion and addon captures verified', captures.size);
-const identity = 'Equip your Offhand. Dual wield your monitors.';
+const identity = 'Equip Your Offhand. Dual Wield Your Monitors.';
 assert.ok(home.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '') === identity);
 assert.ok(listing.startsWith('## ' + identity));
 const lead = listing.split('**Public beta.**')[0];
@@ -200,7 +201,15 @@ console.log(`CurseForge: ${handoffs} local destinations, hero, player credits an
 // without any preview scripts, unpublished art or version-specific entry points.
 const formatted = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.html'), 'utf8');
 assert.doesNotMatch(formatted, /<script|<iframe|data:image|\/desk\/|\/classic\/|#setup"|localhost/i);
-for (const phrase of ['One game. Up to four monitors.', 'Three workspaces', 'Windows Companion',
+const comparison = 'One Game. Up to Four Monitors.';
+assert.ok(home.includes('<p id="pitch">' + heroCopy + '</p>'));
+assert.ok(listing.startsWith('## ' + identity + '\n\n' + heroCopy));
+assert.ok(listing.includes('## ' + comparison));
+assert.equal(formatted.match(/<h2\b[^>]*>(.*?)<\/h2>/)?.[1].replace('<br>', ' ').replace(/<[^>]+>/g, ''), identity);
+assert.ok(formatted.includes(heroCopy));
+assert.ok(formatted.indexOf(comparison) > formatted.indexOf('offhand-map-loop.gif'));
+assert.ok(formatted.indexOf(comparison) < formatted.indexOf('One ultrawide'));
+for (const phrase of [comparison, 'Three workspaces', 'Windows Companion',
     'offhand-map-loop.gif', 'Kintrok', 'Buttchopper', 'Abezir', 'href="https://www.offhandwow.com/"'])
     assert.ok(formatted.includes(phrase), phrase);
 for (const [, ref] of formatted.matchAll(/(?:href|src)="([^"]+)"/g)) {

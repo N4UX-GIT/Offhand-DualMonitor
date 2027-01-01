@@ -1,6 +1,6 @@
-## Equip your Offhand. Dual wield your monitors.
+## Equip Your Offhand. Dual Wield Your Monitors.
 
-**One game. Up to four monitors.** Offhand keeps your world and HUD centered on the screen you play on. Move your map, bags, character sheet, chat and meters to the other screen. It all runs inside one WoW window.
+Keep World of Warcraft centered on your main display. Give your map, bags and chat their own space across up to three additional monitors.
 
 ![A real Offhand desk with a portrait workspace on the left and the game centered on the right](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-irl.jpg)
 
@@ -8,7 +8,7 @@
 
 **[Player setups](https://www.offhandwow.com/#player-setups)** · [Spada’s stacked desk](https://www.offhandwow.com/assets/offhand-setup-spada.webp) · [Lodenk’s ultrawide](https://www.offhandwow.com/assets/offhand-mixed-monitors-stacked.webp) · [Kaylani’s three screens](https://www.offhandwow.com/assets/offhand-setup-kaylani.webp)
 
-## How many screens can I use?
+## One Game. Up to Four Monitors.
 
 Split a single 32:9 display, pair two monitors or use one Mainhand and up to three workspaces on separate displays. For three or four monitors, use the current Windows Companion and addon together. Choose **Advanced → Workspace layout → Custom areas on separate monitors** and check the combined window size. [Compare layouts on the desk](https://www.offhandwow.com/) · [Set up multiple workspaces](https://www.offhandwow.com/custom-workspaces.html#choose)
 
