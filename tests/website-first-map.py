@@ -130,6 +130,36 @@ def check_desk_bookmarks(browser):
     print('PASS: old desk bookmarks, query parameters, saved setup codes and help links')
 
 
+def check_listing_gallery(browser):
+    listing = (ROOT / 'docs/CURSEFORGE_DESCRIPTION.html').read_text(encoding='utf8')
+    # The editor and public page sanitize CSS differently. Each linked card
+    # must keep its proportions even when the browser uses the intrinsic ratio.
+    listing = listing.replace('https://www.offhandwow.com/', 'http://offhand.test/')
+    page = browser.new_page(java_script_enabled=False)
+    page.route('**/*', lambda route: route.abort())
+    page.route('http://offhand.test/**', serve_file)
+    page.set_content('<style>body{margin:0}img{max-width:100%;height:auto}</style>' + listing)
+    cards = page.locator('a').filter(has_text=re.compile('Spada|Lodenk|Kaylani|Watch in game'))
+    assert cards.count() == 4
+    for width, columns in ((804, 4), (620, 4), (560, 2), (358, 2), (288, 2)):
+        # The description includes a 16px gutter on either side.
+        page.set_viewport_size(dict(width=width + 32, height=900))
+        boxes = cards.evaluate_all("""links => links.map(link => {
+            const image = link.querySelector('img');
+            const box = image.getBoundingClientRect();
+            return [image.naturalWidth / image.naturalHeight, box.width, box.height,
+                    link.querySelector('span span').getBoundingClientRect().top];
+        })""")
+        assert all(ratio == 4/3 and abs(w * .75 - h) < 1 for ratio, w, h, _ in boxes), boxes
+        assert max(b[1] for b in boxes) - min(b[1] for b in boxes) < 1
+        for start in range(0, 4, columns):
+            assert all(abs(b[3] - boxes[start][3]) < 1 for b in boxes[start:start+columns]), (width, boxes)
+        if columns == 2:
+            assert boxes[2][3] > boxes[0][3]
+    page.close()
+    print('PASS: four equal CurseForge frames and aligned captions at five listing widths')
+
+
 def check_hosted_desk(browser):
     # Match the static host's catch-all and DENY header without external requests.
     origin = 'https://offhand.test/'
@@ -150,11 +180,27 @@ def check_hosted_desk(browser):
     listing = (ROOT / 'docs/CURSEFORGE_DESCRIPTION.html').read_text(encoding='utf8')
     paths = set(re.findall(r'href="https://www\.offhandwow\.com/([^"]*)"', listing))
     assert {'demonstration.html#layout-tour', 'demonstration.html#in-game-footage'} <= paths
+    setups = {'#setup-spada', '#setup-lodenk', '#setup-kaylani'}
+    assert setups <= paths
     entries = sorted(path for path in paths if not path.startswith('assets/'))
     for path in entries + ['demonstration.html', 'demonstration.html?desk-tour=1', 'demonstration.html#illustrated-layouts', 'support-windowed.html']:
         page.goto(origin + path, wait_until='commit')
         url = urlparse(path)
-        if url.fragment == 'in-game-footage':
+        if path in setups:
+            page.wait_for_selector('#photo img')
+            source = page.locator(path)
+            credit = source.get_attribute('data-credit')
+            assert credit.lower().startswith(path.removeprefix('#setup-'))
+            assert page.locator('#photo figcaption').inner_text() == credit
+            assert page.locator('#photo img').get_attribute('src') == source.get_attribute('data-picture')
+            page.keyboard.press('ArrowRight')
+            assert page.locator('#photo figcaption').inner_text() != credit
+            page.locator('#prev-photo').click()
+            assert page.locator('#photo figcaption').inner_text() == credit
+            page.keyboard.press('Escape')
+            page.wait_for_selector('#drawer', state='hidden')
+            page.wait_for_url(origin + '#demo')
+        elif url.fragment == 'in-game-footage':
             page.wait_for_selector('#movie video')
             assert page.locator('#gameplay-watch').is_visible()
             page.keyboard.press('Escape')
@@ -177,9 +223,25 @@ def check_hosted_desk(browser):
                 page.wait_for_selector('#demo.active .slot-icon')
         assert page.locator('.navbar, .nav-primary, .site-menu-panel').count() == 0
     print(f'PASS: {len(entries)} distinct published website links and legacy entries with framing denied')
-    # The browser must not scroll the desk to the video trigger behind the player.
+    # A queued close from Try this arrangement must leave the next photo link intact.
+    page.goto(origin + '#setup-spada')
+    page.wait_for_selector('#photo img')
+    page.evaluate("""() => {
+        document.getElementById('try-arrangement').click();
+        location.hash = '#setup-lodenk';
+    }""")
+    page.locator('#photo figcaption').filter(has_text='Lodenk').wait_for()
+    page.keyboard.press('Escape')
+    page.wait_for_url(origin + '#demo')
+    # Both photo and video links should leave the top of the desk visible on close.
     for w, h in ((320, 568), (568, 320)):
         page.set_viewport_size(dict(width=w, height=h))
+        page.goto(origin + '#setup-spada', wait_until='commit')
+        page.wait_for_selector('#photo img')
+        page.wait_for_load_state()
+        page.locator('button.close').click()
+        page.wait_for_url(origin + '#demo')
+        assert page.locator('#demo h1').bounding_box()['y'] >= page.locator('.top').bounding_box()['height']
         page.goto(origin + 'demonstration.html#in-game-footage', wait_until='commit')
         page.wait_for_selector('#movie video')
         page.wait_for_load_state()
@@ -298,6 +360,7 @@ if __name__ == '__main__':
     errors = []
     with sync_playwright() as engine:
         browser = getattr(engine, args.browser).launch()
+        check_listing_gallery(browser)
         check_hosted_desk(browser)
         check_desk_bookmarks(browser)
         check_delayed_scripts(browser)
