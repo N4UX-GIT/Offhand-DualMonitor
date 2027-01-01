@@ -702,9 +702,12 @@
     $('.close').addEventListener('click', () => drawer.close());
     drawer.addEventListener('close', () => {
         if (drawer.open) return;
+        const opener = path[0]?.trigger;
         path.length = 0;
         unload();
         const id = location.hash.slice(1);
+        // Close is queued. A new photo link may already be waiting for hashchange.
+        if (setupPhotos.has(id) && setupPhotos.get(id) !== opener) return;
         if (destination(id) === current && id !== chapters[current].id) {
             history.replaceState(null, '', '#' + chapters[current].id);
             // A direct photo fragment also scrolls the page behind the dialog.

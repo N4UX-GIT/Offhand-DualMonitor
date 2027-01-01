@@ -223,7 +223,17 @@ def check_hosted_desk(browser):
                 page.wait_for_selector('#demo.active .slot-icon')
         assert page.locator('.navbar, .nav-primary, .site-menu-panel').count() == 0
     print(f'PASS: {len(entries)} distinct published website links and legacy entries with framing denied')
-    # The browser must not scroll the desk to the video trigger behind the player.
+    # A queued close from Try this arrangement must leave the next photo link intact.
+    page.goto(origin + '#setup-spada')
+    page.wait_for_selector('#photo img')
+    page.evaluate("""() => {
+        document.getElementById('try-arrangement').click();
+        location.hash = '#setup-lodenk';
+    }""")
+    page.locator('#photo figcaption').filter(has_text='Lodenk').wait_for()
+    page.keyboard.press('Escape')
+    page.wait_for_url(origin + '#demo')
+    # Both photo and video links should leave the top of the desk visible on close.
     for w, h in ((320, 568), (568, 320)):
         page.set_viewport_size(dict(width=w, height=h))
         page.goto(origin + '#setup-spada', wait_until='commit')
