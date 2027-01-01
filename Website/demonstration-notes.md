@@ -32,7 +32,7 @@ illustrated representation rather than a photorealistic 3D scene.
 - `demonstration.html?present=1` opens directly in expanded view.
 - Reduced-motion preference disables arrangement tweening. Playback starts only
   when requested. Background tabs pause animation work.
-- Equip your Offhand. previews the closing sequence directly. The ending takes
+- Equip Your Offhand. previews the closing sequence directly. The ending takes
   about 9.3 seconds and holds on the finished card instead of looping. Replay Tour starts
   from the intro again. The Get Started link opens `in-game-setup.html`.
 
