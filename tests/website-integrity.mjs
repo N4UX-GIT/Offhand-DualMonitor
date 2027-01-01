@@ -95,7 +95,7 @@ console.log(`Website integrity: ${pages.length} pages, ${checked} local referenc
 
 // The listing ships independently, so catch bad handoffs and missing art
 // against the local site before either surface goes public.
-const listing = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.md'), 'utf8');
+const listing = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.md'), 'utf8').replace(/\r\n/g, '\n');
 // The website links to the published GitHub pair. Listing copy ships separately.
 const manifest = readFileSync(resolve(root, '../Offhand.toc'), 'utf8');
 const candidate = readFileSync(resolve(root, '../Companion/Source/Program.cs'), 'utf8');
@@ -164,7 +164,7 @@ assert.deepEqual(captureRefs, captures);
 console.log('Companion and addon captures verified', captures.size);
 const identity = 'Equip Your Offhand. Dual Wield Your Monitors.';
 assert.ok(home.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '') === identity);
-assert.ok(listing.startsWith('## ' + identity));
+assert.ok(listing.startsWith('## ' + identity + '\n\n' + heroCopy));
 const lead = listing.split('**Public beta.**')[0];
 assert.equal((lead.match(/^\d+\. /gm) ?? []).length, 3);
 for (const item of ['Spada', 'Lodenk', 'Kaylani', 'offhand-irl.jpg', 'offhand-screenshot.jpg']) {
@@ -203,7 +203,6 @@ const formatted = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.htm
 assert.doesNotMatch(formatted, /<script|<iframe|data:image|\/desk\/|\/classic\/|#setup"|localhost/i);
 const comparison = 'One Game. Up to Four Monitors.';
 assert.ok(home.includes('<p id="pitch">' + heroCopy + '</p>'));
-assert.ok(listing.startsWith('## ' + identity + '\n\n' + heroCopy));
 assert.ok(listing.includes('## ' + comparison));
 assert.equal(formatted.match(/<h2\b[^>]*>(.*?)<\/h2>/)?.[1].replace('<br>', ' ').replace(/<[^>]+>/g, ''), identity);
 assert.ok(formatted.includes(heroCopy));
