@@ -84,7 +84,7 @@ console.log(`Website integrity: ${pages.length} pages, ${checked} local referenc
 // The listing ships independently, so catch bad handoffs and missing art
 // against the local site before either surface goes public.
 const listing = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.md'), 'utf8');
-// The staged website targets the release pair. Listing copy ships separately.
+// The website links to the published GitHub pair. Listing copy ships separately.
 const manifest = readFileSync(resolve(root, '../Offhand.toc'), 'utf8');
 const candidate = readFileSync(resolve(root, '../Companion/Source/Program.cs'), 'utf8');
 const desktop = readFileSync(resolve(root, 'desk/index.html'), 'utf8');
@@ -99,8 +99,12 @@ assert.ok(home.includes('/releases/tag/v' + addonVersion + '-beta.' + addonBeta)
 for (const source of [home, desktop, listing, readFileSync(resolve(root, 'companion.html'), 'utf8')]) {
     assert.ok(source.includes(addonVersion + ' Beta ' + addonBeta));
     assert.ok(source.includes('Windows Companion ' + appVersion + ' Beta ' + appBeta));
-    assert.match(source, /pending/i);
-    if (source !== listing) {
+    if (source === listing) {
+        assert.match(source, /pending/i);
+    } else {
+        assert.match(source, /Available on GitHub/);
+        assert.doesNotMatch(source, /Downloads (?:are )?pending|Next release|will work once/i);
+        assert.ok(source.includes('/releases/tag/v' + addonVersion + '-beta.' + addonBeta));
         assert.ok(source.includes('/download/v' + publicBuild + '/Offhand-Companion-v' + publicBuild + '.zip'));
     }
 }
