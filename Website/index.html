@@ -11,9 +11,16 @@
     <meta property="og:description" content="One game. Up to four monitors. Try the interactive desk and set up your first Offhand workspace.">
     <meta property="og:url" content="https://www.offhandwow.com/">
     <meta property="og:image" content="https://www.offhandwow.com/assets/offhand-banner.png">
+    <script>
+        // The static host serves this file for unknown paths. Resolve old bookmarks
+        // at the real root before loading the desk's relative styles and scripts.
+        if (location.protocol === 'https:' && !['/', '/index.html'].includes(location.pathname)) {
+            location.replace('/' + location.search + location.hash);
+        }
+    </script>
     <link rel="icon" href="desk/icon-32.png">
     <link rel="stylesheet" href="desk/desk.css?v=2">
-    <script defer src="desk/desk.js?v=2"></script>
+    <script defer src="desk/desk.js?v=3"></script>
 </head>
 <body>
 <a class="skip" href="#install-addon">Skip to installation</a>

@@ -130,6 +130,57 @@ def check_desk_bookmarks(browser):
     print('PASS: old desk bookmarks, query parameters, saved setup codes and help links')
 
 
+def check_hosted_desk(browser):
+    # Match the static host's catch-all and DENY header without external requests.
+    origin = 'https://offhand.test/'
+    def serve_hosted(route):
+        path = (SITE / urlparse(route.request.url).path.lstrip('/')).resolve()
+        assert path == SITE or SITE in path.parents
+        if not path.is_file():
+            path = SITE / 'index.html'
+        route.fulfill(path=path, headers={'X-Frame-Options': 'DENY'})
+
+    page = browser.new_page(viewport=dict(width=1280, height=800), reduced_motion='reduce')
+    page.set_default_timeout(6500)
+    page.on('pageerror', lambda exc: errors.append(exc))
+    page.route('**/*', lambda route: route.abort())
+    page.route(origin + '**', serve_hosted)
+    page.goto(origin + 'classic/?ref=test#demo', wait_until='commit')
+    page.wait_for_url(origin + '?ref=test#demo')
+    page.locator('#layout').select_option('triple')
+    page.locator('#demo [data-tour]').click()
+    page.wait_for_selector('body.standalone-tour')
+    assert page.locator('#layouts button').count() == 11
+    assert page.locator('.navbar').is_hidden()
+    for width, height in ((1280,800), (390,844), (844,390)):
+        page.set_viewport_size(dict(width=width, height=height))
+        assert page.locator('.tour-nav').is_visible()
+        assert page.locator('#layout-tour').bounding_box()['y'] > 0
+        assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
+        assert page.locator('#layout-description').bounding_box()['y'] < height
+    page.locator('#layout-explorer summary').click()
+    page.locator('#layouts button').nth(6).click()
+    assert page.locator('#layouts button').nth(6).get_attribute('aria-pressed') == 'true'
+    page.locator('.tour-nav [href$="#demo"]').click()
+    page.wait_for_selector('html.ready')
+    assert page.locator('#layout').input_value() == 'triple'
+    page.set_viewport_size(dict(width=1280, height=800))
+    page.locator('#demo [data-tour]').click()
+    page.locator('.tour-nav [href$="#install-addon"]').click()
+    page.wait_for_selector('#install-addon.active', state='attached')
+    for section in ('faq', 'client-versions'):
+        page.goto(origin + '#' + section, wait_until='commit')
+        page.wait_for_url(origin + 'support.html#' + section)
+        assert page.locator('#' + section).is_visible()
+    page.goto(origin)
+    page.locator('.site-menu summary').click()
+    page.locator('.site-menu [data-open="studio"]').click()
+    page.wait_for_url(origin + 'background-studio.html')
+    assert page.locator('#tab-image').is_visible()
+    page.close()
+    print('PASS: hosted desk, tour, restored selection, setup, support and Studio with framing denied')
+
+
 def check_delayed_scripts(browser):
     page = browser.new_page(viewport=dict(width=390, height=844), reduced_motion='reduce')
     pending = []
@@ -195,6 +246,7 @@ if __name__ == '__main__':
     errors = []
     with sync_playwright() as engine:
         browser = getattr(engine, args.browser).launch()
+        check_hosted_desk(browser)
         check_desk_bookmarks(browser)
         check_delayed_scripts(browser)
         check_gallery(browser)

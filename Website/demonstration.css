@@ -106,7 +106,15 @@ body.presentation { overflow: hidden; }
     }
 }
 
-/* In the optional desk viewer the tour is the only requested content. */
+/* Hosted tours fill the tab. Offline previews already have the desk's own controls. */
+.tour-nav, .standalone-tour :is(.navbar, .footer) { display:none }
+.standalone-tour:not(.presentation) .tour-nav {
+    display:flex; align-items:center; justify-content:space-between; height:3rem;
+    padding-inline:clamp(.75rem,3vw,2rem); background:#14181e; border-bottom:1px solid #8d713f;
+}
+.tour-nav a { color:var(--gold); font-weight:600; font-size:.9rem; padding-block:.6rem }
+.tour-nav a:hover { text-decoration:underline }
+.standalone-tour.desk-tour:not(.presentation) .demo { height:calc(100dvh - 3rem) }
 .desk-tour :is(.demo-intro,.gameplay-example,.demo-continue,.layout-tour-intro,.demo-next,.footnote) { display:none }
 .desk-tour .demonstration-deck { max-width:none; margin:0; padding:0; border:0 }
 .desk-tour:not(.presentation) .demo {

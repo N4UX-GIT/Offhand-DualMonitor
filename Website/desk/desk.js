@@ -1,4 +1,5 @@
-// A local example. Only explicit download links leave the desk.
+// Local previews embed reference pages. The published site denies framing,
+// including same-origin pages, so follow their real links there.
 (() => {
     const $ = selector => document.querySelector(selector);
     const all = selector => [...document.querySelectorAll(selector)];
@@ -6,6 +7,10 @@
     const chapters = all('.chapter');
     const links = all('.top nav a');
     const drawer = $('#drawer');
+    const standalone = location.protocol === 'https:';
+    if (standalone) {
+        for (const tour of all('a[data-tour]')) tour.href = 'demonstration.html?desk-tour=1';
+    }
     if (!drawer.showModal) return;
     const desktop = matchMedia('(min-width: 1024px) and (min-height: 680px)');
     const compare = $('#compare');
@@ -319,7 +324,12 @@
             faq: '[href="support.html#faq"]', support: '.tools .help', 'community-support-title': '.tools .help',
             'background-promo-title': '[data-open=explore]', 'photo-viewer': '.photos a'
         };
-        if (Object.hasOwn(open, id)) $(open[id]).click();
+        if (Object.hasOwn(open, id)) {
+            const trigger = $(open[id]);
+            // Replace the alias so Back cannot bounce the visitor into the guide again.
+            if (standalone && trigger.hasAttribute('data-ref')) location.replace(trigger.href);
+            else trigger.click();
+        }
     }
     document.addEventListener('click', event => {
         const link = event.target.closest('a[href^="#"]');
@@ -586,6 +596,7 @@
         const link = event.target.closest('[data-gallery]') ? photos[0] :
             event.target.closest('[data-open], [data-credit], [data-ref], [data-proof], button[data-method]');
         if (!link || event.ctrlKey || event.shiftKey || event.metaKey || event.altKey || event.button) return;
+        if (standalone && link.matches('a[data-ref], a[data-open="studio"]')) return;
         event.preventDefault();
         if (link.dataset.method) {
             choose(link.dataset.method);
