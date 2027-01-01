@@ -165,6 +165,10 @@ def check_navigation(browser, errors):
         for width in widths:
             page.set_viewport_size({'width': width, 'height': 780})
             assert page.evaluate('document.documentElement.scrollWidth') <= width + 1, (site, width)
+        if site.name == 'demonstration.html':
+            assert page.locator('.tour-nav').is_visible()
+            assert page.locator('#layout-explorer summary').is_visible()
+            continue
         menu = page.locator('.site-menu')
         toggle = menu.locator('summary').first
         toggle.press('Enter')
@@ -175,7 +179,7 @@ def check_navigation(browser, errors):
     page.evaluate("location.hash = 'placement%2Dmethod'")
     page.wait_for_selector('#method:focus', timeout=3000)
     page.close()
-    print(f'PASS: {len(pages)} menus, malformed and encoded links, {len(pages)*len(widths)} viewport checks')
+    print(f'PASS: {len(pages)-1} desk menus and the tour navigation, malformed and encoded links, {len(pages)*len(widths)} viewport checks')
 
 
 if __name__ == '__main__':

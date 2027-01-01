@@ -3,32 +3,13 @@
 (() => {
     'use strict';
     const $ = id => document.getElementById(id);
-    const gameplayVideo = $('gameplay-recording');
-    const gameplayWatch = $('gameplay-watch');
-    gameplayWatch.hidden = false;
-    gameplayWatch.addEventListener('click', async () => {
-        gameplayWatch.disabled = true;
-        try {
-            await gameplayVideo.play();
-            gameplayVideo.focus({ preventScroll: true });
-        } catch {
-            // Leave the native controls and retry button usable if play is rejected.
-            gameplayWatch.hidden = false;
-        } finally { gameplayWatch.disabled = false; }
-    });
-    gameplayVideo.addEventListener('play', () => { gameplayWatch.hidden = true; });
-    gameplayVideo.addEventListener('ended', () => {
-        gameplayWatch.querySelector('span').textContent = 'Replay · 30 seconds';
-        gameplayWatch.setAttribute('aria-label', 'Replay the 30-second in-game demonstration');
-        gameplayWatch.hidden = false;
-    });
-    const layoutExplorer = $('layout-explorer');
-    const layoutPreferenceKey = 'offhand.demo.layouts-expanded';
-    try { layoutExplorer.open = localStorage.getItem(layoutPreferenceKey) === 'true'; }
-    catch { /* Keep the disclosure usable when browser storage is unavailable. */ }
-    layoutExplorer.addEventListener('toggle', () => {
-        try { localStorage.setItem(layoutPreferenceKey, String(layoutExplorer.open)); }
-        catch { /* Remembering the choice is optional; navigation still works. */ }
+    const embedded = window.parent !== window && window.name === 'offhand-desk-reference';
+    if (embedded) document.body.classList.remove('standalone-tour');
+    const explorer = $('layout-explorer');
+    explorer.addEventListener('click', event => {
+        if (!event.target.closest('#layouts button')) return;
+        explorer.open = false;
+        explorer.querySelector('summary').focus({preventScroll:true});
     });
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     // One rate keeps intro UI, captions, camera and reveal choreography in sync.
@@ -442,17 +423,6 @@
 
     let active = 0, current = layoutState(layouts[0]);
     let transition = null, playing = false, elapsed = 0, lastTime = null, raf = 0;
-    let coverDismissed = false;
-    function dismissCover() {
-        if (coverDismissed) return;
-        coverDismissed = true;
-        if ($('tour-cover').contains(document.activeElement)) $('play').focus({ preventScroll: true });
-        $('tour-cover').classList.add('is-dismissed');
-        $('tour-cover').setAttribute('aria-hidden', 'true');
-        $('scene').removeAttribute('aria-hidden');
-        $('tour-start').disabled = true;
-        updateCopy();
-    }
     const duration = 4500;
     const transitionDuration = 1100;
     const separationDuration = 4200;
@@ -543,7 +513,6 @@
         buttons.forEach((button,index) => button.setAttribute('aria-pressed', String(index === active)));
     }
     function select(index) {
-        dismissCover();
         const previous = layouts[active];
         const wasSeparating = transition && transition.separating;
         active = index;
@@ -602,7 +571,6 @@
         schedule();
     }
     function replayIntro() {
-        dismissCover();
         active = 0;
         elapsed = 0;
         current = layoutState(layouts[0]);
@@ -613,12 +581,10 @@
         setPlaying(true);
     }
     $('play').addEventListener('click', () => {
-        if (!coverDismissed) { replayIntro(); return; }
         if (!playing && layouts[active].mode === 'ending' && elapsed >= layouts[active].duration) replayIntro();
         else setPlaying(!playing);
     });
     $('replay-intro').addEventListener('click',replayIntro);
-    $('tour-start').addEventListener('click', replayIntro);
     function presentation(value) {
         document.body.classList.toggle('presentation',value);
         $('presentation').textContent = value ? 'Exit expanded view' : 'Expand demo';
@@ -633,54 +599,15 @@
         else schedule();
     });
     reducedMotion.addEventListener('change', () => { if (reducedMotion.matches) { setPlaying(false); select(active); } });
-    updateCopy();
-    draw();
-    // Snapshot the existing finished layout as a static vector cover, not a
-    // timed scene. Prefix IDs so its gradients and symbols remain independent.
-    active = 2;
-    current = layoutState(layouts[2]);
-    elapsed = 12000;
-    draw();
-    const coverArt = $('scene').cloneNode(true);
-    coverArt.removeAttribute('aria-labelledby');
-    coverArt.setAttribute('aria-hidden', 'true');
-    coverArt.querySelector('#story-overlay').remove();
-    coverArt.querySelector('#scene-caption').remove();
-    $('tour-cover-art').innerHTML = new XMLSerializer().serializeToString(coverArt)
-        .replace(/\bid="([^"]+)"/g, 'id="cover-$1"')
-        .replace(/url\(#([^)]+)\)/g, 'url(#cover-$1)')
-        .replace(/href="#([^"]+)"/g, 'href="#cover-$1"');
-    active = 0;
-    elapsed = 0;
-    current = layoutState(layouts[0]);
-    updateCopy();
-    draw();
-    $('tour-cover').hidden = false;
-    $('scene').setAttribute('aria-hidden', 'true');
-    $('layout-kicker').textContent = 'ILLUSTRATED LAYOUT TOUR';
-    $('layout-title').textContent = 'Explore the Mainhand and Offhand layout';
-    $('layout-description').textContent = 'See the single-screen comparison, window separation, and supported monitor arrangements. Play the tour or open Explore layouts to jump to a scene.';
-    const params = new URLSearchParams(location.search);
-    const embedded = window.parent !== window && window.name === 'offhand-desk-reference';
-    if (params.get('desk-tour') === '1' && (embedded || window.parent === window)) {
-        document.body.classList.add('desk-tour');
-        if (!embedded) document.body.classList.add('standalone-tour');
-        // The final SVG replaces its own links as the scene animates.
-        document.addEventListener('click', event => {
-            if (!event.target.closest('.ending-cta, #ending-setup, #next-steps a')) return;
-            event.preventDefault();
-            if (embedded) window.parent.postMessage('offhand:start-setup', location.protocol === 'file:' ? '*' : location.origin);
-            else location.assign($('ending-setup').href);
-        });
-        const explorer = $('layout-explorer');
-        explorer.addEventListener('click', event => {
-            if (!event.target.closest('#layouts button')) return;
-            explorer.open = false;
-            explorer.querySelector('summary').focus({preventScroll:true});
-        });
-        if (reducedMotion.matches) {
-            select(2);
-            // Leave room for the still scene and its description until a layout is requested.
-        } else replayIntro();
-    } else if (params.get('present') === '1') presentation(true);
+    // Both the standalone tour and the local desk preview share one entry point.
+    // The final SVG replaces its own links as the scene animates.
+    document.addEventListener('click', event => {
+        if (!event.target.closest('.ending-cta, #ending-setup')) return;
+        event.preventDefault();
+        if (embedded) window.parent.postMessage('offhand:start-setup', location.protocol === 'file:' ? '*' : location.origin);
+        else location.assign($('ending-setup').href);
+    });
+    if (new URLSearchParams(location.search).get('present') === '1') presentation(true);
+    if (reducedMotion.matches) select(2);
+    else replayIntro();
 })();

@@ -1,10 +1,10 @@
 # Offhand website demonstration
 
-Open `demonstration.html` through the website's local server. The page uses the
-shared `style.css` navigation, typography, content deck, buttons, and footer,
-with player-specific styles in `demonstration.css`. It is linked from the
-homepage's “Watch Offhand in action” button and page menu. It remains an
-illustrated explanation rather than recorded gameplay or installation footage.
+Open the desk’s **Explore layouts** link or visit `demonstration.html` directly.
+The published CurseForge links, bare URL and old `?desk-tour=1` links all open
+the same full-window tour. The embedded offline preview supplies its own controls.
+The `#in-game-footage` link opens the recording on the desk and waits for Play.
+Closing the recording leaves the visitor on the desk.
 
 The approved visual reference is `assets/offhand-demonstration-concept.png`.
 The animation itself uses SVG and JavaScript, without generated game imagery,
@@ -104,27 +104,17 @@ coordinates are unrelated to actual WoW canvas geometry. Growing and reshaping
 the illustrated workspace is a presentation effect, not automatic physical
 monitor configuration.
 
-## Next production work
+## Direct entry and playback
 
-Layout navigation starts collapsed behind the native “Explore layouts”
-disclosure. Its open/closed preference is saved in browser local storage
-when available. The scene title and description remain visible. The
-homepage demo link uses a restrained gold border and play-icon accent,
-leaving the filled Get Started button as the primary action.
-
-The illustrated tour initially displays a static vector snapshot of the
-finished portrait-left/Mainhand-right arrangement with a “Play the tour”
-button. The snapshot reuses the existing scene with prefixed SVG IDs and
-adds no promotional headline. Starting via the cover, playback control,
-or Replay intro fades the cover away and begins the crowded-screen intro.
-Selecting a layout dismisses the cover without forcing the intro.
-Reduced-motion preference removes the cover fade. The initial description
-is factual; scene-specific descriptions resume after dismissal.
+The tour starts with the crowded-screen intro. With reduced motion enabled
+it starts paused on the settled two-display arrangement. Explore layouts
+opens a scene picker and closes after a selection so the caption stays visible.
+Back to desk returns to the overview and Start setup opens the installation step.
 
 ### Local in-game footage example
 
-The demonstration page includes a separate, click-to-play 30-second silent
-example below the illustrated tour. Source: `2026-10-21 23-15-58.mkv`,
+The desk includes a click-to-play 30-second silent example.
+The original recording is `2026-10-21 23-15-58.mkv`,
 00:01 through 00:31 (1 to 31 seconds from the beginning).
 Mainhand stays fixed in size throughout. It starts alone,
 showing Character, Bags, then Map opening over the game. The entire Offhand
@@ -161,6 +151,5 @@ and added chat label; this is not an illustration of physical alignment.
 Assets: `assets/offhand-in-game-demo.mp4` and
 `assets/offhand-in-game-demo-poster.jpg`.
 
-The homepage links to the integrated demonstration page. A final video
-can use the same vector screen diagrams inside a rendered desk environment.
-This prototype does not yet export a video or demonstrate installation steps.
+A visitor who closes the recording returns to the desk overview.
+Start setup opens the installation step from the tour or the desk.

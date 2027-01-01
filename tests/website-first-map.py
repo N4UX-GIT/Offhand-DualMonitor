@@ -145,6 +145,48 @@ def check_hosted_desk(browser):
     page.on('pageerror', lambda exc: errors.append(exc))
     page.route('**/*', lambda route: route.abort())
     page.route(origin + '**', serve_hosted)
+    # Exercise direct entry from the listing. Following a link from the desk
+    # alone can mask a route that only works when rewritten by its caller.
+    listing = (ROOT / 'docs/CURSEFORGE_DESCRIPTION.html').read_text(encoding='utf8')
+    paths = set(re.findall(r'href="https://www\.offhandwow\.com/([^"]*)"', listing))
+    assert {'demonstration.html#layout-tour', 'demonstration.html#in-game-footage'} <= paths
+    entries = sorted(path for path in paths if not path.startswith('assets/'))
+    for path in entries + ['demonstration.html', 'demonstration.html?desk-tour=1', 'demonstration.html#illustrated-layouts', 'support-windowed.html']:
+        page.goto(origin + path, wait_until='commit')
+        url = urlparse(path)
+        if url.fragment == 'in-game-footage':
+            page.wait_for_selector('#movie video')
+            assert page.locator('#gameplay-watch').is_visible()
+            page.keyboard.press('Escape')
+            page.wait_for_url(origin + 'index.html#demo')
+            assert page.locator('#demo.active .slot-icon').is_visible()
+        elif url.path == 'demonstration.html':
+            page.wait_for_selector('body.standalone-tour .tour-nav')
+            page.locator('#layouts button').nth(10).wait_for(state='attached')
+            assert page.locator('#layouts button').count() == 11
+            assert page.locator('#stage').is_visible() and page.locator('video').count() == 0
+            page.locator('.tour-nav [href$="#demo"]').click()
+            page.wait_for_selector('#demo.active .slot-icon')
+        else:
+            page.wait_for_selector('.top nav')
+            assert page.locator('.top nav a').count() == 6, path
+            if url.fragment:
+                page.locator('#' + url.fragment).wait_for(state='visible')
+            if url.path:
+                page.locator('.top nav [href="index.html#demo"]').click()
+                page.wait_for_selector('#demo.active .slot-icon')
+        assert page.locator('.navbar, .nav-primary, .site-menu-panel').count() == 0
+    print(f'PASS: {len(entries)} distinct published website links and legacy entries with framing denied')
+    # The browser must not scroll the desk to the video trigger behind the player.
+    for w, h in ((320, 568), (568, 320)):
+        page.set_viewport_size(dict(width=w, height=h))
+        page.goto(origin + 'demonstration.html#in-game-footage', wait_until='commit')
+        page.wait_for_selector('#movie video')
+        page.wait_for_load_state()
+        page.locator('button.close').click()
+        page.wait_for_url(origin + 'index.html#demo')
+        assert page.locator('#demo h1').bounding_box()['y'] >= page.locator('.top').bounding_box()['height']
+    page.set_viewport_size(dict(width=1280, height=800))
     page.goto(origin + 'classic/?ref=test#demo', wait_until='commit')
     page.wait_for_url(origin + '?ref=test#demo')
     page.locator('#layout').select_option('triple')
@@ -216,15 +258,23 @@ def check_demo(browser):
     page = browser_page(browser, 1280)
     assert not page.locator('video').get_attribute('src')
     page.goto((SITE / 'demonstration.html').as_uri() + '#in-game-footage')
+    page.wait_for_url('**/index.html#in-game-footage')
+    page.wait_for_selector('#movie video')
     video = page.locator('#gameplay-recording')
     assert video.evaluate("e => e.paused && e.preload === 'none' && !e.autoplay")
     page.locator('#gameplay-watch').click()
     page.wait_for_function("document.querySelector('video').currentTime > 0")
     assert video.evaluate('e => { e.pause(); return Math.abs(e.duration - 30) < 0.2; }')
-    page.locator('#layout-explorer summary').click()
+    page.locator('button.close').click()
+    page.wait_for_url('**/index.html#demo')
+    assert page.locator('#demo.active .slot-icon').is_visible()
+    assert not video.get_attribute('src')
+    page.goto((SITE / 'demonstration.html').as_uri() + '#layout-tour')
+    page.wait_for_selector('body.standalone-tour .tour-nav')
     buttons = page.locator('#layouts button')
     assert buttons.count() == 11
     for button in buttons.all():
+        page.locator('#layout-explorer summary').click()
         button.press('Enter')
         assert button.get_attribute('aria-pressed') == 'true'
         if button.inner_text() in ('Three monitors', 'Four monitors'):
@@ -233,7 +283,7 @@ def check_demo(browser):
             if button.inner_text() == 'Four monitors':
                 page.locator('#scene').get_by_text('OFFHAND 3', exact=True).first.wait_for()
                 page.locator('#scene').get_by_text('CHAT', exact=True).first.wait_for()
-    page.locator('#next-steps a').click()
+    page.locator('.tour-nav #next-steps').click()
     page.wait_for_url('**/index.html#install-addon')
     page.locator('#install-addon [data-open="options"]').click()
     page.wait_for_selector('#options')

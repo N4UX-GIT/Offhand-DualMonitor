@@ -19,8 +19,9 @@
         }
     </script>
     <link rel="icon" href="desk/icon-32.png">
-    <link rel="stylesheet" href="desk/desk.css?v=2">
-    <script defer src="desk/desk.js?v=3"></script>
+    <link rel="stylesheet" href="desk/navigation.css?v=1">
+    <link rel="stylesheet" href="desk/desk.css?v=3">
+    <script defer src="desk/desk.js?v=4"></script>
 </head>
 <body>
 <a class="skip" href="#install-addon">Skip to installation</a>
@@ -522,8 +523,12 @@
         <section id="studio" data-title="Background Studio" hidden></section>
         <section id="reference" data-title="Guide" hidden></section>
         <section id="movie" data-title="Offhand in game" hidden>
-            <video controls playsinline preload="none" data-poster="assets/offhand-in-game-demo-poster.jpg" aria-label="Silent recording showing WoW panels moving to the portrait display."></video>
-            <p>One WoW window. The map and bags move to the left while gameplay stays on the right. Silent, 30 seconds.</p>
+            <div class="gameplay-player" id="in-game-footage">
+                <video id="gameplay-recording" controls playsinline preload="none" data-poster="assets/offhand-in-game-demo-poster.jpg" aria-label="Silent recording showing WoW panels moving to the portrait display."></video>
+                <button id="gameplay-watch" class="gameplay-watch" type="button" aria-controls="gameplay-recording" hidden>Watch · 30 seconds</button>
+            </div>
+            <p>One WoW window. The map and bags move to the left while gameplay stays on the right. Silent, 30 seconds. Screen positions, fades and text were edited for presentation.</p>
+            <a href="demonstration.html#layout-tour" data-tour data-ref>Play the illustrated tour</a>
         </section>
     </div>
 </dialog>
