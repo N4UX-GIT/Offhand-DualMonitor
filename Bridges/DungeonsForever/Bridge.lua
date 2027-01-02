@@ -4,13 +4,18 @@
 -- - the handbook DungeonsForever_MainFrame (Core/MainFrame.lua: CENTER until the player drags it,
 --   then the dragged spot saved in DungeonsForeverDB.ui.window), the settings window
 --   DungeonsForeverSettingsFrame (Core/SettingsUI.lua: CENTER) and the dungeon map window
---   DungeonsForeverMapWindow (Core/MapWindow.lua: CENTER),
+--   DungeonsForeverMapWindow (Core/MapWindow.lua: CENTER), and the scroll abbreviation window
+--   DungeonsForeverScrollAbbrFrame (Core/SettingsUI.lua H.BuildScrollAbbr: CENTER 0,40),
 -- - the mini map DungeonsForeverMapMiniShell (Core/MapWindow.lua MiniRestorePos: TOPLEFT 20,-20 on
 --   every show until a click saves miniPos),
 -- - bag cleanup DFBagCleanupPanel and its confirmation DFBagCleanupConfirm (Core/BagCleanupUI.lua:
 --   CENTER on every open, CENTER 0,40), the blacklist DFZoneHintListPanel (Core/ZoneHintList.lua:
 --   CENTER on every open), the instance log DFInstLogPanel and the boss loot panel DFBossLootPanel
 --   (Core/ZoneOrb.lua: CENTER; the boss loot panel only when there is no orb to sit beside),
+-- - the detached boss tracker window (Core/ZoneOrb.lua O.SetBossWin: CENTER 280,0 the first time
+--   it opens in a session, unless a dragged spot is saved in bossWinPos). It has no global name;
+--   this file takes it from DF_NS.ZoneOrb.EnsureBossWin() in a post-hook of O.SetBossWin, only
+--   once O.__bossWinOn says the window was built, so the call never builds it,
 -- - the zone orb DFZoneOrb (Core/ZoneOrb.lua ApplyPos: LEFT 12,0, the left edge of the whole screen),
 -- - the gamepad warning card, the first child of DungeonsForeverGamepadWarn (Core/Core.lua: CENTER
 --   0,40 on UIParent),
@@ -63,11 +68,15 @@ local function classCopyBox()
     return f
 end
 
+-- Core/ZoneOrb.lua BossWinBuild: the detached boss tracker, set by the SetBossWin post-hook below.
+local bossWin
+
 -- frame name -> { point, relativePoint, x, y }: the addon's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
     DungeonsForever_MainFrame = { "CENTER", "CENTER", 0, 0 },                      -- Core/MainFrame.lua
     DungeonsForeverSettingsFrame = { "CENTER", "CENTER", 0, 0 },                   -- Core/SettingsUI.lua buildWindow
     DungeonsForeverMapWindow = { "CENTER", "CENTER", 0, 0 },                       -- Core/MapWindow.lua
+    DungeonsForeverScrollAbbrFrame = { "CENTER", "CENTER", 0, 40 },                -- Core/SettingsUI.lua H.BuildScrollAbbr
     DungeonsForeverMapMiniShell = { "TOPLEFT", "TOPLEFT", 20, -20, refit = true }, -- Core/MapWindow.lua MiniRestorePos
     DFBagCleanupPanel = { "CENTER", "CENTER", 0, 0, refit = true },                -- Core/BagCleanupUI.lua ApplyPos
     DFBagCleanupConfirm = { "CENTER", "CENTER", 0, 40 },                           -- Core/BagCleanupUI.lua BuildConfirm
@@ -75,6 +84,7 @@ local fitter = Shared.NewAnchorFitter({
     DFZoneOrb = { "LEFT", "LEFT", 12, 0 },                                         -- Core/ZoneOrb.lua ApplyPos (secure)
     DFInstLogPanel = { "CENTER", "CENTER", 0, 0 },                                 -- Core/ZoneOrb.lua logBuild
     DFBossLootPanel = { "CENTER", "CENTER", 0, 0, refit = true },                  -- Core/ZoneOrb.lua O.PlaceBossLoot fallback
+    ["Boss tracker window"] = { "CENTER", "CENTER", 280, 0, get = function() return bossWin end },   -- Core/ZoneOrb.lua O.SetBossWin
     ["Gamepad warning card"] = { "CENTER", "CENTER", 0, 40, get = gamepadCard },   -- Core/Core.lua BuildGpWarn
     ["DF_NS.ClassCombatUI.copy"] = { "CENTER", "CENTER", 0, 0, get = classCopyBox },   -- DungeonsForeverClass/Core/ClassCombatUI.lua
     DFExploreRouteTracker = { "TOP", "TOP", 0, -140 },                             -- DungeonsForeverExplore/Core/ExploreMap.lua
@@ -123,8 +133,10 @@ local function watchMiniClicks()
     watchedMini = mini
 end
 
--- These windows are constructed inside Open. Their first OnShow precedes
--- discovery by the normal refresh, so fit at the return of each public opener.
+-- These windows are constructed inside Open (or SetBossWin). Their first OnShow precedes
+-- discovery by the normal refresh, so fit at the return of each public opener. The settings
+-- button opens the abbreviation window through a file-local function (Core/SettingsUI.lua
+-- H.OpenScrollAbbr); from there its first show is fitted by the next refresh.
 local function discoverWindows()
     local df = _G.DF_NS
     if type(df) ~= "table" then return end
@@ -139,6 +151,20 @@ local function discoverWindows()
     if type(df.ZoneHintList) == "table" then
         Shared.HookOnce(df.ZoneHintList, "Open", "DungeonsForever:List", function()
             fitter:Watch("DFZoneHintListPanel")
+        end)
+    end
+    if type(df.ScrollAbbrUI) == "table" then
+        Shared.HookOnce(df.ScrollAbbrUI, "Open", "DungeonsForever:ScrollAbbr", function()
+            fitter:Watch("DungeonsForeverScrollAbbrFrame")
+        end)
+    end
+    local orb = df.ZoneOrb
+    if type(orb) == "table" then
+        Shared.HookOnce(orb, "SetBossWin", "DungeonsForever:BossWin", function()
+            if orb.__bossWinOn ~= true or type(orb.EnsureBossWin) ~= "function" then return end
+            local frame = orb.EnsureBossWin()
+            if type(frame) == "table" and type(frame.GetPoint) == "function" then bossWin = frame end
+            fitter:Watch("Boss tracker window")
         end)
     end
 end

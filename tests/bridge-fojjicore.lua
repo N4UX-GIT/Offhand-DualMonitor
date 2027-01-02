@@ -1,6 +1,7 @@
 -- Bridges/FojjiCore/Bridge.lua: FojjiCore's windows, notices and bars follow the game rectangle
--- while they are at FojjiCore's defaults, dragged or saved spots are left alone, and the bridge is
--- inert when not active.
+-- while they are at FojjiCore's defaults (the stacked buff bar included), the news box is fitted as
+-- its anchor is written, dragged or saved spots are left alone, and the bridge is inert when not
+-- active.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/FojjiCore/Bridge.lua"
@@ -61,6 +62,13 @@ local copy = Make("FojjiCoreCopyBox", "CENTER", UIParent, "CENTER", 0, 60)
 local news = Make("FojjiCoreNewsBox", "CENTER", UIParent, "CENTER", 0, 120)
 local movers = Make("FojjiCoreMoversBar", "TOP", 0, -90)
 local layoutBar = Make("FojjiCoreLayoutBar", "TOPLEFT", 24, -24)
+-- Forever/Timers.lua layout: scale 1.2, CENTER 384,84 on UIParent (460.8,100.8 divided by the scale).
+local onyxia = Make("FojjiCoreOnyxiaBar", "CENTER", UIParent, "CENTER", 384, 84)
+onyxia:SetScale(1.2)
+onyxia:SetSize(220, 20)
+local might = Make("FojjiCoreMightBar", "CENTER", UIParent, "CENTER", 384, 84)
+might:SetScale(1.2)
+might:SetSize(220, 20)
 Client.Load(PATH)
 assert(Registered(), "the bridge must register when FojjiCore is loaded on Forever")
 local addons = Client.addon.Bridges:Get(ID).addons
@@ -77,6 +85,25 @@ Expect(copy, "CENTER>CENTER -1280.0,60.0", "the copy box must move")
 Expect(news, "CENTER>CENTER -1280.0,120.0", "the news box must move")
 Expect(movers, "TOP>TOP -1280.0,-90.0", "the mover bar must move")
 Expect(layoutBar, "TOPLEFT>TOPLEFT 24.0,-24.0", "the layout bar is already on the left game monitor")
+Expect(onyxia, "CENTER>CENTER -682.7,84.0", "the Onyxia bar must move, scaled (k = 1 / 1.2)")
+Expect(might, "CENTER>CENTER -682.7,84.0", "the Might of Stormwind bar must move, scaled")
+
+-- The bar shown second while both run: layout writes the default, then shifts it up by the bar's
+-- height (Forever/Timers.lua layout, f.stacked) before it shows.
+might:ClearAllPoints()
+might:SetPoint("CENTER", UIParent, "CENTER", 384, 84)
+local point, parent, relative, x, y = might:GetPoint()
+might:ClearAllPoints()
+might:SetPoint(point, parent, relative, x, y + might:GetHeight())
+might:Show()
+Expect(might, "CENTER>CENTER -682.7,104.0", "the stacked bar must move as it shows, one bar height up")
+
+-- The news box: W.NewsBox (UIKit.lua) writes CENTER 0,120 on every open, then snaps it. The
+-- SetPoint post-hook fits it at once, before the snap reads its position.
+news:Show()
+news:ClearAllPoints()
+news:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+Expect(news, "CENTER>CENTER -1280.0,120.0", "the news box must be fitted as its anchor is written")
 
 -- The copy box is re-anchored on every open (UIKit.lua): the OnShow hook moves it at once.
 copy:ClearAllPoints()
@@ -93,6 +120,14 @@ local assign = Make("FojjiCoreAssignments", "CENTER")
 local import = Make("FojjiCoreAssignImport", "CENTER", 0, 80)
 local rename = Make("FojjiCoreGroupRename", "CENTER", UIParent, "CENTER", 0, 120)
 local tracker = Make("FojjiCoreProfTracker", "RIGHT", UIParent, "RIGHT", -260, 80)   -- Tracker.lua
+-- FojjiCore_RaidTools: ReadyCheckUI.lua build (own window scale), RaidLead.lua show,
+-- RaidLoot.lua show (no loot window shown), RaidNoteWindow.lua place (WINDOWS defaults).
+local ready = Make("FojjiCoreReadyCheck", "TOP", 0, -140)
+ready:SetScale(0.8)
+local neck = Make("FojjiCoreNeckAsk", "TOP", 0, -150)
+local lootPost = Make("FojjiCoreLootPost", "TOP", 0, -210)
+local raidNote = Make("FojjiCoreRaidNote", "LEFT", UIParent, "LEFT", 24, 90)
+local personalNote = Make("FojjiCoreRaidNotePersonal", "LEFT", UIParent, "LEFT", 24, -80)
 Client.Tick()
 Expect(tracker, "RIGHT>RIGHT -2820.0,80.0", "the tracked items list must move off the far monitor")
 Expect(toast, "TOP>TOP -1280.0,-120.0", "the assignment toast must move")
@@ -102,6 +137,25 @@ Expect(bgLog, "CENTER>CENTER -1280.0,40.0", "the battleground log must move")
 Expect(assign, "CENTER>CENTER -1280.0,0.0", "the assignment window must move")
 Expect(import, "CENTER>CENTER -1280.0,80.0", "the assignment import box must move")
 Expect(rename, "CENTER>CENTER -1280.0,120.0", "the group rename box must move")
+Expect(ready, "TOP>TOP -1600.0,-140.0", "the ready check window must move, scaled (k = 1.25)")
+Expect(neck, "TOP>TOP -1280.0,-150.0", "the Drakefire Amulet prompt must move")
+Expect(lootPost, "TOP>TOP -1280.0,-210.0", "the loot post box must move")
+Expect(raidNote, "LEFT>LEFT 24.0,90.0", "the raid note is already on the left game monitor")
+Expect(personalNote, "LEFT>LEFT 24.0,-80.0", "the personal note is already on the left game monitor")
+
+-- RaidLoot.lua show: with the loot window shown the box sits above it, absolute; left alone.
+lootPost:Show()
+lootPost:Hide()
+lootPost:ClearAllPoints()
+lootPost:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 400, 900)
+lootPost:Show()
+Expect(lootPost, "BOTTOMLEFT>BOTTOMLEFT 400.0,900.0", "a loot post box above the loot window must be left alone")
+-- The next show without a loot window is back at TOP 0,-210 and moves as it shows.
+lootPost:Hide()
+lootPost:ClearAllPoints()
+lootPost:SetPoint("TOP", 0, -210)
+lootPost:Show()
+Expect(lootPost, "TOP>TOP -1280.0,-210.0", "a re-anchored loot post box must move as it shows")
 
 -- 6. Dragged or saved spots are left alone; unspanned puts moved frames back
 party:ClearAllPoints()
@@ -127,12 +181,18 @@ Expect(notice, "TOP>TOP 1280.0,-150.0", "the loot notice must follow the game to
 Expect(fishLog, "RIGHT>RIGHT -260.0,60.0", "the fishing log is already on the right game monitor")
 Expect(tracker, "RIGHT>RIGHT -260.0,80.0", "the tracked items list is already on the right game monitor")
 Expect(layoutBar, "TOPLEFT>TOPLEFT 2584.0,-24.0", "the layout bar must follow the game to the right half")
+Expect(onyxia, "CENTER>CENTER 1450.7,84.0", "the Onyxia bar must follow the game to the right half")
+Expect(might, "CENTER>CENTER 1450.7,104.0", "the stacked bar must follow the game to the right half")
+Expect(ready, "TOP>TOP 1600.0,-140.0", "the ready check window must follow the game to the right half")
+Expect(raidNote, "LEFT>LEFT 2584.0,90.0", "the raid note must follow the game to the right half")
+Expect(personalNote, "LEFT>LEFT 2584.0,-80.0", "the personal note must follow the game to the right half")
 
 -- 9. Diagnostics and errors (moved: options, look, notice, version, copy, news, movers, layout bar,
--- toast, chess, battleground log, assignments, import, rename = 14 of 18)
+-- both buff bars, toast, chess, battleground log, assignments, import, rename, ready check, amulet
+-- prompt, loot post, both notes = 21 of 25)
 local diag = Client.Diagnostics()
-assert(type(diag) == "string" and diag:find("FojjiCoreAnchors=14/18", 1, true),
+assert(type(diag) == "string" and diag:find("FojjiCoreAnchors=21/25", 1, true),
     "diagnostics must show FojjiCoreAnchors, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: FojjiCore bridge (inert load, window/notice/bar fit, late modules, saved spots, right half)")
+print("PASS: FojjiCore bridge (inert load, window/notice/bar fit, stacked bar, news box refit, late modules, saved spots, right half)")

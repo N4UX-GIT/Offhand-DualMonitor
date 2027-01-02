@@ -6,17 +6,22 @@
 -- - the message anchors (Plugins/Messages.lua: normal BOTTOM -> UIParent TOP 0,-262, emphasized
 --   CENTER 0,0),
 -- - the countdown anchor (Plugins/Countdown.lua: TOP 0,-300) and the info box (Plugins/InfoBox.lua:
---   CENTER -450,-40).
+--   CENTER -450,-40),
+-- - the proximity window (Plugins/Proximity.lua plugin:RestyleWindow: CENTER 450,-20, set again on
+--   every profile update).
 -- The bars, messages and countdown numbers hang on those anchors, so they follow them. All of them
 -- are unnamed locals made as the plugins load, so when BigWigs_Plugins loads this file looks once
 -- among UIParent's children for them (by the fields and fixed frame levels BigWigs gives them) and
--- never searches again. Each one still at BigWigs' default (or where this file last put it) is moved
--- to the same spot of the game rectangle. An anchor the player dragged, or set on a custom parent
--- frame, is left alone.
+-- never searches again. The proximity window is made later, when its plugin is enabled
+-- (Proximity.lua createAnchor), and is learned from the BigWigs_FrameCreated message BigWigs sends
+-- for it. Each one still at BigWigs' default (or where this file last put it) is moved to the same
+-- spot of the game rectangle. An anchor the player dragged, or set on a custom parent frame, is left
+-- alone; so is a proximity window at a dragged or typed position (BigWigs applies it as TOPLEFT on
+-- UIParent's BOTTOMLEFT).
 -- Not handled: the full-screen flash and the pulse icon (Plugins/Flash.lua: textures of UIParent),
--- the proximity window (Plugins/Proximity.lua, made on first use; it saves GetLeft/GetTop), the
--- loader's notice popups (Loader.lua, API.lua) and the AceGUI options window (Options/Options.lua).
+-- the loader's notice popups (Loader.lua, API.lua) and the AceGUI options window (Options/Options.lua).
 -- LittleWigs is a boss-module pack with no frames of its own.
+-- Read against BigWigs v434.
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -40,6 +45,7 @@ local fitter = Shared.NewAnchorFitter({
     ["Messages emphasized"] = { "CENTER", "CENTER", 0, 0, get = from("msgEmph") },      -- Plugins/Messages.lua emphPosition
     ["Countdown"] = { "TOP", "TOP", 0, -300, get = from("countdown") },                 -- Plugins/Countdown.lua position
     ["InfoBox"] = { "CENTER", "CENTER", -450, -40, get = from("infoBox") },             -- Plugins/InfoBox.lua position
+    ["Proximity"] = { "CENTER", "CENTER", 450, -20, refit = true, get = from("proximity") },   -- Plugins/Proximity.lua RestyleWindow
 })
 local bridge = {}
 
@@ -60,6 +66,10 @@ local function classify(f)
     if (f.IsForbidden and f:IsForbidden()) or f:GetObjectType() ~= "Frame" then return nil end
     if type(f.display2) == "table" and type(f.headerFrame) == "table" and type(f.text) == "table" then
         return "infoBox"                             -- InfoBox.lua display
+    end
+    if type(f.ability) == "table" and type(f.drag) == "table" and type(f.tooltip) == "table"
+        and type(f.sound) == "table" then
+        return "proximity"                           -- Proximity.lua createAnchor
     end
     if type(f.RefixPosition) ~= "function" then return nil end
     if f.position == "normalPosition" then return "msgNormal" end   -- Messages.lua createAnchor
@@ -132,6 +142,17 @@ if Shared.Register("BigWigs", bridge, fitter, { PLUGINS }) then
         local events = CreateFrame("Frame")
         events:RegisterEvent("ADDON_LOADED")
         events:SetScript("OnEvent", onEvent)
+    end
+    -- The proximity window is made when its plugin is enabled; BigWigs announces it (Proximity.lua
+    -- createAnchor). RegisterMessage takes the owner table as its first argument.
+    local loader = _G.BigWigsLoader
+    if type(loader) == "table" and type(loader.RegisterMessage) == "function" then
+        pcall(loader.RegisterMessage, bridge, "BigWigs_FrameCreated", function(_, frame, name)
+            if name == "Proximity" and type(frame) == "table" then
+                found.proximity = frame
+                fitter:Watch("Proximity")
+            end
+        end)
     end
     Shared.Refresh(bridge, "load")
 end

@@ -45,12 +45,19 @@ favourites (CENTER -260,20), run log (CENTER 0,20), mode chooser (CENTER 0,60),
 unlock toast (CENTER 0,170), the export, import, progress and copy boxes and
 the RPG confirm and done boxes and the tracker-closed notice when they sit on
 UIParent (CENTER 0,0), the two reset boxes (TOP 0,-135), the Onyxia popup
-(TOP 0,-100), the waypoint arrow (TOP 0,-150), the run tracker (TOPRIGHT
--260,-220), the first quest tracker (TOPRIGHT -330,-230) and the small map
+(TOP 0,-100), the waypoint arrow (TOP 0,-150), the route ready box
+`ForeverDungeonJournalRouteReady` (CENTER 0,120 while the arrow has no place;
+centred on the arrow it is left alone) and route note
+`ForeverDungeonJournalRouteNote` (TOP 0,-190) from `Systems/RouteReady.lua`,
+the run tracker (TOPRIGHT -260,-220), the first quest tracker (TOPRIGHT
+-330,-230) and the small map
 `ForeverDungeonJournalSmallMap` (TOPRIGHT -24,-250, divided by the small map's
 own scale, until the player moves it). Dragged windows, saved spots and boxes the addon centres on the journal or the tracker are left
 alone. A journal placed with Addon windows is anchored TOPLEFT to BOTTOMLEFT,
-so the two never act on the same anchor. Diagnostics:
+so the two never act on the same anchor. The journal's place the addon saves
+in `ForeverDungeonJournalDB.journalPos` (on a drag, a scale change or a resize)
+is not touched, so a scale change while the bridge holds the journal keeps it
+at that place in later sessions. Diagnostics:
 `ForeverDungeonJournalAnchors=<moved>/<total>`. Read against DungeonJournal
-3.0.4. Contributed by Kintrok (@DCtheGeek).
+4.0.3. Contributed by Kintrok (@DCtheGeek).
 Automated tests pass (tests/bridge-foreverdungeonjournal-anchors.lua). Live Forever QA is pending.

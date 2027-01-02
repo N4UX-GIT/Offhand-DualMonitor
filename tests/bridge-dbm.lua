@@ -41,9 +41,10 @@ local NAMED = {
     DBMInfoFrame = { "CENTER", 75, -75 }, DBMRangeCheck = { "CENTER", 50, -50 },
     DBMRangeCheckRadar = { "CENTER", 100, -100 }, DBMArrow = { "TOP", 0, -150 },
     DBMHyperLinks = { "TOP", 0, -200 }, DBMUpdateReminder = { "TOP", 0, -230 },
-    DBMNotesEditor = { "TOP", 0, -230 }, DBMDebugLogFrame = { "CENTER", 0, 0 },
+    DBMNotesEditor = { "TOP", 0, -230 },
     DBMRaidChecksFrame = { "CENTER", 0, 170 }, DBMBattleRezTimerFrame = { "CENTER", 0, 100 },
     DBM_GUI_OptionsFrame = { "CENTER", 0, 0 },
+    DBM_GUI_ModOptions = { "CENTER", 0, 0 },                      -- DBM-GUI modules/PanelPrototype.lua createModOptionsDialog
 }
 
 -- Left half: CENTER and TOP shift by -1280.
@@ -52,9 +53,9 @@ local LEFT = {
     DBMInfoFrame = "CENTER>CENTER -1205.0,-75.0", DBMRangeCheck = "CENTER>CENTER -1230.0,-50.0",
     DBMRangeCheckRadar = "CENTER>CENTER -1180.0,-100.0", DBMArrow = "TOP>TOP -1280.0,-150.0",
     DBMHyperLinks = "TOP>TOP -1280.0,-200.0", DBMUpdateReminder = "TOP>TOP -1280.0,-230.0",
-    DBMNotesEditor = "TOP>TOP -1280.0,-230.0", DBMDebugLogFrame = "CENTER>CENTER -1280.0,0.0",
+    DBMNotesEditor = "TOP>TOP -1280.0,-230.0",
     DBMRaidChecksFrame = "CENTER>CENTER -1280.0,170.0", DBMBattleRezTimerFrame = "CENTER>CENTER -1280.0,100.0",
-    DBM_GUI_OptionsFrame = "CENTER>CENTER -1280.0,0.0",
+    DBM_GUI_OptionsFrame = "CENTER>CENTER -1280.0,0.0", DBM_GUI_ModOptions = "CENTER>CENTER -1280.0,0.0",
 }
 
 local function Named(name)

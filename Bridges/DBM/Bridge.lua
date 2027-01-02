@@ -4,9 +4,10 @@
 -- monitors, and the timer bars (top-right) land on the far monitor:
 -- - raid warnings DBMWarning and special warnings DBMSpecialWarning (Announce.lua, SpecialWarning.lua,
 --   defaults from CoreOptions.lua), the info frame, range frame and radar, the arrow (DBM-InfoFrame.lua,
---   DBM-RangeCheck.lua, DBM-Arrow.lua), the link, update and notes popups, the debug log, raid checks
---   and battle res windows (Hyperlinks.lua, UpdateReminder.lua, Notes.lua, DevTools.lua, RaidChecks.lua,
---   BattleRezTimer.lua) and the options window DBM_GUI_OptionsFrame (DBM-GUI MainFrame.lua),
+--   DBM-RangeCheck.lua, DBM-Arrow.lua), the link, update and notes popups, raid checks and battle res
+--   windows (Hyperlinks.lua, UpdateReminder.lua, Notes.lua, RaidChecks.lua, BattleRezTimer.lua), the
+--   options window DBM_GUI_OptionsFrame (DBM-GUI MainFrame.lua) and the mod options dialog
+--   DBM_GUI_ModOptions (DBM-GUI modules/PanelPrototype.lua),
 -- - the two unnamed bar anchors of DBM-StatusBarTimers (DBT.lua: small bars TOPRIGHT -223,-260, huge
 --   bars CENTER 0,-120), found through the live bars in DBT.bars: every bar frame is a child of the
 --   small anchor, and an enlarged bar hangs on the huge anchor.
@@ -19,7 +20,9 @@
 -- rectangle by the shared rect fitter.
 -- A frame the player dragged is left alone. Not handled: the opt-in text timers and the zone popup
 -- (unnamed locals of DBM-TextTimers.lua and AnnoyingPopup.lua), the options import popup
--- (DBM-GUI.lua), and boss-module frames such as the Thaddius arrows of DBM-Raids-Vanilla.
+-- (DBM-GUI.lua), the debug log window drawn by the embedded LibExfiltrator (DevTools.lua), and
+-- boss-module frames such as the Thaddius arrows of DBM-Raids-Vanilla.
+-- Read against Deadly Boss Mods 12.1.31.
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -58,10 +61,10 @@ local fitter = Shared.NewAnchorFitter({
     DBMHyperLinks = { "TOP", "TOP", 0, -200 },                  -- Hyperlinks.lua
     DBMUpdateReminder = { "TOP", "TOP", 0, -230 },              -- UpdateReminder.lua
     DBMNotesEditor = { "TOP", "TOP", 0, -230 },                 -- Notes.lua
-    DBMDebugLogFrame = { "CENTER", "CENTER", 0, 0 },            -- DevTools.lua
     DBMRaidChecksFrame = { "CENTER", "CENTER", 0, 170 },        -- RaidChecks.lua defaultPosition, CoreOptions.lua
     DBMBattleRezTimerFrame = { "CENTER", "CENTER", 0, 100 },    -- BattleRezTimer.lua ApplyPosition
     DBM_GUI_OptionsFrame = { "CENTER", "CENTER", 0, 0 },        -- DBM-GUI MainFrame.lua, when no GUIPoint is saved
+    DBM_GUI_ModOptions = { "CENTER", "CENTER", 0, 0 },          -- DBM-GUI modules/PanelPrototype.lua createModOptionsDialog
     [SMALL] = { "TOPRIGHT", "TOPRIGHT", -223, -260, get = function() return smallAnchor end,     -- DBT.lua DefaultOptions, Rearrange
         saved = savedIn("TimerPoint", "TimerX", "TimerY", "TOPRIGHT") },
     [HUGE] = { "CENTER", "CENTER", 0, -120, get = function() return hugeAnchor end,              -- DBT.lua DefaultOptions, Rearrange

@@ -21,6 +21,15 @@ timer or global) unless Northern Sky Raid Tools is loaded on the Forever client.
 - **Dialogs:** `NSRTDialog_Input_NewEncounterGroup`, `NSRTDialog_Input_AuraGlowNewGroup`,
   `NSRTDialog_Input_AuraTrackNewGroup`, `NSRTDialog_Input_AuraTrackRenameGroup` and
   `NSRTDialog_ResetAllAuraSounds` (`NorthernSkyRaidTools_Kit/Components.lua`) at `CENTER 0,0`.
+- **"Options could not load" prompts:** `NSRTDialog_NSRT_UI_MISSING` and `NSRTDialog_NSRT_UI_DISABLED`
+  (`NorthernSkyRaidTools.lua` `NSI:ShowAddonPrompt`) at `CENTER 0,0`, set again on every show and
+  moved again as they show. Only one of the two can open on Forever.
+- **Boss preview status bar:** the bar shown while a boss preview plays
+  (`NorthernSkyRaidTools_UI/UI/EncounterAlerts.lua` `CreateBossPreviewStatus`, `TOP 0,-18`). It has no
+  global name and is made on the first preview, so the bridge post-hooks `NSI:StartEncounterPreview`
+  (`NorthernSkyRaidTools_UI/UI/EncounterAlerts/Preview.lua`) and on the next frame looks once among
+  UIParent's children for an unnamed 356x76 frame at that spot. The search never runs from a tick
+  and stops once the bar is found.
 - Each moves to the same spot of the game rectangle while at that default; back when unspanned.
 
 ## What it leaves alone
@@ -38,14 +47,17 @@ timer or global) unless Northern Sky Raid Tools is loaded on the Forever client.
 
 ## Diagnostics
 
-`/offhand diag` shows `NorthernSkyRaidToolsAnchors=<moved>/<total>`.
+`/offhand diag` shows `NorthernSkyRaidToolsAnchors=<moved>/<total>
+NorthernSkyRaidToolsPreviewBar=<found or ->`.
 
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read against github.com/Reloe/NorthernSkyRaidTools commit 548977c (the `NorthernSkyRaidTools`,
+- Read against github.com/Reloe/NorthernSkyRaidTools commit effc42b (the `NorthernSkyRaidTools`,
   `_Kit` and `_UI` tocs include 16001): `PaceComparison.lua`, `Profiles.lua`, `Reminders.lua`,
   `NorthernSkyRaidTools.lua`, `NorthernSkyRaidTools_UI/Timeline.lua`,
+  `NorthernSkyRaidTools_UI/UI/EncounterAlerts.lua`, `NorthernSkyRaidTools_UI/UI/EncounterAlerts/Preview.lua`,
   `NorthernSkyRaidTools_UI/UI/EditMode.lua`, `NorthernSkyRaidTools_UI/UI/MainWindow.lua`,
   `NorthernSkyRaidTools_Kit/Window.lua`, `NorthernSkyRaidTools_Kit/Components.lua`.
-- Automated tests pass (tests/bridge-northernskyraidtools.lua). Live Forever QA is pending.
+- Automated tests pass (tests/bridge-northernskyraidtools.lua). Live Forever QA is pending, also for
+  the boss preview bar (whether a preview plays with Forever boss data was not checked).

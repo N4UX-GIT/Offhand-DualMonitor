@@ -1,8 +1,8 @@
 # Built-in DoesItDiePlus Bridge
 
 Built-in Offhand bridge (`Bridges/DoesItDiePlus/Bridge.lua`) for **DoesItDiePlus** (addon folder
-`UsefulPlatesAndTooltips`). Its settings window, confirmation box, colour dialog and learned tick
-viewer open on UIParent's centre, which with Offhand is the seam between monitors. The bridge moves
+`UsefulPlatesAndTooltips`). Its settings window, confirmation box, colour dialog, learned tick
+viewer and preset picker open on UIParent's centre, which with Offhand is the seam between monitors. The bridge moves
 them to the game monitor. It is inert (no frame, hook or timer) unless the folder
 `UsefulPlatesAndTooltips` is loaded on the Forever client.
 
@@ -13,9 +13,12 @@ them to the game monitor. It is inert (no frame, hook or timer) unless the folde
   `UsefulPlatesAndTooltipsColorPicker` (`Core/Looks.lua`, `CENTER 0,30`, used in Gamepad Mode or
   when `ColorPickerFrame` is missing) and `UsefulPlatesAndTooltipsTickViewer`
   (`Modules/DoTInfo/TickViewer.lua`, `CENTER 0,0`, anchored again before every open).
+- `UsefulPlatesAndTooltipsPresetPicker` (`Core/Presets.lua` `createPicker`, `CENTER 0,0` once at
+  creation; draggable, the drag is not saved). It opens by itself once after login for a player who
+  has not seen it yet, and again from `/upt preset` and the Presets buttons in the settings.
 - Each moves to the same spot of the game rectangle while still at the addon's default (or where
-  the bridge last put it), and goes back to the default when Offhand is not spanned. All four are
-  built on first use and picked up by the next refresh.
+  the bridge last put it), and goes back to the default when Offhand is not spanned. All five are
+  built on first use and picked up by the next refresh or as they show.
 
 ## What it leaves alone
 
@@ -36,7 +39,7 @@ them to the game monitor. It is inert (no frame, hook or timer) unless the folde
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read from source against github.com/Ironship/UsefulPlatesAndTooltips commit 793b354 (version
-  0.9.150), Forever code path (`UsefulPlatesAndTooltips.toc`, Interface 16001). Not run in a live
+- Read from source against github.com/Ironship/UsefulPlatesAndTooltips commit aa6ba9a (version
+  0.9.175), Forever code path (`UsefulPlatesAndTooltips.toc`, Interface 16001). Not run in a live
   client.
 - Automated tests pass (tests/bridge-doesitdieplus.lua). Live Forever QA is pending.

@@ -2,7 +2,8 @@
 -- the game rectangle on the left and right halves, windows the addon re-anchors on every open, the
 -- secure zone orb (no hook, never in combat), the gamepad card and class copy box reached through
 -- tables (and their absence), the dim layer left filling UIParent, late module windows, dragged and
--- saved spots, unspanned.
+-- saved spots, unspanned, windows fitted from their public openers, and the detached boss tracker
+-- taken from DF_NS.ZoneOrb in a SetBossWin post-hook (never built by the bridge).
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/DungeonsForever/Bridge.lua"
@@ -107,6 +108,7 @@ end
 local bag = Make("DFBagCleanupPanel", "CENTER", 0, 0)
 local confirm = Make("DFBagCleanupConfirm", "CENTER", 0, 40)
 local hints = Make("DFZoneHintListPanel", "CENTER", 0, 0)
+local abbr = Make("DungeonsForeverScrollAbbrFrame", "CENTER", 0, 40)
 local orb = Make("DFZoneOrb", "LEFT", 12, 0, { kind = "Button", protected = true })
 local log = Make("DFInstLogPanel", "CENTER", 0, 0)
 local loot = Make("DFBossLootPanel", "CENTER", 0, 0)
@@ -127,6 +129,7 @@ Expect(map, "CENTER>CENTER -1280.0,0.0", "the map window must move to the game m
 Expect(bag, "CENTER>CENTER -1280.0,0.0", "bag cleanup must move to the game monitor")
 Expect(confirm, "CENTER>CENTER -1280.0,40.0", "the bag cleanup confirmation must move to the game monitor")
 Expect(hints, "CENTER>CENTER -1280.0,0.0", "the blacklist must move to the game monitor")
+Expect(abbr, "CENTER>CENTER -1280.0,40.0", "the abbreviation window must move to the game monitor")
 Expect(log, "CENTER>CENTER -1280.0,0.0", "the instance log must move to the game monitor")
 Expect(loot, "CENTER>CENTER -1280.0,0.0", "the boss loot fallback must move to the game monitor")
 Expect(card, "CENTER>CENTER -1280.0,40.0", "the gamepad warning card must move to the game monitor")
@@ -137,7 +140,7 @@ Expect(rank, "CENTER>CENTER -1280.0,40.0", "the spell rank window must move to t
 Expect(rankCard, "TOP>TOP -1280.0,-180.0", "the spell rank card must move to the game monitor")
 Expect(mini, "TOPLEFT>TOPLEFT 20.0,-20.0", "the mini map is already on the leftmost game monitor")
 Expect(orb, "LEFT>LEFT 12.0,0.0", "the orb is already on the leftmost game monitor")
-Diag("DungeonsForeverAnchors=13/18", "diagnostics must count thirteen moved windows")
+Diag("DungeonsForeverAnchors=14/20", "diagnostics must count fourteen moved windows")
 
 -- 5. Re-anchored on every open or refresh: refitted at once
 Reanchor(bag, "CENTER", "CENTER", 0, 0)
@@ -241,7 +244,7 @@ Client.Tick()
 _G.DF_NS = { ClassCombatUI = { copy = true } }
 Client.Frame("DungeonsForeverGamepadWarn", UIParent, { kind = "Button" }):SetAllPoints(UIParent)
 Client.Tick()
-Diag("DungeonsForeverAnchors=0/18", "diagnostics must count no moved windows")
+Diag("DungeonsForeverAnchors=0/20", "diagnostics must count no moved windows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 _G.DF_NS = nil
 _G.DungeonsForeverDB = nil
@@ -267,4 +270,72 @@ Expect(DungeonsForeverSettingsFrame, "CENTER>CENTER -1280.0,0.0", "first setting
 Expect(DFZoneHintListPanel, "CENTER>CENTER 78.0,0.0", "keep custom list placement")
 assert(next(Client.Errors()) == nil)
 
-print("PASS: DungeonsForever bridge (inert loads, windows fit, refit, secure orb, get spots, dim layer, late modules, dragged, saved, unspanned, right half)")
+-- 12. The abbreviation window built inside DF_NS.ScrollAbbrUI.Open and the detached boss tracker
+-- taken from DF_NS.ZoneOrb in a post-hook of SetBossWin, both fitted before any tick.
+Client.Reset({ loaded = { DungeonsForever = true } })
+Client.LoadOffhand()
+-- Core/SettingsUI.lua H.OpenScrollAbbr: builds the window on first open, then shows it.
+local abbrWin
+local function OpenScrollAbbr()
+    if not abbrWin then
+        abbrWin = Client.Frame("DungeonsForeverScrollAbbrFrame", UIParent, { shown = false })
+        abbrWin:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    end
+    abbrWin:Show()
+end
+-- Core/ZoneOrb.lua BossWinBuild, O.EnsureBossWin and O.SetBossWin: the unnamed card on UIParent,
+-- placed once per session at CENTER 280,0 or at the saved bossWinPos.
+local bossCard, instCardOff, savedPos
+local ZoneOrb = {}
+ZoneOrb.EnsureBossWin = function()
+    if not bossCard then bossCard = Client.Frame(nil, UIParent, { shown = false }) end
+    return bossCard
+end
+ZoneOrb.SetBossWin = function(on)
+    on = (on ~= false)
+    if on and instCardOff then on = false end
+    if on then
+        ZoneOrb.__bossWinOn = true
+        ZoneOrb.EnsureBossWin()
+        if not bossCard.__placed then
+            bossCard.__placed = true
+            if savedPos then
+                bossCard:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", savedPos[1], savedPos[2])
+            else
+                bossCard:SetPoint("CENTER", UIParent, "CENTER", 280, 0)
+            end
+        end
+        bossCard:Show()
+    else
+        ZoneOrb.__bossWinOn = false
+        if bossCard then bossCard:Hide() end
+    end
+end
+DF_NS = { ScrollAbbrUI = { Open = OpenScrollAbbr }, ZoneOrb = ZoneOrb }
+Client.Load(PATH)
+Client.Tick()
+assert(bossCard == nil, "a refresh must not build the boss tracker")
+instCardOff = true
+DF_NS.ZoneOrb.SetBossWin(true)
+assert(bossCard == nil, "the hook must not build the boss tracker while the addon keeps it off")
+instCardOff = false
+DF_NS.ScrollAbbrUI.Open()
+Expect(abbrWin, "CENTER>CENTER -1280.0,40.0", "the abbreviation window must be fitted as it first opens")
+DF_NS.ZoneOrb.SetBossWin(true)
+Expect(bossCard, "CENTER>CENTER -1000.0,0.0", "the boss tracker must be fitted as it first opens")
+Diag("DungeonsForeverAnchors=2/20", "diagnostics must count the two windows")
+DF_NS.ZoneOrb.SetBossWin(false)
+DF_NS.ZoneOrb.SetBossWin(true)
+Expect(bossCard, "CENTER>CENTER -1000.0,0.0", "the reopened boss tracker must stay on the game monitor")
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Tick()
+Expect(bossCard, "CENTER>CENTER 1560.0,0.0", "the boss tracker must follow the game to the right half")
+Client.rect = { 0, 0, 2560, 1440 }
+bossCard:ClearAllPoints()
+bossCard:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 700, 900)   -- OnDragStop, O.SaveBossWinPos
+Client.Tick()
+Expect(bossCard, "TOPLEFT>BOTTOMLEFT 700.0,900.0", "a dragged boss tracker must be left alone")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+DF_NS = nil
+
+print("PASS: DungeonsForever bridge (inert loads, windows fit, refit, secure orb, get spots, boss tracker hook, dim layer, late modules, dragged, saved, unspanned, right half)")

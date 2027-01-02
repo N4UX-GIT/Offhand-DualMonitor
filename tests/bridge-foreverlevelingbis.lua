@@ -1,6 +1,8 @@
 -- Bridges/ForeverLevelingBiS/Bridge.lua: inert loads, the main window, wish list and What's new
 -- window moved from their default spots onto the game rectangle (scaled defaults included),
--- saved and dragged windows left alone, and the game on the right half.
+-- saved and dragged windows left alone, and the game on the right half; the tooltip editor and
+-- its dim layer on the game rectangle, and the wish toast refitted as the addon re-anchors it on
+-- every frame (popping in at a smaller scale, holding, fading up).
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/ForeverLevelingBiS/Bridge.lua"
@@ -58,6 +60,39 @@ local function WhatsNew()                            -- WhatsNew.lua
     return f
 end
 
+-- TooltipEditor.lua Create: the dim layer fills UIParent, the editor hangs from UIParent's top.
+local function TooltipEditor()
+    local dim = Client.Frame(nil, UIParent, { shown = false })
+    dim:SetAllPoints(UIParent)
+    local f = Client.Frame("ForeverLevelingBiSTooltipEditor", UIParent, { shown = false })
+    f:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    f.dim = dim
+    return f, dim
+end
+
+-- WishToast.lua Create and Step (TOP = 150, IN = 0.4, OUT = 0.6, FROM_SCALE = 0.7, RISE = 16):
+-- the scale first, then TOP 0,(rise - TOP) / scale. Step here takes the age directly.
+local function WishToast()
+    local f = Client.Frame("ForeverLevelingBiSWishToast", UIParent, { kind = "Button", shown = false })
+    f:SetPoint("TOP", UIParent, "TOP", 0, -150)
+    return f
+end
+local function Step(f, age)
+    f.age = age
+    local scale, rise = 1, 0
+    if age < 0.4 then
+        scale = 0.7
+    elseif age >= f.till then
+        rise = 16 * (age - f.till) / 0.6
+    end
+    f:SetScale(scale)
+    f:SetPoint("TOP", UIParent, "TOP", 0, (rise - 150) / scale)
+end
+
+local DIM_LEFT = "BOTTOMLEFT>BOTTOMLEFT 0.0,0.0 | TOPRIGHT>BOTTOMLEFT 2560.0,1440.0"
+local DIM_RIGHT = "BOTTOMLEFT>BOTTOMLEFT 2560.0,0.0 | TOPRIGHT>BOTTOMLEFT 5120.0,1440.0"
+local FILL = "TOPLEFT>TOPLEFT 0.0,0.0 | BOTTOMRIGHT>BOTTOMRIGHT 0.0,0.0"
+
 -- 1. Forbidden strings
 Client.ForbiddenStrings(PATH)
 
@@ -77,7 +112,7 @@ Client.Tick()
 Expect(main, "TOP>TOP -1280.0,-120.0", "the main window must move to the game monitor")
 Expect(wish, "TOPRIGHT>TOPRIGHT -2650.0,-330.0", "the wish list must move to the game monitor's top right")
 Expect(news, "CENTER>CENTER -1280.0,80.0", "the What's new window must move to the game monitor")
-Diag("ForeverLevelingBiSAnchors=3/3", "diagnostics must count three moved windows")
+Diag("ForeverLevelingBiSAnchors=3/5", "diagnostics must count three moved windows")
 
 -- 7. The game on the right half: the moved windows follow
 Client.rect = { 2560, 0, 5120, 1440 }
@@ -142,7 +177,69 @@ Expect(rightMain, "TOP>TOP 1280.0,-120.0", "right half: the main window must mov
 Expect(rightNews, "CENTER>CENTER 1280.0,80.0", "right half: the What's new window must move to the game monitor")
 
 -- 9. Diagnostics and errors
-Diag("ForeverLevelingBiSAnchors=2/3", "diagnostics must count two moved windows")
+Diag("ForeverLevelingBiSAnchors=2/5", "diagnostics must count two moved windows")
+Diag("ForeverLevelingBiSTooltipDim=- ", "no tooltip editor means no dim layer")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- 10. The tooltip editor and its dim layer, made on first use after the bridge loaded
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+Client.Load(PATH)
+local editor, dim = TooltipEditor()
+Client.Tick()
+Expect(editor, "TOP>TOP -1280.0,-110.0", "the tooltip editor must move to the game monitor")
+Expect(dim, DIM_LEFT, "the dim layer must fill the game rectangle")
+Diag("ForeverLevelingBiSTooltipDim=game", "diagnostics must show the dim layer on the game")
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Tick()
+Expect(editor, "TOP>TOP 1280.0,-110.0", "the tooltip editor must follow the game to the right half")
+Expect(dim, DIM_RIGHT, "the dim layer must follow the game to the right half")
+Client.rect = { 0, 0, 2560, 1440 }
+Client.Tick()
+editor:ClearAllPoints()
+editor:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 400, 1200)   -- OnDragStop: TOPLEFT from GetLeft/GetTop
+Client.Tick()
+Expect(editor, "TOPLEFT>BOTTOMLEFT 400.0,1200.0", "a dragged tooltip editor must be left alone")
+Client.spanned = false
+Client.Tick()
+Expect(dim, FILL, "unspanned, the dim layer must fill UIParent again")
+Expect(editor, "TOPLEFT>BOTTOMLEFT 400.0,1200.0", "unspanned, a dragged tooltip editor must stay")
+Client.spanned = true
+Client.Tick()
+Expect(dim, DIM_LEFT, "spanned again, the dim layer must go back to the game rectangle")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- 11. The wish toast: moved at creation, then refitted after each of the addon's SetPoints
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+Client.Load(PATH)
+local toast = WishToast()
+Client.Tick()
+Expect(toast, "TOP>TOP -1280.0,-150.0", "the hidden toast must move to the game monitor")
+toast.age, toast.till = 0, 5                                     -- WishToast.lua Present
+toast:Show()
+Step(toast, 0)
+Expect(toast, "TOP>TOP -1828.6,-214.3", "popping in at scale 0.7 the toast must stay on the game monitor, in its own units")
+Step(toast, 1)
+Expect(toast, "TOP>TOP -1280.0,-150.0", "holding at scale 1 the toast must stay on the game monitor")
+Step(toast, 5.3)
+Expect(toast, "TOP>TOP -1280.0,-142.0", "fading up the toast must stay on the game monitor")
+toast:Hide()
+toast.age, toast.till = 0, 3
+toast:Show()
+Step(toast, 0.1)
+Expect(toast, "TOP>TOP -1828.6,-214.3", "the next toast must pop in on the game monitor")
+Client.rect = { 2560, 0, 5120, 1440 }
+Step(toast, 2)
+Expect(toast, "TOP>TOP 1280.0,-150.0", "after a layout change the next step must land on the right half")
+Client.spanned = false
+Step(toast, 2.5)
+Expect(toast, "TOP>TOP 0.0,-150.0", "unspanned, the toast must stay at the addon's own spot")
+Client.spanned = true
+toast:ClearAllPoints()
+toast:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 100)
+Client.Tick()
+Expect(toast, "TOPLEFT>BOTTOMLEFT 100.0,100.0", "a toast somewhere else must be left alone")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: Forever Leveling BiS bridge")

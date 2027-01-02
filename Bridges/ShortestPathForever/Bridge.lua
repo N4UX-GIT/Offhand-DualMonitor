@@ -1,16 +1,22 @@
 -- Shortest Path Forever bridge (built into Offhand).
--- With Offhand, UIParent spans every monitor, and Shortest Path Forever places three frames by
--- UIParent's centre, which is then the seam between monitors:
+-- With Offhand, UIParent spans every monitor, and Shortest Path Forever places four frames by
+-- UIParent's centre or top centre, which is then the seam between monitors:
 -- - the farming tour window ShortestPathForeverFarming (UI/Farming.lua: SetPoint("CENTER")),
 -- - the journey stops editor ShortestPathForeverJourneyStops (UI/JourneyStops.lua: SetPoint("CENTER")),
 -- - the destination pin ShortestPathForeverDestinationPin (UI/DestinationPin.lua), which marks the
 --   heading to the goal on a ring round the character: SPF sets it at CENTER -> UIParent CENTER plus
---   the ring offset every time the heading or distance changes.
+--   the ring offset every time the heading or distance changes,
+-- - the transport and flight master alert banner (UI/Alert.lua ShowBanner): an unnamed 800x100
+--   MessageFrame at TOP 0,-182 on UIParent, the stock raid warning's spot, made on the first alert.
 -- This file moves both windows to the same spot of the game rectangle while they still sit at SPF's
 -- default (or where this file last put them); SPF saves no spot for them. It hooks the pin's
 -- SetPoint: each CENTER offset SPF sets is shifted by the distance from UIParent's centre to the game
 -- rectangle's centre, so the ring stays round the character. SPF's own offsets are kept, and a
 -- geometry change re-places the pin from them.
+-- SPF keeps the banner in a local, so this file looks for it among UIParent's children only from a
+-- post-hook of FlashClientIcon, which SPF's Alert calls right after ShowBanner; never from a tick.
+-- Once found, the banner is moved to the top centre of the game rectangle while it is still at
+-- SPF's spot, and follows Offhand's popup redirect setting as core does for the stock raid warning.
 -- Left alone on purpose: the travel arrow and the compass, whose stock place is worked out from
 -- UIParent:GetWidth() and the quest tracker in a function of SPF's private namespace (UI/Mover.lua
 -- Mover.Stock), the secure cast button that copies a prompt's spot (UI/CastButton.lua), the hidden
@@ -29,6 +35,36 @@ local fitter = Shared.NewAnchorFitter({
     ShortestPathForeverJourneyStops = { "CENTER", "CENTER", 0, 0 },     -- UI/JourneyStops.lua
 })
 local bridge = {}
+
+-- ---------------------------------------------------------------------
+-- The alert banner (UI/Alert.lua ShowBanner: 800x100, TOP 0,-182 on UIParent)
+-- ---------------------------------------------------------------------
+
+local banner
+local alerts = Shared.NewOwnedFitter("ShortestPathForever", {
+    ShortestPathForeverAlertBanner = { "TOP", "TOP", 0, -182, get = function() return banner end },
+}, type(API.IsPopupRedirectEnabled) == "function" and API.IsPopupRedirectEnabled or nil)
+
+local function isBanner(f)
+    if f:GetName() ~= nil or f:GetObjectType() ~= "MessageFrame" or f:GetNumPoints() ~= 1 then return false end
+    local point, rel, relPoint, x, y = f:GetPoint(1)
+    local w, h = f:GetSize()
+    return point == "TOP" and relPoint == "TOP" and (rel == nil or rel == UIParent)
+        and Shared.Near(x, 0) and Shared.Near(y, -182) and Shared.Near(w, 800) and Shared.Near(h, 100)
+end
+
+-- Walks UIParent's children: only from the FlashClientIcon hook, never from a tick.
+local function findBanner()
+    if banner then return end
+    for _, kid in ipairs({ UIParent:GetChildren() }) do
+        local ok, is = pcall(isBanner, kid)
+        if ok and is then
+            banner = kid
+            break
+        end
+    end
+    if banner then alerts:Refresh() end
+end
 
 -- ---------------------------------------------------------------------
 -- The destination pin: SPF's ring offset from UIParent's centre, shifted
@@ -83,12 +119,15 @@ end
 
 function bridge:Refresh(reason)
     fitter:Refresh()
+    alerts:Refresh()
+    Shared.HookOnce(nil, "FlashClientIcon", "ShortestPathForever:Banner", findBanner)
     pcall(hookPin)
     if reason ~= "tick" and hookedPin and raw then pcall(place, hookedPin, raw[1], raw[2]) end
 end
 
 function bridge:GetDiagnostics()
     return Shared.Describe("ShortestPathForeverAnchors", fitter) .. " ShortestPathForeverPin=" .. tostring(shifts)
+        .. " " .. Shared.Describe("ShortestPathForeverBanner", alerts)
 end
 
 Shared.Start("ShortestPathForever", bridge, fitter)

@@ -73,6 +73,36 @@ local function Plugins()
     return p
 end
 
+-- The proximity window, made and placed as Plugins/Proximity.lua createAnchor and RestyleWindow do.
+local function Proximity()
+    local f = Level(CreateFrame("Frame", nil, UIParent), 120)
+    f.tooltip = CreateFrame("Frame", nil, f)
+    f.close, f.sound, f.drag = CreateFrame("Button", nil, f), CreateFrame("Button", nil, f), CreateFrame("Frame", nil, f)
+    f.title, f.ability, f.text = f:CreateFontString(), f:CreateFontString(), f:CreateFontString()
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", UIParent, "CENTER", 450, -20)
+    return f
+end
+
+-- BigWigsLoader's message bus (Loader.lua RegisterMessage / SendMessage): callbacks get (event, ...).
+local function Loader()
+    local map, loader = {}, {}
+    function loader.RegisterMessage(owner, event, fn)
+        assert(owner ~= loader, "RegisterMessage must not be called with the loader as owner")
+        map[event] = map[event] or {}
+        map[event][owner] = fn
+    end
+    function loader.SendMessage(_, event, ...)
+        for _, fn in pairs(map[event] or {}) do fn(event, ...) end
+    end
+    function loader.Count(event)
+        local n = 0
+        for _ in pairs(map[event] or {}) do n = n + 1 end
+        return n
+    end
+    return loader
+end
+
 local LEFT = {
     barsNormal = "CENTER>CENTER -830.0,200.0", barsEmph = "CENTER>CENTER -1280.0,-100.0",
     msgNormal = "BOTTOM>TOP -1280.0,-262.0", msgEmph = "CENTER>CENTER -1280.0,0.0",
@@ -85,13 +115,17 @@ Client.ForbiddenStrings(PATH)
 -- 2. Inert when BigWigs is not loaded
 Inert(nil, "without BigWigs")
 
--- 3. Inert on a non-Forever client
+-- 3. Inert on a non-Forever client, and no message registered there
+local loader = Loader()
+BigWigsLoader = loader
 Inert({ loaded = { [FOLDER] = true }, toc = 120107 }, "on a non-Forever client")
+assert(loader.Count("BigWigs_FrameCreated") == 0, "an inert bridge must not register for BigWigs_FrameCreated")
 
 -- 4. Active, plugins not loaded yet: the bridge waits for BigWigs_Plugins
 Client.Reset({ loaded = { [FOLDER] = true } })
 Client.LoadOffhand()
 Client.Load(PATH)
+assert(loader.Count("BigWigs_FrameCreated") == 1, "the bridge must register for BigWigs_FrameCreated")
 assert(Listed(), "the bridge must register when BigWigs is loaded on Forever")
 local addons = Client.addon.Bridges:Get(ID).addons
 assert(type(addons) == "table" and #addons == 1 and addons[1] == "BigWigs_Plugins", "the bridge must cover the BigWigs_Plugins folder")
@@ -112,8 +146,27 @@ Client.RunTimers()
 for key, want in pairs(LEFT) do
     Expect(p[key], want, key .. " must move to the game monitor")
 end
-Diag("BigWigsAnchors=6/6", "diagnostics must count six moved anchors")
+Diag("BigWigsAnchors=6/7", "diagnostics must count six moved anchors of seven")
 Diag("BigWigsFound=6", "diagnostics must count six found anchors")
+
+-- 10. The proximity window, made later, is learned from BigWigs_FrameCreated and moved
+local prox = Proximity()
+loader:SendMessage("BigWigs_FrameCreated", CreateFrame("Frame", nil, UIParent), "SomeOtherWindow")
+Diag("BigWigsFound=6", "another window's BigWigs_FrameCreated must not be taken")
+Expect(prox, "CENTER>CENTER 450.0,-20.0", "the proximity window is not moved before it is announced")
+loader:SendMessage("BigWigs_FrameCreated", prox, "Proximity")
+Expect(prox, "CENTER>CENTER -830.0,-20.0", "the announced proximity window must move to the game monitor")
+Diag("BigWigsAnchors=7/7", "diagnostics must count seven moved anchors")
+Diag("BigWigsFound=7", "diagnostics must count the proximity window")
+-- RestyleWindow sets the default again on a profile update: fitted again at once
+prox:ClearAllPoints()
+prox:SetPoint("CENTER", UIParent, "CENTER", 450, -20)
+Expect(prox, "CENTER>CENTER -830.0,-20.0", "the proximity window reset to its default must be refitted at once")
+-- a dragged or typed position (TOPLEFT on UIParent's BOTTOMLEFT) is left alone
+prox:ClearAllPoints()
+prox:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 300, 900)
+Client.Tick()
+Expect(prox, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "a saved proximity position must be left alone")
 
 -- 8. Look-alikes are left alone; the countdown numbers hang on their anchor
 Expect(p.otherBars, "CENTER>CENTER 450.0,200.0", "a frame with bars at another level must be left alone")
@@ -152,17 +205,20 @@ Expect(p.infoBox, LEFT.infoBox, "spanned again, the info box must move again")
 Client.Reset({ loaded = { [FOLDER] = true, BigWigs_Plugins = true }, rect = { 2560, 0, 5120, 1440 } })
 Client.LoadOffhand()
 local r = Plugins()
+r.proximity = Proximity()                     -- already made: found by the search
 Client.Load(PATH)
-Diag("BigWigsFound=6", "with the plugins loaded the bridge must search at load")
+Diag("BigWigsFound=7", "with the plugins loaded the bridge must search at load")
 Expect(r.barsNormal, "CENTER>CENTER 1730.0,200.0", "right half: the normal bar anchor must move right")
 Expect(r.msgNormal, "BOTTOM>TOP 1280.0,-262.0", "right half: the message anchor must move right")
 Expect(r.infoBox, "CENTER>CENTER 830.0,-40.0", "right half: the info box must move right")
+Expect(r.proximity, "CENTER>CENTER 1730.0,-20.0", "right half: the proximity window found by the search must move right")
 Client.Fire("ADDON_LOADED", "BigWigs_Plugins")
 Client.RunTimers()
-Diag("BigWigsFound=6", "a search already done is not repeated")
+Diag("BigWigsFound=7", "a search already done is not repeated")
 
 -- 9. Diagnostics and errors
-Diag("BigWigsAnchors=6/6", "right half: six anchors moved")
+Diag("BigWigsAnchors=7/7", "right half: seven anchors moved")
 assert(next(Client.Errors()) == nil, "the bridge must not record an error")
+BigWigsLoader = nil
 
-print("PASS: BigWigs bridge (inert, one search on plugin load, anchors, look-alikes, dragged, custom parent, unspanned, right half)")
+print("PASS: BigWigs bridge (inert, one search on plugin load, anchors, proximity window, look-alikes, dragged, custom parent, unspanned, right half)")

@@ -1,27 +1,31 @@
 -- Gargul bridge (built into Offhand).
--- Gargul places its own windows on UIParent's centre: Interface:getPosition() (Interface/Interface.lua)
--- falls back to CENTER -> UIParent CENTER 0,0 for any window without a saved spot, and
--- Interface:restorePosition() applies it to every window made by Interface:createWindow() (GDKP
--- auctioneer, ledger, trades, multi-auction, importer, locale, onboarding, popup message, scaler...)
--- and to the auctioneer shortcut button. Other frames take the same spot straight from getPosition()
--- or by hand: the roll window GargulUI_RollerUI_Window (Classes/RollerUI.lua), the GDKP bidder
--- GARGUL_GDKP_BIDDER_WINDOW (Interface/GDKP/Bidder.lua), ReopenMasterLooterButton
--- (Classes/MasterLooterUI.lua) and GARGUL_GEAR_PANEL (Interface/GearPanel.lua). With Offhand,
--- UIParent spans every monitor, so that spot is the seam between monitors.
--- The four named frames are moved to the centre of the game rectangle while they sit at that
--- default (or where this file last put it). The item data progress bar GargulItemDataProgressBar
--- (Interface/ItemPicker.lua, updateProgress) sits at TOP -> UIParent TOP 0,-20 when no item picker
--- is open; Gargul re-anchors it on every progress update, so its SetPoint is post-hooked (refit) and
--- it goes to the top of the game rectangle. Its other anchor, BOTTOMLEFT above an open picker, is
--- left alone. createWindow() windows re-anchor themselves right
--- after restorePosition() (their Show() runs StartMoving/StopMovingOrSizing), so this file
--- post-hooks Interface:restorePosition() and Interface:restoreDimensions() (which may change the
--- scale) and moves a plain frame that was just given the CENTER 0,0 default at once. Later
--- refreshes follow the game rectangle while such a window keeps that anchor.
--- Left alone: frames the player dragged or Gargul restored from a saved spot, Gargul's AceGUI
--- windows and its AceGUI-based dialogs (status tables and getPosition("PopupDialog") TOP 0,-115),
--- the full-screen GDKP ledger (Interface/GDKP/LedgerList.lua, sized from UIParent:GetWidth()),
--- the multi-auction progress bar (Classes/GDKP/MultiAuction/Auctioneer.lua) and the minimap button.
+-- Gargul places its own windows on UIParent's centre: UI:restorePosition() (UI/UI.lua) falls back to
+-- CENTER -> UIParent CENTER 0,0 for any frame without a saved spot. It runs for every window made by
+-- UI.Window() (UI/Widgets/Window.lua, at creation), for every UI.Dialog() as it opens
+-- (UI/Widgets/Dialog.lua, Dialog:open) and for the reopen buttons GargulUI_MasterLooterUI_Reopen
+-- (Classes/MasterLooterUI.lua) and GargulUI_GDKPAuctioneer_Reopen (Interface/GDKP/Auctioneer.lua).
+-- With Offhand, UIParent spans every monitor, so that spot is the seam between monitors.
+-- This file post-hooks UI:restorePosition() and moves a plain frame that was just given the CENTER
+-- 0,0 default to the centre of the game rectangle at once: a window is pinned to absolute TOPLEFT
+-- coordinates on its first layout (Window:fitToBody -> UI:pinTopLeft), after which it no longer sits
+-- at that default. A window's saved scale is applied right after restorePosition() through its
+-- setFrameScale field (Window:scaleSetting -> Window:SetScale), so that is post-hooked too and the
+-- window is placed again in its new units. Later refreshes follow the game rectangle while such a
+-- frame keeps the CENTER anchor (the reopen buttons keep it).
+-- The master loot warning GargulUI_GargulMasterLootViolation_Window is put at TOP -> UIParent TOP
+-- 0,-135 (the theme's MasterLoot.warningTop) right after it opens while no spot is saved
+-- (Interface/GargulMasterLoot/ViolationPopup.lua, ViolationPopup:show); its SetPoint is post-hooked
+-- as it goes through restorePosition(), so it goes to the top of the game rectangle at once.
+-- The item data progress bar GargulItemDataProgressBar (Interface/ItemPicker.lua) sits at TOP ->
+-- UIParent TOP 0,-20 when no item picker is open; Gargul re-anchors it on every progress update, so
+-- its SetPoint is post-hooked (refit) and it goes to the top of the game rectangle. Its other anchor,
+-- BOTTOMLEFT above an open picker, is left alone. The roll accepted toast (RollerUI.Toast,
+-- UI/Widgets/Toast.lua, Toast:show) sits at CENTER -> UIParent CENTER 0,120 when shown without an
+-- anchor frame and is refitted the same way; above a window it is left alone.
+-- Left alone: frames the player dragged or Gargul restored from a saved spot, a window once its first
+-- layout pinned it (it keeps its spot but no longer follows a monitor change), the full-screen GDKP
+-- ledger (Interface/GDKP/LedgerList.lua, sized from UIParent:GetWidth()), menus and popups that
+-- follow their owner, and the minimap button. Read against Gargul 9.0.2.
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -33,25 +37,30 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 
 -- frame name -> { point, relativePoint, x, y }: Gargul's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
-    GargulUI_RollerUI_Window = { "CENTER", "CENTER", 0, 0 },     -- Classes/RollerUI.lua getPosition("Roller")
-    GARGUL_GDKP_BIDDER_WINDOW = { "CENTER", "CENTER", 0, 0 },    -- Interface/GDKP/Bidder.lua getPosition("Bidder")
-    ReopenMasterLooterButton = { "CENTER", "CENTER", 0, 0 },     -- Classes/MasterLooterUI.lua getPosition
-    GARGUL_GEAR_PANEL = { "CENTER", "CENTER", 0, 0 },            -- Interface/GearPanel.lua, without an anchor frame
     -- Interface/ItemPicker.lua updateProgress(), without an open picker; re-anchored on every update.
     GargulItemDataProgressBar = { "TOP", "TOP", 0, -20, refit = true },
+    -- Interface/GargulMasterLoot/ViolationPopup.lua show(), while no spot is saved.
+    GargulUI_GargulMasterLootViolation_Window = { "TOP", "TOP", 0, -135, refit = true,
+        default = function() return 0, -_G.Gargul.UI:theme().MasterLoot.warningTop end },
+    -- UI/Widgets/Toast.lua Toast:show() without an anchor frame; the roll toast of Classes/RollerUI.lua.
+    GargulRollToast = { "CENTER", "CENTER", 0, 120, refit = true,
+        get = function()
+            local rollerUI = _G.Gargul and _G.Gargul.RollerUI
+            return rollerUI and rollerUI.Toast
+        end },
 })
 local bridge = {}
 
 -- ---------------------------------------------------------------------
--- Windows placed by Interface:restorePosition()
+-- Frames placed by UI:restorePosition()
 -- ---------------------------------------------------------------------
 
 local placed = setmetatable({}, { __mode = "k" })   -- frame -> { x, y } this file gave it
 local hooked = false
 local moves = 0
 
--- A plain frame (not an AceGUI widget) with one CENTER anchor on UIParent's centre, either at
--- getPosition()'s 0,0 fallback or where this file last put it, goes to the game rectangle's centre.
+-- A frame with one CENTER anchor on UIParent's centre, either at restorePosition()'s 0,0 fallback
+-- or where this file last put it, goes to the game rectangle's centre.
 local function place(f)
     if type(f) ~= "table" or type(f.GetObjectType) ~= "function" or type(f.GetPoint) ~= "function" then return end
     if f.IsForbidden and f:IsForbidden() then return end
@@ -79,20 +88,27 @@ local function place(f)
     if not (Shared.Near(nx, 0) and Shared.Near(ny, 0)) then placed[f] = { nx, ny } end
 end
 
+-- UI:restorePosition(Frame, identifier). A UI.Window carries setFrameScale (the game's SetScale,
+-- UI/Widgets/Window.lua UI.Window), which Window:SetScale calls with the saved scale next. A frame
+-- with a spot is watched here, as Gargul re-anchors it in the same call that opens it.
 local function after(_, item)
-    if type(item) == "table" and item.frame == nil then pcall(place, item) end
+    if type(item) ~= "table" then return end
+    pcall(place, item)
+    if type(item.setFrameScale) == "function" then
+        Shared.HookOnce(item, "setFrameScale", "Gargul", place)
+    end
+    local ok, name = pcall(item.GetName, item)
+    if ok and type(name) == "string" and fitter.spots[name] then fitter:Watch(name) end
 end
 
-local function hookInterface()
+local function hookUI()
     local gargul = _G.Gargul
-    local interface = type(gargul) == "table" and gargul.Interface
-    if type(interface) ~= "table" or type(interface.restorePosition) ~= "function"
-        or type(interface.restoreDimensions) ~= "function" then return end
-    hooked = Shared.HookOnce(interface, "restorePosition", "Gargul", after)
-        and Shared.HookOnce(interface, "restoreDimensions", "Gargul", after)
+    local ui = type(gargul) == "table" and gargul.UI
+    if type(ui) ~= "table" then return end
+    hooked = Shared.HookOnce(ui, "restorePosition", "Gargul", after)
 end
 
--- Only the few windows this file placed: follows a geometry change, or goes back when not spanned.
+-- Only the few frames this file placed: follows a geometry change, or goes back when not spanned.
 local function refit()
     local frames = {}
     for f in pairs(placed) do frames[#frames + 1] = f end
@@ -105,7 +121,7 @@ end
 
 function bridge:Refresh(reason)
     fitter:Refresh()
-    if not hooked then pcall(hookInterface) end
+    if not hooked then pcall(hookUI) end
     refit()
 end
 

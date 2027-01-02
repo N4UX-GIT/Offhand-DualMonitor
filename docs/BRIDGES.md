@@ -379,16 +379,28 @@ recognizes distinct layouts for the Loyftwa and Foxfair versions.
 See the [individual checks](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
 for the limits of the earlier tests, which excluded Auctioneer.
 
+A third round on 2027-01-01 re-read the top 200 of that listing against their
+newest versions, again from source and without a live check. It updates
+`BigWigs`, `BooksOnMap`, `CraftersJournal`, `DBM`, `DoesItDiePlus`,
+`DungeonsForever`, `EnhanceQoL`, `FojjiCore`, `ForeverDungeonJournal`,
+`ForeverLevelingBiS`, `Gargul` (9.0 moved its placement function to
+`Gargul.UI.restorePosition`), `Manners`, `NorthernSkyRaidTools`, `Polestar` and
+`ShortestPathForever`, and adds four plain tables of spots: `GearscoreForever`
+(folder `Gearscore_Forever`), `GoldScout`, `InFlight` and `KiwiFarm`.
+
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle
-(`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`), a post-hook that keeps the
+(`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`,
+`EnhanceQoL`, `ForeverLevelingBiS`), a post-hook that keeps the
 addon from saving the fitted spot as the player's own (`DBM`, `Attune`,
 `AllTheThings`, `SilverDragon`), a post-hook on the addon's own placement
 function where a tick would be too late (`GearQuest`, `Gargul`, `MaxDps`,
 `EnhanceQoL`, `Plumber`, `NovaInstanceTracker`, `GlowingBars`,
 `ShortestPathForever`), world-map pins kept off `UIParent` (`GatherLite`), and
 one-time searches for unnamed frames that never run from a tick (`BigWigs`,
-`MiniAuras`, `ThreatPlates`).
+`MiniAuras`, `ThreatPlates`, `ShortestPathForever`, `NorthernSkyRaidTools`).
+`BigWigs` also learns its proximity window from the addon's own
+`BigWigs_FrameCreated` message.
 
 ### Library bridges
 

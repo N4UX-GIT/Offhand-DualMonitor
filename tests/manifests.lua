@@ -300,14 +300,18 @@ local expectedAnchorBridges = {
     "Bridges/Gathercraft/Bridge.lua",
     "Bridges/GatherLite/Bridge.lua",
     "Bridges/GearQuest/Bridge.lua",
+    "Bridges/GearscoreForever/Bridge.lua",
     "Bridges/GlowingBars/Bridge.lua",
+    "Bridges/GoldScout/Bridge.lua",
     "Bridges/Grid2/Bridge.lua",
     "Bridges/Guidelime/Bridge.lua",
     "Bridges/HandyNotes/Bridge.lua",
     "Bridges/HealBot/Bridge.lua",
+    "Bridges/InFlight/Bridge.lua",
     "Bridges/Inventorian/Bridge.lua",
     "Bridges/ItemRack/Bridge.lua",
     "Bridges/KerzoQuestLog/Bridge.lua",
+    "Bridges/KiwiFarm/Bridge.lua",
     "Bridges/Leatrix/Maps.lua",
     "Bridges/Leatrix/Settings.lua",
     "Bridges/LFGForever/Bridge.lua",
@@ -420,7 +424,8 @@ for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker
     "Achievements", "Angleur", "Capping", "CraftersJournal", "CraftProfit", "DarkMode", "DoesItDie", "UsefulPlatesAndTooltips",
     "MountRoutePlanner", "Myslot", "PallyPower", "RareNet", "Skillwright", "SpellActivationOverlay", "TrainerSpells",
     "Books_on_map_Forever", "DungeonsForever", "Grid2", "Guidelime", "LoreForever", "OpenXP", "social_diary", "totalRP3", "WhisperMessenger", "Narcissus",
-    "!Swatter", "Stubby", "DandersFrames", "DandersMover", "ForeverThreat", "Manners", "TellMeWhen" }) do
+    "!Swatter", "Stubby", "DandersFrames", "DandersMover", "ForeverThreat", "Manners", "TellMeWhen",
+    "Gearscore_Forever", "GoldScout", "InFlight", "KiwiFarm" }) do
     assert(foreverOptionalDeps[target],
         "Forever manifest should declare OptionalDeps: " .. target .. " so its bridge loads after it")
 end

@@ -1,7 +1,8 @@
 -- Bridges/Polestar/Bridge.lua: inert loads, Polestar's windows, arrow, trackers
 -- and dialogs moved from their default spots onto the game rectangle, the
 -- modal box through its get spot, re-anchored windows fitted again at once,
--- the docked trainer panel, dragged and saved spots left alone.
+-- the guide window inset past wide right-hand action bars, dragged and saved
+-- spots left alone.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/Polestar/Bridge.lua"
@@ -51,8 +52,6 @@ local FRAMES = {
     { "PolestarCommandBox", "CENTER", "CENTER", 0, 120, "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
     { "PolestarCopy", "CENTER", "CENTER", 0, 120, "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
     { "PolestarQuestRoom", "CENTER", "CENTER", 0, 120, "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
-    { "PolestarAdjust", "CENTER", "CENTER", 0, 20, "CENTER>CENTER -1280.0,20.0", "CENTER>CENTER 1280.0,20.0" },
-    { "PolestarScales", "CENTER", "CENTER", 0, 20, "CENTER>CENTER -1280.0,20.0", "CENTER>CENTER 1280.0,20.0" },
     { "PolestarQuickSettings", "CENTER", "CENTER", 0, 0, "CENTER>CENTER -1280.0,0.0", "CENTER>CENTER 1280.0,0.0" },
     { "PolestarRouteChoice", "CENTER", "CENTER", 0, 40, "CENTER>CENTER -1280.0,40.0", "CENTER>CENTER 1280.0,40.0" },
     { "PolestarWelcome", "CENTER", "CENTER", 0, 0, "CENTER>CENTER -1280.0,0.0", "CENTER>CENTER 1280.0,0.0" },
@@ -63,7 +62,6 @@ local FRAMES = {
     { "PolestarGoTo", "CENTER", "CENTER", 0, 120, "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
     { "PolestarMarks", "CENTER", "CENTER", 0, 120, "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
     { "PolestarUpgrades", "CENTER", "CENTER", 0, 20, "CENTER>CENTER -1280.0,20.0", "CENTER>CENTER 1280.0,20.0" },
-    { "PolestarTrainerPanel", "CENTER", "CENTER", 220, 40, "CENTER>CENTER -1060.0,40.0", "CENTER>CENTER 1500.0,40.0" },
     { "PolestarQuickPanel_atlas", "CENTER", "CENTER", 0, 40, "CENTER>CENTER -1280.0,40.0", "CENTER>CENTER 1280.0,40.0" },
     { "PolestarTrailIntro", "CENTER", "CENTER", 0, 0, "CENTER>CENTER -1280.0,0.0", "CENTER>CENTER 1280.0,0.0" },
     { "PSGroupFinderPanel", "CENTER", "CENTER", 260, 60, "CENTER>CENTER -1020.0,60.0", "CENTER>CENTER 1540.0,60.0" },
@@ -116,11 +114,11 @@ Client.Load(PATH)
 assert(Listed(), "the bridge must register when Polestar is loaded on Forever")
 Client.Tick()
 for _, f in ipairs(FRAMES) do Expect(frames[f[1]], f[6], f[1] .. " must move to the game monitor") end
-Diag("PolestarAnchors=31/32", "diagnostics must count 31 moved frames (the top-left party panel needs no shift)")
+Diag("PolestarAnchors=28/29", "diagnostics must count 28 moved frames (the top-left party panel needs no shift)")
 
--- 5b. Re-anchored windows (TrainerPanel.lua TP.Show, QuickSettings.lua openPanel, GroupFinder
--- placeFrame) are fitted again as soon as Polestar puts them back, with no tick in between.
-for _, name in ipairs({ "PolestarTrainerPanel", "PolestarQuickPanel_atlas", "PSGroupFinderPanel" }) do
+-- 5b. Re-anchored windows (GuideFrameWindow.lua ApplyPosition, QuickSettings.lua openPanel,
+-- GroupFinder placeFrame) are fitted again as soon as Polestar puts them back, with no tick in between.
+for _, name in ipairs({ "PolestarGuideFrame", "PolestarQuickPanel_atlas", "PSGroupFinderPanel" }) do
     for _, f in ipairs(FRAMES) do
         if f[1] == name then
             frames[name]:ClearAllPoints()
@@ -129,17 +127,6 @@ for _, name in ipairs({ "PolestarTrainerPanel", "PolestarQuickPanel_atlas", "PSG
         end
     end
 end
-
--- The trainer panel docked to the trainer window is left alone.
-local trainer = Client.Frame("ClassTrainerFrame", UIParent)
-local trainerPanel = frames.PolestarTrainerPanel
-trainerPanel:ClearAllPoints()
-trainerPanel:SetPoint("TOPLEFT", trainer, "TOPRIGHT", 8, 0)
-Client.Tick()
-assert(select(2, trainerPanel:GetPoint(1)) == trainer, "the docked trainer panel must stay on the trainer window")
-trainerPanel:ClearAllPoints()
-trainerPanel:SetPoint("CENTER", UIParent, "CENTER", 220, 40)
-Expect(trainerPanel, "CENTER>CENTER -1060.0,40.0", "the undocked trainer panel must be fitted again at once")
 
 -- 8. The modal box moves through its get spot; the scrim and the layer stay full-screen
 Expect(box, "CENTER>CENTER -1280.0,40.0", "the modal box must move to the game monitor")
@@ -208,7 +195,37 @@ Expect(party, "TOPLEFT>TOPLEFT 2328.0,-220.0", "right half: the scaled party pan
 Expect(timer, "TOP>TOP 1280.0,-140.0", "right half: the flight timer must move to the game monitor")
 
 -- 9. Diagnostics and errors
-Diag("PolestarAnchors=2/32", "diagnostics must count two moved frames")
+Diag("PolestarAnchors=2/29", "diagnostics must count two moved frames")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- 10. Wide right-hand action bars: the guide window's default inset is computed
+-- (GuideFrameWindow.lua ApplyPosition: max(64, (width + 5) / scale), 95 for width 90)
+Client.Reset({ loaded = { Polestar = true } })
+Client.LoadOffhand()
+EditModeUtil = { GetRightActionBarWidth = function() return 90 end }
+local wideLayer = Layer()
+local wide = Client.Frame("PolestarGuideFrame", wideLayer)
+wide:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -95, -240)
+Client.Load(PATH)
+Client.Tick()
+Expect(wide, "TOPRIGHT>TOPRIGHT -2655.0,-240.0", "the guide window inset past wide action bars must move to the game monitor")
+wide:ClearAllPoints()
+wide:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -95, -240)
+Expect(wide, "TOPRIGHT>TOPRIGHT -2655.0,-240.0", "the guide window put back by ApplyPosition must be fitted again at once")
+-- narrower bars: the default inset is 64 again and the held window follows it
+EditModeUtil.GetRightActionBarWidth = function() return 40 end
+Client.Tick()
+Expect(wide, "TOPRIGHT>TOPRIGHT -2624.0,-240.0", "the held guide window must follow the new default inset")
+-- a scaled window: the inset is in its own units ((190 + 5) / 1.5 = 130)
+EditModeUtil.GetRightActionBarWidth = function() return 190 end
+local scaled = Client.Frame("PolestarGuideFrame", wideLayer, { scale = 1.5 })
+scaled:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -130, -240)
+Client.Tick()
+Expect(scaled, "TOPRIGHT>TOPRIGHT -1836.7,-240.0", "a scaled guide window must be matched with its scaled inset")
+Client.spanned = false
+Client.Tick()
+Expect(scaled, "TOPRIGHT>TOPRIGHT -130.0,-240.0", "unspanned, the guide window must go back to its computed default")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+EditModeUtil = nil
 
 print("PASS: Polestar bridge")

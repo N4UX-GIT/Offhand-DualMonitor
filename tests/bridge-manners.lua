@@ -1,6 +1,7 @@
 -- Bridges/Manners/Bridge.lua: inert loads, the buff prompt at each of its three shipped places at
--- its own scale, the consumables button, the move bar and its toast, the ledger, given box, seal
--- and windows moved from their default spots onto the game rectangle, combat, the options
+-- its own scale, the consumables button, the move bar and its toast (at the top and the foot, as
+-- each move opens), the ledger, given box, seal and windows (the first setup at both its places)
+-- moved from their default spots onto the game rectangle, combat, the options
 -- window's stored offsets put back, a placed prompt and window left alone, the full-screen ask
 -- layer and the prompt spot left alone, the addon API absent, unspanned and right half.
 local Client = dofile("tests/support/bridge-client.lua")
@@ -100,7 +101,7 @@ Expect(supplies, "BOTTOM>BOTTOM -1450.0,300.0", "the consumables button must mov
 Expect(spot, "CENTER>BOTTOMLEFT 2560.0,322.0", "the prompt spot must be left alone")
 Expect(ask, "TOPLEFT>TOPLEFT 0.0,0.0 | BOTTOMRIGHT>BOTTOMRIGHT 0.0,0.0", "the full-screen ask layer must be left alone")
 assert(prompt.hooks.OnShow == nil, "the protected prompt must get no OnShow hook")
-Diag("MannersAnchors=2/10", "diagnostics must count two moved frames")
+Diag("MannersAnchors=2/12", "diagnostics must count two moved frames")
 Diag("MannersPromptMinimap=0/1 MannersPromptCentre=0/1", "the other prompt places hold nothing yet")
 
 -- 5. A preset picked in the options: ApplyStyle anchors the prompt again, the tick fits it
@@ -109,7 +110,7 @@ Expect(prompt, "TOPRIGHT>TOPRIGHT -16.0,-176.0", "a re-anchored secure prompt wa
 Client.Tick()
 Expect(prompt, "TOPRIGHT>TOPRIGHT -2064.0,-176.0", "the prompt under the minimap must move to the game monitor")
 Diag("MannersPromptMinimap=1/1", "the minimap place must hold the prompt")
-Diag("MannersAnchors=1/10", "the default place must no longer count the prompt")
+Diag("MannersAnchors=1/12", "the default place must no longer count the prompt")
 ApplyStyle(prompt, { point = "CENTER", relPoint = "CENTER", x = 0, y = -140 })
 Client.Tick()
 Expect(prompt, "CENTER>CENTER -1024.0,-112.0", "the prompt in the middle must move to the game monitor")
@@ -118,9 +119,9 @@ Diag("MannersPromptMinimap=0/1 MannersPromptCentre=1/1", "the centre place must 
 -- 6. Frames made later (windows on first open, the move bar and its toast) are picked up
 local options = Window("MannersOptions", "CENTER", 0, 0)
 local ledger = Window("MannersLedger", "LEFT", 40, 40)
-local given = Window("MannersGivenBox", "TOP", 0, -120)
+local given = Window("MannersGivenBox", "TOP", 0, -88)
 local seal = Window("MannersAuthorSeal", "CENTER", 0, 170)
-local bug = Window("MannersBugReport", "CENTER", 0, 0)
+local bug = Window("MannersBugReport", "TOP", 0, -40)
 local links = Window("MannersLinks", "CENTER", 0, 0)
 local bar = Window("MannersCombatPromptMover", "TOP", 0, -14)
 bar.toast = Client.Frame(nil, bar, { shown = false })
@@ -128,12 +129,47 @@ bar.toast:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 36)
 Client.Tick()
 Expect(options, "CENTER>CENTER -1280.0,0.0", "the options window must move")
 Expect(ledger, "LEFT>LEFT 40.0,40.0", "the ledger on the left edge is already on the left-hand game monitor")
-Expect(given, "TOP>TOP -1280.0,-120.0", "the given box must move")
+Expect(given, "TOP>TOP -1280.0,-88.0", "the given box must move")
 Expect(seal, "CENTER>CENTER -1280.0,170.0", "the seal must move")
-Expect(bug, "CENTER>CENTER -1280.0,0.0", "the bug report must move")
+Expect(bug, "TOP>TOP -1280.0,-40.0", "the bug report must move")
 Expect(links, "CENTER>CENTER -1280.0,0.0", "the links window must move")
 Expect(bar, "TOP>TOP -1280.0,-14.0", "the move bar must move")
 Expect(bar.toast, "BOTTOM>BOTTOM -1280.0,36.0", "the move bar's toast must move")
+
+-- 6a. Prompt/MoveBar.lua Mover.PlaceBar as a move opens: the bar at TOP 0,-14 or BOTTOM 0,14, the
+-- toast back at BOTTOM 0,36 on UIParent or hung on the bar at the foot. Fitted at once.
+local function PlaceBar(foot)
+    bar:ClearAllPoints()
+    bar:SetPoint(foot and "BOTTOM" or "TOP", UIParent, foot and "BOTTOM" or "TOP", 0, foot and 14 or -14)
+    bar.toast:ClearAllPoints()
+    if foot then
+        bar.toast:SetPoint("BOTTOM", bar, "TOP", 0, 8)
+    else
+        bar.toast:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 36)
+    end
+end
+PlaceBar(true)
+Expect(bar, "BOTTOM>BOTTOM -1280.0,14.0", "the move bar at the foot must move at once")
+Expect(bar.toast, "BOTTOM>TOP@MannersCombatPromptMover 0.0,8.0", "the toast on the bar must be left alone")
+PlaceBar(false)
+Expect(bar, "TOP>TOP -1280.0,-14.0", "the move bar at the top must move at once")
+Expect(bar.toast, "BOTTOM>BOTTOM -1280.0,36.0", "the toast put back on UIParent must move at once")
+
+-- 6b. Options/Window/FirstSetup.lua: Build puts the window at CENTER 0,20; Size re-anchors it to
+-- TOP 0,-16 for a small step and back. LedgerCopy.lua: CENTER 0,0.
+local setup = Window("MannersFirstSetup", "CENTER", 0, 20)
+local copy = Window("MannersLedgerCopy", "CENTER", 0, 0)
+Client.Tick()
+Expect(setup, "CENTER>CENTER -1280.0,20.0", "the first setup must move")
+Expect(copy, "CENTER>CENTER -1280.0,0.0", "the ledger copy window must move")
+local function Size(small)
+    setup:ClearAllPoints()
+    if small then setup:SetPoint("TOP", UIParent, "TOP", 0, -16) else setup:SetPoint("CENTER", UIParent, "CENTER", 0, 20) end
+end
+Size(true)
+Expect(setup, "TOP>TOP -1280.0,-16.0", "the first setup's small step must move at once")
+Size(false)
+Expect(setup, "CENTER>CENTER -1280.0,20.0", "the first setup back in the middle must move at once")
 
 -- 7. The right half: the ledger now moves by the game's left edge
 Client.rect = { 2560, 0, 5120, 1440 }
@@ -205,7 +241,7 @@ Diag("MannersPromptCentre=0/1", "the placed prompt must not count as held")
 Client.spanned = false
 Client.Tick()
 Expect(supplies, "BOTTOM>BOTTOM -170.0,300.0", "unspanned, the consumables button must go back to its default")
-Expect(given, "TOP>TOP 0.0,-120.0", "unspanned, the given box must go back to its default")
+Expect(given, "TOP>TOP 0.0,-88.0", "unspanned, the given box must go back to its default")
 Expect(options, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "unspanned, a dragged window must stay where the player put it")
 Client.spanned = true
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
@@ -225,7 +261,7 @@ Client.Tick()
 local lone = Window("MannersCombatPromptMover", "TOP", 0, -14)
 Client.Tick()
 Expect(lone, "TOP>TOP -1280.0,-14.0", "a move bar without a toast must move")
-Diag("MannersAnchors=2/10", "diagnostics must count the two moved windows")
+Diag("MannersAnchors=2/12", "diagnostics must count the two moved windows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 _G.MannersAPI = nil
 
@@ -298,12 +334,15 @@ function lazy:HandleSlash()
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     local ledger = Client.Frame("MannersLedger", UIParent)
     ledger:SetPoint("LEFT", UIParent, "LEFT", 87, 20)
+    local setup = Client.Frame("MannersFirstSetup", UIParent)           -- Commands.lua HandleSlash, FirstSetup.Open
+    setup:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
 end
 LibStub = { GetLibrary = function() return { GetAddon = function() return lazy end } end }
 Client.Load(PATH)
 lazy:HandleSlash()
 Expect(MannersOptions, "CENTER>CENTER -1280.0,0.0", "fit on first command before a tick")
 Expect(MannersLedger, "LEFT>LEFT 87.0,20.0", "keep the custom ledger")
+Expect(MannersFirstSetup, "CENTER>CENTER -1280.0,20.0", "fit the first setup on the first command before a tick")
 assert(next(Client.Errors()) == nil)
 
 print("PASS: Manners bridge (inert loads, prompt places and scale, windows fit, toast get, combat, options save, placed and dragged, ask layer and spot left alone, no API, unspanned, right half)")
