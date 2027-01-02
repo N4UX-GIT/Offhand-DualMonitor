@@ -15,7 +15,8 @@
 -- DR.db.lockWindow); its saved variables are never written. Setting
 -- dungeonRoutesReplaceMap (/offhand dungeonmap on|off) turns the stand-in off.
 -- Written against Forever Dungeon Routes 1.6.0; checked against 1.6.2. The boss
--- talk pop-up and the mark bar are from 1.8.0 (read from its source).
+-- talk pop-up and the mark bar are from 1.8.0, the design chooser from 1.9.0
+-- (read from its source).
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -43,6 +44,7 @@ local fitter = Shared.NewAnchorFitter({
     ForeverDungeonRoutesDialog = { "CENTER", "CENTER", 0, 120 },        -- Dialogs.lua build: SetPoint("CENTER", 0, 120) on its parent UIParent
     ForeverDungeonRoutesWeekly = { "TOP", "TOP", 0, -10 },              -- Weekly.lua build
     ForeverDungeonRoutesTalk = { "TOP", "TOP", 0, -150 },               -- BoardTools.lua buildToast (1.8.0): somebody explains a boss
+    ForeverDungeonRoutesLooks = { "CENTER", "CENTER", 0, 20 },          -- LookChoice.lua build (1.9.0): choose a design, opens by itself once after login
 })
 
 local bridge = {
@@ -53,7 +55,7 @@ local bridge = {
                     "ForeverDungeonRoutesTracker", "ForeverDungeonRoutesDialog", "ForeverDungeonRoutesWeekly",
                     -- The mark bar (MarkBar.lua, 1.8.0) is listed, not placed: the addon opens it from the
                     -- route window and puts it under that window, wherever the window is.
-                    "ForeverDungeonRoutesTalk", "ForeverDungeonRoutesMarks" },
+                    "ForeverDungeonRoutesTalk", "ForeverDungeonRoutesMarks", "ForeverDungeonRoutesLooks" },
             },
         },
         -- The bridge places the route window itself while it stands in for the world map.
