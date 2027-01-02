@@ -630,9 +630,13 @@ def unspan(wid: int, original: Optional[Rect] = None) -> Optional[Rect]:
         return geometry(wid)
     got = _settle(wid, original)
     for _ in range(2):
-        if got == original:
+        if got is None or got == original:
             break
-        # Putting the title bar back can rebuild the frame after the move (as when taking it off)
-        _with_x(lambda x: x.moveresize(wid, original), own=True)
+        # A newly managed replacement may finish maximizing after we put the
+        # title bar back. A bare move request then leaves it at desktop size.
+        def retry(x):
+            x.state(wid, False, "MAXIMIZED_VERT", "MAXIMIZED_HORZ")
+            back(x)
+        _with_x(retry, own=True)
         got = _settle(wid, original)
     return got

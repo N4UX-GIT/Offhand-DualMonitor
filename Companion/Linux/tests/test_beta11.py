@@ -17,6 +17,21 @@ class Setup(unittest.TestCase):
                Display(2, "main", Rect(0, 0, 3440, 1440), primary=True),
                Display(3, "side", Rect(-1440, -1120, 1440, 2560))]
 
+    @patch.object(window.time, "sleep")
+    @patch.object(window, "X11")
+    @patch.object(window, "_settle")
+    def test_unspan_recovers_from_late_maximize(self, settle, connection, _):
+        target = Rect(1281, 20, 800, 600)
+        settle.side_effect = [Rect(1, 20, 3840, 1440), target]
+        self.assertEqual(window.unspan(7, target), target)
+        x = connection.return_value.__enter__.return_value
+        x.state.assert_any_call(7, False, "MAXIMIZED_VERT", "MAXIMIZED_HORZ")
+        self.assertEqual(x.moveresize.call_count, 2)
+        x.reset_mock()
+        settle.side_effect = [None]
+        self.assertIsNone(window.unspan(7, target))
+        x.moveresize.assert_called_once_with(7, target)
+
     @patch.object(core, "remote_session", return_value=False)
     def test_gamepad_aim_both_sides_stacked_and_portrait(self, _):
         ds = self.screens + [Display(4, "right", Rect(3440, 0, 3440, 1440))]
