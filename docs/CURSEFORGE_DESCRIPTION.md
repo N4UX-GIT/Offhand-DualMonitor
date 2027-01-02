@@ -1,4 +1,4 @@
-## Equip Your Offhand. Dual Wield Your Monitors.
+## Equip Your Offhand. Dual-Wield Your Monitors.
 
 Keep World of Warcraft centered on your main display. Give your map, bags and chat their own space across up to three additional monitors.
 

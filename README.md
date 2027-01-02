@@ -3,7 +3,7 @@
   
   # Offhand: Multi-Monitor Setup for World of Warcraft
   
-  **Equip your Offhand. Dual wield your monitors.**
+  **Equip your Offhand. Dual-Wield Your Monitors.**
   
   Playing WoW stretched across two monitors usually sucks: your character is split by the bezel, and your UI is a mess. Offhand fixes this. It keeps your game centered on your **Mainhand Monitor**, and turns your second screen into a dedicated **Offhand Monitor** for your map, bags, and bulky interface panels.
   

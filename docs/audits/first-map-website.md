@@ -4,7 +4,7 @@
 
 **Hold both public surfaces.** [Homepage](../../Website/index.html) · [Walkthrough](../../Website/index.html#setup) · [CurseForge source](../CURSEFORGE_DESCRIPTION.md) · [Still comparison](../../Website/assets/offhand-map-comparison.png) · [Design brief](../WEBSITE-AND-CURSEFORGE-PLAN.md)
 
-The player sees **Equip your Offhand. Dual wield your monitors.** alongside the real desk and its matching game capture. Spada, Lodenk and Kaylani appear before the guide. The photographs show what people actually use. The illustration explains how the game window changes.
+The player sees **Equip your Offhand. Dual-Wield Your Monitors.** alongside the real desk and its matching game capture. Spada, Lodenk and Kaylani appear before the guide. The photographs show what people actually use. The illustration explains how the game window changes.
 
 ## Six phases
 

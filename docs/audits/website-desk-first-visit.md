@@ -6,7 +6,7 @@
 
 ## What works
 
-- Keep **Equip your Offhand. Dual wield your monitors.**, the real game capture and the credited desks. The game and the artwork are easy to tell apart. The desk is an effective way to teach the two screen names.
+- Keep **Equip your Offhand. Dual-Wield Your Monitors.**, the real game capture and the credited desks. The game and the artwork are easy to tell apart. The desk is an effective way to teach the two screen names.
 - Keep all five arrangements, side swapping, the original tour and the real recording. They answer different questions about fit, how it works and whether it works in game.
 - Keep the quick route for existing installs, direct community links and the menu. In-place help, screenshots, the gallery, recovery and closing the video all preserve the visitor’s place on the tested path.
 - Keep manual placement and FancyZones fully supported. The issue is when those choices appear and which controls are visible when someone moves on.
@@ -79,7 +79,7 @@ Keep the current six visual scenes. Group the five setup actions under **Install
 
 | Current scene | Suggested primary content | Offhand can show |
 | --- | --- | --- |
-| Overview | **Equip your Offhand. Dual wield your monitors.** Keep WoW centered while your map, bags and chat stay open beside it. One game window. One required addon. | Actual map, a clear Before / With Offhand control and a short “Preview only” label. |
+| Overview | **Equip your Offhand. Dual-Wield Your Monitors.** Keep WoW centered while your map, bags and chat stay open beside it. One game window. One required addon. | Actual map, a clear Before / With Offhand control and a short “Preview only” label. |
 | Install | Install Offhand for the WoW client you play. **Get the addon**. On Windows, **Get Companion** if you want the app to place the window. **Place it myself** exposes Manual and FancyZones. | The selected arrangement and a concise explanation of what the optional app does. |
 | In WoW | Enable Offhand, enter the world and type `/offhand guide` if needed. Check your backup and save other UI profiles. Choose **Use Companion** and **Set to Windowed** when prompted. | Zoomable guide image. If offered, follow Start setup and Place WoW. Link to the standard Windowed setting if the client blocks the button. |
 | Position | Open Companion. Check the WoW window and select your game display as **Mainhand**. Choose **Span WoW Now**. The temporary stretch should clear after reload. | Display diagram, **Identify Displays**, optional 20-second test and how to undo. |
