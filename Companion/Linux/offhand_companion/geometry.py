@@ -135,6 +135,7 @@ class SpanPlan:
     primary_region: str = ""
     profile_id: str = ""
     profile_name: str = ""
+    controller_aim: Optional[bool] = None  # absent when the addon should not offer alignment
 
     @property
     def split(self) -> bool:
@@ -189,6 +190,23 @@ def plan(displays: List[Display], mainhand: str, workspace: str, title_bar: floa
     if covered.area > main.frame.area + work.frame.area:
         p.notes.append("The two displays don't line up edge to edge: parts of WoW's window fall between them.")
     return p
+
+
+def aim_bounds(p: SpanPlan) -> Rect:
+    """Match ForeverControllerAim.TryBounds in the Windows Companion."""
+    if p.split or p.regions:
+        raise PlanError("Align Gamepad Aim needs two full displays.")
+    game, workspace = p.mainhand.frame, p.workspace.frame
+    visible = Rect.union([game, workspace])
+    side = max(game.x - visible.x, visible.right - game.right)
+    # Forever targets halfway across and two fifths down the drawable area.
+    delta = 5 * (visible.y - game.y) + 2 * (visible.height - game.height)
+    above = (delta + 1) // 3 if delta > 0 else 0
+    below = (-delta + 1) // 2 if delta < 0 else 0
+    result = Rect(game.x - side, visible.y - above, game.width + 2 * side, visible.height + above + below)
+    if max(result.width, result.height) > 16384 or result.area > 4 * (game.area + workspace.area):
+        raise PlanError("Gamepad alignment exceeds the window size limit. Adjust the displays or turn alignment off.")
+    return result
 
 
 def split_halves(frame: Rect, game_on_left: bool = False) -> (Rect, Rect):

@@ -48,6 +48,9 @@ def parser() -> argparse.ArgumentParser:
     part.add_argument("--edge", choices=["left", "right"], default="left")
     side = sub.add_parser("side", help="split layout: which half the game takes")
     side.add_argument("half", choices=["left", "right"])
+    sub.add_parser("swap", help="exchange the game and workspace in a standard layout")
+    aim = sub.add_parser("aim", help="align gamepad aim on two local Forever displays")
+    aim.add_argument("state", choices=["on", "off"])
     f = sub.add_parser("folder", help="show the WoW Forever folders found, or set one")
     f.add_argument("path", nargs="?")
     a = sub.add_parser("auto", help="turn auto-span on or off")
@@ -409,12 +412,32 @@ def cmd_test(s, args):
     return 0 if core.span(s, trial_poll=poll) else 1
 
 
+def cmd_swap(s, args):
+    new = core.swapped_settings(s, core.displays.current())
+    new.save()
+    print("Swapped. Use Test WoW Span to try the preview.")
+    return 0
+
+
+def cmd_aim(s, args):
+    s.controller_aim = args.state == "on"
+    if s.controller_aim:
+        p = core.preview(s)
+        if not p.controller_aim:
+            raise core.Problem("Select a local Forever folder and two full displays first.")
+        print(p.notes[-1])
+    s.save()
+    print("Alignment %s. Use offhand-companion test to try the layout." % args.state)
+    return 0
+
+
 def cmd_monitor(s, args):
     core.set_monitoring(args.cmd == "resume")
     return 0
 
 
 COMMANDS = {
+    "swap": cmd_swap, "aim": cmd_aim,
     "clients": cmd_clients, "client": cmd_client, "profile": cmd_profile, "recovery": cmd_recovery,
     "pause": cmd_monitor, "resume": cmd_monitor,
     "repair": lambda s, args: 0 if core.repair(s) else 1,

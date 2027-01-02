@@ -109,14 +109,11 @@ def open_tools(parent):
         parent.auto_check.set_active(False)
         dialog.close()
         return "Standard layout selected."
-    if ds:
-        main = ds[0]
-        work = ds[min(1,len(ds)-1)]
-        split = len(ds) == 1
-        gw = int(main.frame.width//2 if split else main.frame.width)
-        fill({"game":[main.output,0,0,gw,int(main.frame.height)], "primary":"workspace",
-              "workspaces":{"workspace":[work.output,gw if split else 0,0,int(work.frame.width)-(gw if split else 0),
-                                          int(work.frame.height)]}})
+    if ds and s.layout != "regions":
+        try:
+            fill(core.workspace_draft(s, ds))
+        except (core.Problem, PlanError) as exc:
+            status.set_text(str(exc))
     if s.layout == "regions" and s.active_profile in names:
         saved.set_selected(names.index(s.active_profile))
         load()

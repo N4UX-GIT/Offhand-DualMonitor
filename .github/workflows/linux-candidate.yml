@@ -48,6 +48,41 @@ jobs:
           sudo apt-get install -y lua5.1 python3-xlib
           OFFHAND_ADDON_ROOT="$GITHUB_WORKSPACE" /usr/bin/python3 -m unittest discover -s tests
 
+  desktop:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        session: [gtk, x11, xwayland]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise Linux desktop with disposable windows
+        working-directory: Companion/Linux
+        env:
+          SESSION: ${{ matrix.session }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python3 ../../scripts/linux-candidate.py stamp
+          export PATH="/usr/bin:$PATH"
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends python3-xlib xdotool x11-xserver-utils x11-utils dbus-daemon
+          case "$SESSION" in
+            gtk)
+              sudo apt-get install -y --no-install-recommends gir1.2-gtk-4.0 python3-gi-cairo xvfb xauth
+              HOME="$RUNNER_TEMP" dbus-run-session -- xvfb-run -a python3 tests/gui-smoke.py ;;
+            x11)
+              sudo apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy openbox
+              sudo env PATH=/usr/bin:/bin sh tests/x-smoke.sh openbox ;;
+            xwayland)
+              sudo apt-get install -y --no-install-recommends kwin-wayland kwin-style-breeze xwayland libgl1-mesa-dri libglib2.0-bin
+              KWIN_COMPOSE=Q XWAYLAND_NO_GLAMOR=1 LIBGL_ALWAYS_SOFTWARE=1 dbus-run-session -- sh tests/kwin-smoke.sh ;;
+          esac
+
   packages:
     needs: plan
     if: needs.plan.outputs.version != ''
@@ -83,6 +118,44 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  upgrade:
+    needs: [plan, packages]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-debian
+          path: ${{ runner.temp }}/candidate
+      - name: Exercise the packaged per-user upgrade with isolated preferences
+        working-directory: Companion/Linux
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends gir1.2-gtk-4.0 python3-gi-cairo python3-xlib x11-xserver-utils xdotool xvfb xauth dbus-daemon
+          export PATH="/usr/bin:$PATH"
+          export HOME="$RUNNER_TEMP/profile"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
+          mkdir -p "$HOME"
+          install_archive() {
+            local dest="$RUNNER_TEMP/$2"
+            mkdir -p "$dest"
+            tar -xzf "$1/offhand-companion-per-user.tar.gz" -C "$dest" --strip-components=1
+            sh "$dest/install.sh"
+          }
+          install_archive Build previous
+          app="$HOME/.local/bin/offhand-companion"
+          "$app" side left
+          "$app" auto off
+          cp "$HOME/.config/offhand-companion/settings.json" "$RUNNER_TEMP/before.json"
+          install_archive "$RUNNER_TEMP/candidate" next
+          "$app" --version | grep -F "$VERSION"
+          cmp "$HOME/.config/offhand-companion/settings.json" "$RUNNER_TEMP/before.json"
+          dbus-run-session -- xvfb-run -a python3 tests/gui-smoke.py "$HOME/.local/share/offhand-companion"
+
   rehearsal:
     if: github.event_name == 'pull_request'
     needs: [plan, packages]
@@ -104,7 +177,7 @@ jobs:
 
   handoff:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/linux/develop' && github.repository == 'N4UX-GIT/Offhand-DualMonitor'
-    needs: [plan, packages]
+    needs: [plan, packages, desktop, upgrade]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

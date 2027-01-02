@@ -4,6 +4,7 @@ the footer, in obsidian black, forged-iron cards, burnished gold borders and War
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 import subprocess
 import threading
 
@@ -416,15 +417,17 @@ class Companion(Gtk.ApplicationWindow):
         self.action_feedback.set_visible(False)
         self.setup_page.append(self.action_feedback)
         self.span_guidance = Card("Span guidance", collapsible=True)
-        self.span_guidance.body.append(label("For first setup, select your displays, click Test WoW Span, then Keep. "
-                                            "Type /reload in WoW to load the layout.", wrap=True))
+        self.span_guidance.body.append(label("In WoW, type /offhand guide and choose Use Companion. Check the "
+                                            "preview, then try Test WoW Span for 20 seconds or use Span WoW Now. "
+                                            "Reload when prompted and confirm Mainhand. On supported Forever setups, "
+                                            "choose Confirm & open map to try your workspace.", wrap=True))
         self.span_guidance.body.append(label("Login, character selection and loading screens fill the WoW window. "
                                             "In the world, your character should be centered on Mainhand.", wrap=True))
         self.span_guidance.body.append(label("Blurry image? Click Restore Window, set WoW's display mode to "
                                             "Windowed, then click Span WoW Now.", wrap=True))
-        self.setup_page.append(self.span_guidance)
         self.setup_page.append(self.build_status())
         self.setup_page.append(self.build_configuration())
+        self.setup_page.append(self.span_guidance)
         page.append(self.setup_page)
 
         self.advanced_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -467,7 +470,7 @@ class Companion(Gtk.ApplicationWindow):
                 break
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True)
         text.append(label("OFFHAND", ("title",)))
-        text.append(label("Dual-wield your monitors", ("tagline",)))
+        text.append(label("Dual-Wield Your Monitors", ("tagline",)))
         text.append(label("Multi-Monitor Companion for World of Warcraft", ("subtitle",)))
         self.version_label = label(header_version(None), ("version",))
         text.append(self.version_label)
@@ -532,6 +535,10 @@ class Companion(Gtk.ApplicationWindow):
 
     def build_configuration(self):
         card = Card("Configuration", collapsible=True, expanded=True)
+        self.setup_map = self.display_preview()
+        card.body.append(self.setup_map)
+        self.preview_summary = label("", ("small",), wrap=True)
+        card.body.append(self.preview_summary)
         cols = Gtk.Box(spacing=14, homogeneous=True)
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         left.append(label("Span displays"))
@@ -567,6 +574,9 @@ class Companion(Gtk.ApplicationWindow):
                                         "selected display becomes the Offhand workspace.")
         self.main_pick.connect("notify::selected", self.on_mainhand)
         right.append(self.main_pick)
+        self.swap_button = button("Swap screens", on_click=self.swap_screens, fill=True,
+                                  tooltip="Exchange the game and workspace in the preview before spanning.")
+        right.append(self.swap_button)
         self.config_problem = label("", ("amber", "small"), wrap=True)
         right.append(self.config_problem)
         right.append(Gtk.Box(vexpand=True))
@@ -577,6 +587,12 @@ class Companion(Gtk.ApplicationWindow):
         cols.append(left)
         cols.append(right)
         card.body.append(cols)
+        self.aim_check = Gtk.CheckButton(label="Align Gamepad Aim")
+        self.aim_check.set_active(self.settings.controller_aim)
+        self.aim_check.connect("toggled", self.on_aim)
+        self.aim_note = label("", ("small", "amber"), wrap=True)
+        card.body.append(self.aim_check)
+        card.body.append(self.aim_note)
         return card
 
     # --- Advanced tab ---
@@ -651,12 +667,15 @@ class Companion(Gtk.ApplicationWindow):
         self.update_frame_label()
         return card
 
+    def display_preview(self):
+        area = Gtk.DrawingArea()
+        area.set_content_height(130)
+        area.set_draw_func(lambda a, cr, w, h: draw_areas(cr, w, h, core.layout_areas(self.settings, self.displays)))
+        return area
+
     def build_diagnostics(self):
         card = Card("Display Diagnostics")
-        self.map = Gtk.DrawingArea()
-        self.map.set_content_height(130)
-        self.map.set_draw_func(lambda a, cr, w, h: draw_areas(cr, w, h, core.layout_areas(self.settings,
-                                                                                          self.displays)))
+        self.map = self.display_preview()
         card.body.append(self.map)
         self.plan_text = label("", ("muted", "small"), wrap=True, selectable=True)
         card.body.append(self.plan_text)
@@ -731,6 +750,18 @@ class Companion(Gtk.ApplicationWindow):
 
     def refresh_status(self):
         lines = {}
+        eligible = core.aim_supported(self.settings) and not core.splitting(self.settings, self.displays)
+        self.aim_check.set_visible(eligible)
+        self.aim_note.set_visible(eligible)
+        if eligible:
+            try:
+                normal = core.preview(replace(self.settings, controller_aim=False), self.displays)
+                self.aim_note.set_text(core.aim_cost(normal, core.aim_bounds(normal)) +
+                                       " Try Test WoW Span before keeping this layout.")
+                self.aim_check.set_sensitive(not self.busy)
+            except (core.Problem, PlanError) as exc:
+                self.aim_note.set_text(str(exc))
+                self.aim_check.set_sensitive(not self.busy and self.settings.controller_aim)
         if self.wid is None:
             try:
                 core.find_client(self.settings, strict=True)
@@ -754,14 +785,28 @@ class Companion(Gtk.ApplicationWindow):
             lines["addon"] = ("good", "Offhand addon: %s, ready\n%s" % (st.label, self.folder))
         try:
             p = core.preview(self.settings, self.displays)
+            if p.regions:
+                summary = "Game on Display %d · " % p.mainhand.number + ", ".join(
+                    "%s on Display %d" % (key, d.number) for key, (d, _) in p.regions.items())
+            elif p.split:
+                summary = "Display %d · Game %s · Workspace %s" % (
+                    p.mainhand.number, "left" if self.settings.game_on_left else "right",
+                    "right" if self.settings.game_on_left else "left")
+            else:
+                summary = "Game on Display %d · Workspace on Display %d" % (p.mainhand.number, p.workspace.number)
+            self.preview_summary.set_text(summary)
+            self.swap_button.set_sensitive(not self.busy and not p.regions and not self.config_problem.get_visible())
             single = " (single display)" if p.split else ""
             lines["layout"] = ("good", "Selected display layout\nGame %d × %d • Workspace %d × %d%s"
                                % (p.game.width, p.game.height, p.workspace_rect.width, p.workspace_rect.height,
                                   single))
             self.plan_text.set_text(self.plan_summary(p) + ("\nWoW folder: " + self.folder if self.folder else ""))
         except (core.Problem, PlanError) as e:
+            self.preview_summary.set_text(str(e))
+            self.swap_button.set_sensitive(False)
             lines["layout"] = ("attention", "Selected display layout: " + str(e))
             self.plan_text.set_text(str(e))
+        self.setup_map.queue_draw()
         if self.lock is None:
             lines["watcher"] = ("good", "Auto-span: the background watcher is handling it")
         elif self.settings.auto_span:
@@ -896,6 +941,25 @@ class Companion(Gtk.ApplicationWindow):
             problem = ""
         self.config_problem.set_text(problem)
         self.config_problem.set_visible(bool(problem))
+
+    def on_aim(self, check):
+        self.settings.controller_aim = check.get_active()
+        self.settings.save()
+        self.refresh_status()
+
+    def swap_screens(self):
+        if self.busy or self.trial_open or self.updating_app or self.config_problem.get_visible():
+            return
+        try:
+            swapped = core.swapped_settings(self.settings, self.displays)
+            swapped.save()
+        except (OSError, core.Problem, PlanError) as exc:
+            self.action_feedback.set_text(str(exc))
+            self.action_feedback.set_visible(True)
+            return
+        self.settings = swapped
+        self.fill_configuration()
+        self.after_change()
 
     def on_display_toggled(self, *_):
         if self.updating:
@@ -1182,6 +1246,8 @@ class Companion(Gtk.ApplicationWindow):
             return
         self.busy = True
         self.span_button.set_sensitive(False)
+        self.swap_button.set_sensitive(False)
+        self.aim_check.set_sensitive(False)
         self.action_feedback.set_visible(False)
         messages = []
 
@@ -1329,31 +1395,43 @@ class Companion(Gtk.ApplicationWindow):
 
 class HelpDialog(Gtk.Window):
     STEPS = [
-        ("Windowed mode", "In WoW: Options > System > Graphics > Display Mode > Windowed. Offhand's setup guide "
-                          "asks for plain Windowed (it has a Set to Windowed button)."),
-        ("WoW folder", "The Companion finds WoW in Lutris, Steam (Proton), Bottles and Wine folders on any drive. If "
-                       "it doesn't, use Choose Folder (System Status) and pick the _forever_ folder."),
-        ("Span", "Tick your displays (or one super-ultrawide with the 32:9 split), pick the Mainhand (game) "
-                 "display, click Span WoW Now, then type /reload in WoW. /offhand diag should report READY."),
+        ("Start in WoW", "Enable Offhand, enter the world and type /offhand guide. Check your backup, choose "
+                         "Use Companion and switch to Windowed when prompted."),
+        ("Check the client", "Check the installed edition in System Status. Use Choose Folder to correct it. "
+                             "For multiple windows, choose the client and installation in Advanced."),
+        ("Preview your displays", "Choose the game display in Setup. Use Identify Displays to check the numbers. "
+                                  "Swap screens exchanges the game and workspace. On a single wide display, "
+                                  "use the split or set custom widths in Workspace layout."),
+        ("Try a span", "Test WoW Span gives you 20 seconds. Keep Layout saves the layout. Undo or waiting "
+                       "returns the window. If you are ready, use Span WoW Now."),
+        ("Confirm in WoW", "Reload when prompted. Confirm the game is on Mainhand. On supported new Forever "
+                           "setups, choose Confirm & open map. Follow the guide for the remaining HUD steps."),
+        ("Custom workspaces", "In Advanced, open Clients, workspace plans and recovery to save a named plan "
+                              "with up to three workspaces. Review the regions before spanning manually."),
         ("Wine's title bar", "If Offhand only shows the game after a span, read WoW's size in game with "
                              "/run print(GetPhysicalScreenSize()) and set it under Advanced (Wine's frame). The "
                              "Companion then also hides the title bar just off the screen."),
-        ("Automatic spanning", "Advanced: Auto-span WoW on launch, and Start watching when I log in to keep it "
-                               "working with this window closed."),
-        ("Restore", "Restore Window puts back Offhand's default layout file and WoW's window where it was."),
+        ("Automatic spanning", "Enable Auto-span in Advanced to span after a delay. With it off, Companion can "
+                               "recognize a single matching Forever restart and waits for Span WoW Now."),
+        ("Display diagnostics", "In Advanced, use Copy Display Diagnostics to share the planned and measured edges."),
+        ("Restore", "Restore Window returns WoW to its previous placement. Check your HUD separately in WoW."),
     ]
 
     def __init__(self, parent):
         super().__init__(title="Companion Help and Setup Guide", transient_for=parent, modal=True)
         self.add_css_class("offhand")
-        self.set_default_size(460, -1)
-        self.set_resizable(False)
+        self.set_default_size(500, 540)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=20, margin_bottom=20,
                       margin_start=20, margin_end=20)
         box.append(label("Companion Help and Setup Guide", ("dialog-step", "title-small")))
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        steps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        scroll.set_child(steps)
+        box.append(scroll)
         for head, text in self.STEPS:
-            box.append(label(head, ("tagline",)))
-            box.append(label(text, ("muted",), wrap=True))
+            steps.append(label(head, ("tagline",)))
+            steps.append(label(text, ("muted",), wrap=True))
         row = Gtk.Box(spacing=10, halign=Gtk.Align.END, margin_top=6)
         guide = next((p for p in GUIDE_PATHS if os.path.exists(p)), None)
         if guide:

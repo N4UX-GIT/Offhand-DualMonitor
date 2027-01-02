@@ -57,6 +57,20 @@ def exercise():
         assert win.version_label.get_text().endswith("Crafted by N4UX. Linux by Abysmal Kabal.")
         win.show_tab(True)
         win.show_tab(False)
+        from offhand_companion.geometry import Display, Rect
+        from unittest.mock import patch
+        win.displays = [Display(1, "A", Rect(0, 0, 1900, 1080)), Display(2, "B", Rect(1900, 0, 1700, 1080))]
+        with patch.object(gui.core.Settings, "save") as save, patch.object(gui.core, "span") as span:
+            win.fill_configuration()
+            win.refresh_status()
+            assert win.setup_map.get_visible() and win.swap_button.get_sensitive()
+            assert win.preview_summary.get_text() == "Game on Display 1 · Workspace on Display 2"
+            win.swap_button.emit("clicked")
+            assert win.preview_summary.get_text() == "Game on Display 2 · Workspace on Display 1"
+            assert save.called and not span.called
+            win.swap_button.emit("clicked")
+            win.settings = gui.core.Settings.load()
+        win.refresh(True)
         win.status_card.set_expanded(True)
         for visible in (False, True):
             win.span_guidance.toggle.emit("clicked")

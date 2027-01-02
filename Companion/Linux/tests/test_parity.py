@@ -22,9 +22,9 @@ def plan_for(shared):
 class Compatibility(unittest.TestCase):
     def test_malformed_and_future_addon_contracts(self):
         base = "## X-Offhand-Companion-Protocol: 1\n## X-Offhand-Companion-Min-Version: "
-        for minimum in ("", "unknown", "2.1.9-beta.5"):
+        for minimum in ("", "unknown", "2.1.9-beta.12"):
             self.assertFalse(addon.status_from_toc(base + minimum, True).supports_dual_display)
-        supported = base + "2.1.9-beta.4\n"
+        supported = base + "2.1.9-beta.11\n"
         self.assertFalse(addon.status_from_toc(supported + "## X-Offhand-Topology-Schemas: unknown", True).supports_dual_display)
         self.assertTrue(addon.status_from_toc(supported + "## X-Offhand-Topology-Schemas: 1,2,3", True).supports_dual_display)
 

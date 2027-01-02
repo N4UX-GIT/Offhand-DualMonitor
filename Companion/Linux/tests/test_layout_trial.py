@@ -56,6 +56,17 @@ class LayoutTrial(unittest.TestCase):
         self.frame = bounds
         return bounds
 
+    @patch.object(core, "remote_session", return_value=False)
+    def test_aim_needs_manual_confirmation_and_clips_only_visible_monitors(self, _):
+        self.s.controller_aim = True
+        self.assertFalse(core.span(self.s, self.messages.append, automatic=True))
+        self.place.assert_not_called()
+        with patch.object(core.clipping, "apply") as apply:
+            self.assertTrue(core.span(self.s, self.messages.append), self.messages)
+        apply.assert_called_once_with(9, [(1200, 0, 1200, 800), (2400, 0, 1200, 800)])
+        self.assertIn("controllerAimActive = true", self.bridge.read_text())
+        self.assertFalse(core.write_from_window(self.s, self.messages.append))  # no clip ownership
+
     def test_keep_defers_publication_and_manual_confirm_releases_hold(self):
         original = self.bridge.read_bytes()
         def keep(remaining, geometry):

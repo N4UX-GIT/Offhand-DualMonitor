@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import Callable, List, Optional
 
 from . import __version__, addon, clipping, coverage, displays, gnome, helper, layouts, session_state, topology, trial, window
-from .geometry import Display, PlanError, Rect, SpanPlan, plan, plan_partial, plan_split
+from .geometry import Display, PlanError, Rect, SpanPlan, aim_bounds, plan, plan_partial, plan_split
 
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "offhand-companion")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "settings.json")
@@ -36,6 +36,7 @@ class Settings:
     active_profile: str = ""
     forever_recovery: bool = False
     graphics_recovery: bool = False
+    controller_aim: bool = False
     startup_policy: int = 1
     auto_span: bool = False
     method: str = "auto"       # auto, kwin, fullscreen, borderless
@@ -96,6 +97,12 @@ class Problem(Exception):
 
 def find_client(s: Settings, strict=False):
     previous = None
+    if s.selected_client and not trial.pending_path(STATE_DIR, s.wow_folder).exists():
+        replacement = session_state.forever_restart(s.selected_client, s.wow_folder)
+        if replacement:
+            # Do not rewrite preferences from a watcher or carry the old
+            # window's restore geometry into this process.
+            s.selected_client = replacement
     if not s.selected_client and s.wow_folder:
         record = session_state.load(STATE_DIR, s.wow_folder)
         if record.get("active") or record.get("paused"):
@@ -290,12 +297,64 @@ def make_plan(s: Settings, ds: List[Display], frame: Optional[Rect] = None) -> S
         raise Problem("Only one display is connected. For one super-ultrawide, use the split layout"
                       " (offhand-companion layout split).")
     main, work = chosen(s, ds)
-    return plan(ds, main, work, frame=frame)
+    if s.controller_aim and aim_supported(s):
+        ordinary = plan(ds, main, work)
+        bounds = aim_bounds(ordinary)
+        if frame is not None and frame != bounds:
+            raise Problem("Align Gamepad Aim needs an exact span. Use Test WoW Span or turn alignment off.")
+        aligned = plan(ds, main, work, frame=bounds)
+        aligned.controller_aim = True
+        aligned.notes.append(aim_cost(ordinary, bounds))
+        return aligned
+    regular = plan(ds, main, work, frame=frame)
+    if aim_supported(s) and regular.frame == Rect.union([regular.mainhand.frame, regular.workspace.frame]):
+        # Forever only offers its mode-switch hint for an explicit boolean.
+        # Leave unavailable and already centered configurations alone.
+        try:
+            if aim_bounds(regular) != regular.frame:
+                regular.controller_aim = False
+        except PlanError:
+            pass
+    return regular
+
+
+def aim_supported(s):
+    return (Path(s.wow_folder).name.lower() == "_forever_" and s.layout in ("auto", "dual")
+            and not remote_session())
+
+
+def aim_cost(ordinary, aligned):
+    return "Align Gamepad Aim changes %d × %d to %d × %d (%+.1f%% pixels). This can reduce FPS." % (
+        ordinary.frame.width, ordinary.frame.height, aligned.width, aligned.height,
+        100 * (aligned.area / ordinary.frame.area - 1))
 
 
 def preview(s: Settings, ds: Optional[List[Display]] = None) -> SpanPlan:
     ds = ds if ds is not None else displays.current()
     return make_plan(s, ds)
+
+
+def swapped_settings(s: Settings, ds: List[Display]) -> Settings:
+    """Reverse the two roles, keeping every other monitor and profile untouched."""
+    if s.layout == "regions":
+        raise Problem("Edit named workspaces in Advanced.")
+    current = preview(s, ds)
+    if current.split:
+        swapped = replace(s, game_on_left=not s.game_on_left)
+    else:
+        swapped = replace(s, mainhand=current.workspace.output, workspace=current.mainhand.output)
+    preview(swapped, ds)
+    return swapped
+
+
+def workspace_draft(s: Settings, ds: List[Display]) -> dict:
+    """Start a new plan from the preview in monitor-local top-left pixels."""
+    p = preview(s, ds)
+    def local(d, r):
+        return [d.output, int(p.content.x - d.frame.x + r.x),
+                int(p.content.bottom - d.frame.y - r.y - r.height), r.width, r.height]
+    return {"game": local(p.mainhand, p.game), "primary": "workspace",
+            "workspaces": {"workspace": local(p.workspace, p.workspace_rect)}}
 
 
 def _exclusive(action):
@@ -363,7 +422,7 @@ def span(s: Settings, say: Callable[[str], None] = print, *, automatic=False, ex
         identity = window.client_identity(wid)
         if expected and identity != expected:
             raise Problem("WoW client changed during recovery.")
-        if p.regions and not identity:
+        if (p.regions or p.controller_aim) and not identity:
             raise Problem("This window has no verifiable process identity for custom clipping and restore.")
         previous = session_state.load(STATE_DIR, s.wow_folder) if identity else {}
         key = session_state.signature(p)
@@ -379,7 +438,7 @@ def span(s: Settings, say: Callable[[str], None] = print, *, automatic=False, ex
                 raise Problem("This layout has an unconfirmed test. Keep a test or use Span WoW Now first.")
             if previous.get("client") == identity and previous.get("paused"):
                 return False
-            if s.layout in ("regions", "partial") and previous.get("confirmed") != key:
+            if (s.layout in ("regions", "partial") or p.controller_aim) and previous.get("confirmed") != key:
                 raise Problem("Span this custom layout manually once on these displays.")
             if remote_session():
                 raise Problem("Confirm the displays manually for this remote session.")
@@ -436,15 +495,15 @@ def span(s: Settings, say: Callable[[str], None] = print, *, automatic=False, ex
         if result.content is None:
             raise Problem("WoW's window couldn't be read back. " + result.message)
         if not result.ok or result.content != target:
-            if pending is not None:
+            if pending is not None or p.controller_aim:
                 raise Problem("The desktop did not accept the test window bounds.")
             helper_place(s, wid, ds, None)
             say("Requested %s; the desktop placed WoW at %s. Review the window, then open Advanced and choose Write Layout "
                 "From Window (CLI: offhand-companion write) to accept it, or Restore Window." % (target, result.content))
             return False
         real = make_plan(s, ds, frame=inside_wine_frame(s, result.content))
-        if real.regions or clipping.owned(wid) or (s.graphics_recovery and identity):
-            rects = clipping.rectangles(real, result.content) if real.regions else None
+        if real.regions or real.controller_aim or clipping.owned(wid) or (s.graphics_recovery and identity):
+            rects = clipping.rectangles(real, result.content) if real.regions or real.controller_aim else None
             if not rects and s.graphics_recovery and identity:
                 rects = [(0, 0, int(result.content.width), int(result.content.height))]
             previous_shape = clipping.snapshot(wid)
@@ -613,7 +672,7 @@ def write_from_window(s: Settings, say: Callable[[str], None] = print) -> bool:
         if g is None:
             raise Problem("WoW's window couldn't be read.")
         real = make_plan(s, ds, frame=inside_wine_frame(s, g))
-        if real.regions:
+        if real.regions or real.controller_aim:
             record = session_state.load(STATE_DIR, s.wow_folder)
             if (not record.get("active") or record.get("client") != window.client_identity(wid)
                     or record.get("confirmed") != session_state.signature(preview(s, ds)) or not clipping.owned(wid)):
@@ -784,6 +843,7 @@ def repair(s, say=print, *, expected=None):
     ds = displays.current()
     plan = preview(without_frame_if_helper(s), ds)
     if (window.geometry(wid) != Rect(**record["target"]) or session_state.signature(plan) != record["confirmed"]
+            or (plan.controller_aim and not clipping.owned(wid))
             or trial.hold_path(STATE_DIR, install.wow_folder, plan, ds).exists()):
         return False
     if topology.repair_owned(destination(s), STATE_DIR):
@@ -889,6 +949,8 @@ def diagnostics(s: Settings) -> str:
     try:
         p = preview(s, ds)
         lines.append("Plan: " + signature_text(p))
+        if p.controller_aim:
+            lines.append(p.notes[-1])
         lines.append(window_pixels(p, current))
         if current is not None and current.width > 0 and current.height > 0:
             # Both rectangles are in X11 desktop pixels, after removing Wine's frame.
@@ -1009,6 +1071,7 @@ class Watcher:
         self.bars = bars or (lambda playing: gnome.while_playing(playing) if gnome.gnome_session() else None)
         self.playing = None                       # what the GNOME bars were last set for (None: not yet)
         self.wid = None
+        self.selected = None
         self.signature = None
         self.due = None
         self.last_displays: List[Display] = []      # what the last check saw (the app reuses it)
@@ -1036,7 +1099,10 @@ class Watcher:
             return
         now = self.clock()
         sig = displays.signature(self.last_displays)
-        if wid != self.wid:
+        # XIDs may be reused across a quick restart.
+        selected = s.selected_client or None
+        if wid != self.wid or selected != self.selected:
+            self.selected = selected
             self.wid = wid
             delay = start_delay(s)
             self.due = now + delay if wid is not None else None

@@ -1,7 +1,7 @@
 # Arch Linux and everything built on it (Manjaro, EndeavourOS, CachyOS, Garuda...).
 # Build from the repository: packaging/build-arch.sh (or: cd packaging/arch && makepkg -si)
 pkgname=offhand-companion
-pkgver=0.9.0
+pkgver=0.10.0
 pkgrel=1
 pkgdesc="Offhand Companion for Linux: spans WoW over two displays for the Offhand addon (Offhand by N4UX)"
 arch=('any')

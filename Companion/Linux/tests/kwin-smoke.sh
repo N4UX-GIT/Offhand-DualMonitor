@@ -16,6 +16,7 @@ export FILE="$GAME/Interface/AddOns/Offhand/Core/CompanionTopology.lua" HERE
 cat > "$WORK/inner.sh" <<'INNER'
 #!/bin/sh
 set -eu
+exec >"$HOME/dual.log" 2>&1
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
 cd "$HERE"
 for i in 1 2 3 4 5 6 7 8 9 10; do xrandr --listmonitors >/dev/null 2>&1 && break; sleep 1; done
@@ -47,14 +48,17 @@ $P method auto >/dev/null
 echo "failed ways: $fails"
 INNER
 chmod +x "$WORK/inner.sh"
-kwin_wayland --virtual --xwayland --output-count 2 --width 1920 --height 1080 --no-lockscreen \
-  --exit-with-session "$WORK/inner.sh" 2>"$WORK/kwin.log" | tee "$WORK/out.txt" || true
-grep -q "^ok: kde-wayland auto" "$WORK/out.txt" || { echo "--- kwin log:"; tail -30 "$WORK/kwin.log"; rm -rf "$WORK"; exit 1; }
+timeout -k 5 90 kwin_wayland --virtual --xwayland --output-count 2 --width 1920 --height 1080 --no-lockscreen \
+  --exit-with-session "$WORK/inner.sh" >"$WORK/kwin.log" 2>&1 || true
+# KWin versions differ in whether they forward the session's stdout.
+cat "$HOME/dual.log" || true
+grep -q "^ok: kde-wayland auto" "$HOME/dual.log" || { echo "--- kwin log:"; tail -30 "$WORK/kwin.log"; rm -rf "$WORK"; exit 1; }
 
 # One wide output: the split and the custom layouts (a window over part of the display, placed by KWin)
 cat > "$WORK/wide.sh" <<'INNER'
 #!/bin/sh
 set -eu
+exec >"$HOME/wide.log" 2>&1
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
 cd "$HERE"
 for i in 1 2 3 4 5 6 7 8 9 10; do xrandr --listmonitors >/dev/null 2>&1 && break; sleep 1; done
@@ -81,9 +85,10 @@ $P restore >/dev/null
 kill $FAKE 2>/dev/null || true
 INNER
 chmod +x "$WORK/wide.sh"
-kwin_wayland --virtual --xwayland --output-count 1 --width 3840 --height 1080 --no-lockscreen \
-  --exit-with-session "$WORK/wide.sh" 2>"$WORK/kwin2.log" | tee "$WORK/out2.txt" || true
+timeout -k 5 90 kwin_wayland --virtual --xwayland --output-count 1 --width 3840 --height 1080 --no-lockscreen \
+  --exit-with-session "$WORK/wide.sh" >"$WORK/kwin2.log" 2>&1 || true
+cat "$HOME/wide.log" || true
 for want in split custom "frame hidden"; do
-  grep -q "^ok: kde-wayland $want" "$WORK/out2.txt" || { echo "FAILED: kde-wayland $want"; tail -30 "$WORK/kwin2.log"; rm -rf "$WORK"; exit 1; }
+  grep -q "^ok: kde-wayland $want" "$HOME/wide.log" || { echo "FAILED: kde-wayland $want"; tail -30 "$WORK/kwin2.log"; rm -rf "$WORK"; exit 1; }
 done
 rm -rf "$WORK"

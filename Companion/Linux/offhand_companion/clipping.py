@@ -3,7 +3,7 @@ from .window import X11
 
 
 def rectangles(plan, outer):
-    regions = [plan.game] + [r for _, r in plan.regions.values()]
+    regions = [plan.game] + ([r for _, r in plan.regions.values()] if plan.regions else [plan.workspace_rect])
     return [(int(plan.content.x-outer.x+r.x), int(plan.content.bottom-outer.y-r.y-r.height), r.width, r.height)
             for r in regions]
 

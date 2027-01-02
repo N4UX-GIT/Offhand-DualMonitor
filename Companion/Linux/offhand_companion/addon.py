@@ -21,7 +21,7 @@ _IN_DRIVE = [prefix + "World of Warcraft/" + edition
        for prefix in ("", "*/", "*/*/")]
 
 # Release of the shared bridge contract implemented here. The Linux app has its own version.
-BRIDGE_VERSION = "2.1.9-beta.4"
+BRIDGE_VERSION = "2.1.9-beta.11"
 
 
 def release_key(value):

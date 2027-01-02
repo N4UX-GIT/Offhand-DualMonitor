@@ -116,7 +116,7 @@ If `unzip` isn't installed, run `sudo apt install unzip`.
 ## Step 4: Install the Companion
 
 Follow the [Linux installation instructions](INSTALL.md) for your distribution.
-Download the native package and checksums from [Offhand on GitHub](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0).
+Download the native package and checksums from the [current Linux downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
 Bazzite users can choose the per-user package without restarting the system.
 
 Check what it sees:
@@ -133,7 +133,7 @@ Session: GNOME on Wayland
 Displays:
   1: HDMI-2  5120 x 1440 pixels, primary  at 0,0 5120x1440
 WoW folder: /mnt/backup/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_
-Offhand: 2.1.5 beta.42 (schemas [1, 2, 3], workspaces 3)
+Offhand: 2.1.5 beta.56 (schemas [1, 2, 3], workspaces 3)
 ```
 
 **If it says WoW's folder wasn't found**, tell it where WoW is (the `_forever_` folder, in quotes):
@@ -147,6 +147,8 @@ offhand-companion folder "/mnt/backup/Games/battlenet/drive_c/Program Files (x86
 ---
 
 ## Step 5: Choose your layout
+
+In Setup, check the display preview. **Swap screens** exchanges the game and workspace for a standard pair or swaps sides on a split display. Named plans are edited separately in Advanced.
 
 Pick the one that matches your screens.
 
@@ -191,7 +193,7 @@ layout**, set the widths and click **Save plan**.
 
 Offhand's setup needs WoW's **Display Mode** set to plain **Windowed**:
 
-1. Start WoW and log in to a character.
+1. Start WoW, log in to a character and type `/offhand guide`. Check your backup and choose **Use Companion**.
 2. Open **Options → System → Graphics → Display Mode → Windowed**, then **Apply**. Offhand's setup guide also has
    a **Set to Windowed** button.
 
@@ -209,7 +211,7 @@ offhand-companion method borderless
 
 ## Step 7: Span, and allow for Wine's title bar
 
-1. Open one WoW client in Windowed mode. Check the selected folder and monitors in Setup or with `offhand-companion status`. Press **Span WoW Now** or run:
+1. Check the selected folder and monitors in Setup or with `offhand-companion status`. Try **Test WoW Span** for 20 seconds. Choose **Keep Layout** to keep it, or **Undo** to go back. To skip the trial, press **Span WoW Now** or run:
 
    ```sh
    offhand-companion span
@@ -263,13 +265,7 @@ game directly again. To restore your GNOME bar preferences, switch off the separ
 
 ## Step 8: Finish Offhand's setup guide
 
-Type `/offhand` in WoW if the guide isn't already open, then:
-
-1. Choose the **Companion** method.
-2. At **Window**, it should say Windowed is selected. Click **Place WoW**.
-3. Go through **Placement** and **Calibrate** as the guide asks.
-
-When the guide finishes, setup is done.
+Reload when prompted. Open `/offhand guide` again if needed. Check that your character is on Mainhand. Choose **Confirm & open map** if the Forever guide offers it. Complete the remaining HUD steps in the guide.
 
 ---
 
