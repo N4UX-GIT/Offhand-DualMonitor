@@ -166,7 +166,9 @@ class LayoutFile(unittest.TestCase):
         self.assertIn('mainhandDevice = "LinuxDisplay-B"', text)
         self.assertIn('selectedDevices = { "LinuxDisplay-B", "LinuxDisplay-A" }', text)
         self.assertIn('companionPlatform = "Linux"', text)
-        self.assertIn('companionVersion = "2.1.9-beta.4"', text)
+        self.assertIn('companionVersion = "2.1.9-beta.11"', text)
+        from offhand_companion import __version__
+        self.assertIn('platformVersion = "%s"' % __version__, text)
         self.assertIn('["workspace"] = { device = "LinuxDisplay-A", identity = "A #1" }', text)
         self.assertTrue(text.endswith("}\r\n"))
 

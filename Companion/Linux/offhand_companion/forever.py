@@ -10,7 +10,7 @@ TOKEN = re.compile(r"""(?:\s+|--[^\r\n]*|"(?:[^"\\\r\n]|\\[\s\S])*"|'(?:[^'\\\r\
 
 
 def literal_table(text, name):
-    """Accept a single assignment to a literal table. Never execute source or evaluate expressions."""
+    """Accept only the named literal tables from one account or character file."""
     clean = []
     def tokens():
         pos = 0
@@ -67,15 +67,21 @@ def literal_table(text, name):
                     raise ValueError("Expected table separator")
                 take()
         take("}")
-    take(name)
-    take("=")
-    if token != "{":
-        raise ValueError("Expected SavedVariables table")
-    value(0)
-    if token == ";":
-        take()
-    if token:
-        raise ValueError("Unexpected content after SavedVariables")
+    allowed = {name}
+    if name == "OffhandCharDB":
+        allowed.add("OffhandLayoutDB")
+    while token:
+        if token not in allowed:
+            raise ValueError("Unexpected or duplicate SavedVariables assignment")
+        allowed.remove(take())
+        take("=")
+        if token != "{":
+            raise ValueError("Expected SavedVariables table")
+        value(0)
+        if token == ";":
+            take()
+    if name in allowed:
+        raise ValueError("Missing " + name)
     return " ".join(clean) + "\n"
 
 
@@ -128,8 +134,23 @@ def snapshot(folder):
         total += len(data.encode())
         if total > LIMIT:
             raise ValueError("Combined Forever snapshot exceeds the size limit.")
-        records.append("do\nlocal OffhandCharDB\n" + data + "table.insert(OffhandForeverCharacterRecovery.characters, OffhandCharDB)\nend\n")
-    payload = account_text + "OffhandForeverCharacterRecovery = {schema=1, characters={}}\n" + "".join(records)
+        records.append("do\nlocal OffhandCharDB, OffhandLayoutDB\n" + data +
+                       "addCharacter(OffhandCharDB, OffhandLayoutDB)\nend\n")
+    # Only a unique, matching owner can supply a HUD library. Keep the table
+    # available for the addon when the player GUID arrives after this file.
+    payload = account_text + """OffhandForeverCharacterRecovery = {schema=1, characters={}, layouts={}}
+local recovery = OffhandForeverCharacterRecovery
+local function addCharacter(character, library)
+    table.insert(recovery.characters, character)
+    local id = character.characterGUID
+    if type(id) ~= "string" or id == "" then return end
+    if recovery.layouts[id] == nil and type(library) == "table" and library.guid == id then
+        recovery.layouts[id] = library
+    else
+        recovery.layouts[id] = false
+    end
+end
+""" + "".join(records)
     version = hashlib.sha256(payload.encode()).hexdigest()
     generated = ('local build = select(4, GetBuildInfo())\nif build >= 16000 and build < 17000 then\n'
                  'OffhandForeverStateBridgeVersion = "' + version + '"\n'
@@ -138,7 +159,9 @@ def snapshot(folder):
                  'if register then pcall(register, key, "") end\n'
                  'local get = GetCVar or (C_CVar and C_CVar.GetCVar)\n'
                  'if not get or get(key) ~= OffhandForeverStateBridgeVersion then\n' + payload +
-                 'local guid = UnitGUID and UnitGUID("player")\nif guid and guid ~= "" then\n'
+                 'local guid = UnitGUID and UnitGUID("player")\nif type(guid) == "string" and guid ~= "" then\n'
+                 'if OffhandCharDB == nil and OffhandLayoutDB == nil and recovery.layouts[guid] then\n'
+                 'OffhandLayoutDB = recovery.layouts[guid]\nend\n'
                  'for _, c in ipairs(OffhandForeverCharacterRecovery.characters) do\n'
                  'if c.characterGUID == guid then OffhandCharDB = c; break end\nend\nend\nend\nend\n').encode()
     if game_running():

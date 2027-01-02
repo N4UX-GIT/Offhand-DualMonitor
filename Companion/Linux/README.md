@@ -13,6 +13,12 @@ a working Offhand setup, with every command.
 
 ## What it does
 
+Linux 0.10.0 uses the same addon bridge as Windows Companion 2.1.9 Beta 11 with Offhand 2.1.5 Beta 56. Linux package versions and updates are independent. The Setup preview shows the game and each workspace. **Swap screens** exchanges the two roles without changing named plans. Use **?** for setup and recovery steps.
+
+On local WoW Forever with two full displays, **Align Gamepad Aim** adds window space to center targeting on Mainhand. Check the extra pixel cost before trying a span. It can reduce FPS and needs a desktop that accepts the exact window size and X11 clipping. Use **Test WoW Span** first. Switch alignment off and span again to return to ordinary placement. A newly aligned plan needs manual confirmation before Auto-span can use it.
+
+For a selected Forever client, Companion can follow a single verified restart from the same installation. If the process or folder is unclear, choose it again in Advanced. With Auto-span off the new window waits for your command.
+
 - **Three layouts**, the same as the Windows Companion:
   - **Two displays:** the game on one monitor, Offhand's workspace on the other.
   - **Split:** one super-ultrawide (32:9) halved, game on one half, workspace on the other.
@@ -91,6 +97,8 @@ Everything the window does is also a command:
 | `offhand-companion custom --width 3840 --workspace 1280 --edge left` | Custom layout on one wide display: WoW's window width (or `--game 2560`, the game's width), the workspace's width inside it, and which edge of the display the window sits against (`left` or `right`). |
 | `offhand-companion choose --mainhand DP-1 --workspace HDMI-1` | Picks the displays (for split and custom, just `--mainhand`). |
 | `offhand-companion side left` / `right` | Split and custom: which side of WoW's window the game takes. |
+| `offhand-companion swap` | Swap the game and workspace in a standard pair or single-display split. |
+| `offhand-companion aim on` / `off` | Save gamepad alignment for two local Forever displays. Use `test` to preview the result. |
 | `offhand-companion span` | Stretches WoW and writes the layout now. |
 | `offhand-companion test` | Tries the span for 20 seconds: type `keep` and Enter to write the layout, or just Enter (or wait) to put WoW back. |
 | `offhand-companion frame 5112x1406` | Allows for the title bar Wine draws inside WoW's window: give the size WoW reports (see the guide). `frame none` undoes it. |

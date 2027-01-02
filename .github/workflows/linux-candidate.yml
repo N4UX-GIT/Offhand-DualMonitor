@@ -48,6 +48,41 @@ jobs:
           sudo apt-get install -y lua5.1 python3-xlib
           OFFHAND_ADDON_ROOT="$GITHUB_WORKSPACE" /usr/bin/python3 -m unittest discover -s tests
 
+  desktop:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        session: [gtk, x11, xwayland]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise Linux desktop with disposable windows
+        working-directory: Companion/Linux
+        env:
+          SESSION: ${{ matrix.session }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python3 ../../scripts/linux-candidate.py stamp
+          export PATH="/usr/bin:$PATH"
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends python3-xlib xdotool x11-xserver-utils x11-utils dbus-daemon
+          case "$SESSION" in
+            gtk)
+              sudo apt-get install -y --no-install-recommends gir1.2-gtk-4.0 python3-gi-cairo xvfb xauth
+              HOME="$RUNNER_TEMP" dbus-run-session -- xvfb-run -a python3 tests/gui-smoke.py ;;
+            x11)
+              sudo apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy openbox
+              sudo env PATH=/usr/bin:/bin sh tests/x-smoke.sh openbox ;;
+            xwayland)
+              sudo apt-get install -y --no-install-recommends kwin-wayland xwayland libgl1-mesa-dri
+              dbus-run-session -- sh tests/kwin-smoke.sh ;;
+          esac
+
   packages:
     needs: plan
     if: needs.plan.outputs.version != ''

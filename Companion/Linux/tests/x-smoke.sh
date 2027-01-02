@@ -117,6 +117,19 @@ PY
     [ "$(where)" = "$start" ] || { echo "not back: $(where), was $start"; exit 1; }
     echo "ok: $wm $m"
   done
+  $P aim on
+  for width in 5120 6400; do
+    $P span || { report; exit 1; }
+    grep -q "physicalWidth = $width, physicalHeight = 1440" "$FILE"
+    grep -q 'controllerAimActive = true' "$FILE"
+    python3 -c 'from offhand_companion import window, clipping; rows = clipping.snapshot(window.find_wow()); assert sum(w*h for x,y,w,h in rows) == 3840*1440, rows'
+    $P restore
+    cmp "$FILE" "$WORK/original.lua"
+    [ "$(where)" = "$start" ]
+    $P swap
+  done
+  $P aim off
+  echo "ok: $wm aligned and restored both orientations"
   echo '{"game":["RIGHT",0,0,2560,1440],"primary":"map","workspaces":{"map":["LEFT",640,500,640,700]}}' > "$WORK/plan.json"
   $P profile save Desk "$WORK/plan.json"
   $P method borderless >/dev/null

@@ -3,6 +3,14 @@
 Offhand and the Offhand Companion are designed and made by N4UX (https://www.offhandwow.com/); Linux version by
 Abysmal Kabal. Each release's section below is also its release notes.
 
+## 0.10.0
+
+- Preview game and workspace placement in Setup and swap sides before spanning. The Help guide covers the first map, timed rollback and named layouts.
+- Try optional gamepad aim alignment on two local Forever displays. Check the pixel cost first.
+- Follow a verified Forever restart while respecting manual placement and the Auto-span delay.
+- Keep each character's HUD library separate during optional Forever recovery. Preserve confirmed layouts across the upgrade.
+- Match the Windows Companion 2.1.9 Beta 11 bridge for addon Beta 56. Upgrade from 0.9.0 using the Linux download table because the old updater uses a different feed.
+
 ## 0.9.0
 
 - Lighter on the system: the watcher's check every 2 seconds now uses one connection to the display server instead

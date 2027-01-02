@@ -25,7 +25,9 @@ def store(directory, folder, record):
 
 
 def signature(plan):
-    return topology.lua(plan, "") + str(plan.frame)
+    # A package update is not a layout change. Preserve the exact confirmation
+    # key written by 0.9.0 without using those versions in the live bridge.
+    return topology.lua(plan, "", version="2.1.9-beta.4", platform_version="0.9.0") + str(plan.frame)
 
 
 def visible_rect(original, displays):
@@ -51,6 +53,42 @@ def client_folder(wid):
         except OSError:
             pass
     return ""
+
+
+def forever_restart(selected, folder):
+    """Return only a verified new process in the same Forever installation.
+
+    A recreated X window, hidden client, different login or ambiguous set of
+    windows always needs an explicit selection.
+    """
+    if not selected or not folder or Path(folder).name.lower() != "_forever_":
+        return None
+    pid = selected.get("pid")
+    if not isinstance(pid, int) or pid <= 0:
+        return None
+    ids = window.wow_windows()
+    if len(ids) != 1:
+        return None
+    wid = ids[0]
+    new = window.client_identity(wid)
+    if (not new or not new.get("pid") or new["pid"] == pid
+            or not all(new.get(k) and new[k] == selected.get(k) for k in ("boot", "display"))
+            or not str(selected.get("start")).isdigit() or not str(new.get("start")).isdigit()
+            or int(new["start"]) <= int(selected["start"])):
+        return None
+    try:
+        os.kill(pid, 0)  # existence check only, no signal is delivered
+    except ProcessLookupError:
+        pass
+    except (OSError, OverflowError):
+        return None
+    else:
+        return None
+    if (client_folder(wid) == os.path.realpath(folder)
+            and window.find_wow(selected=new) == wid and window.wow_windows() == [wid]
+            and window.client_identity(wid) == new):
+        return new
+    return None
 
 
 def require_restored(settings):

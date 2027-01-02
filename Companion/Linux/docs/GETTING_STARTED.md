@@ -116,7 +116,7 @@ If `unzip` isn't installed, run `sudo apt install unzip`.
 ## Step 4: Install the Companion
 
 Follow the [Linux installation instructions](INSTALL.md) for your distribution.
-Download the native package and checksums from [Offhand on GitHub](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0).
+Download the native package and checksums from the [current Linux downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
 Bazzite users can choose the per-user package without restarting the system.
 
 Check what it sees:
@@ -133,7 +133,7 @@ Session: GNOME on Wayland
 Displays:
   1: HDMI-2  5120 x 1440 pixels, primary  at 0,0 5120x1440
 WoW folder: /mnt/backup/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_
-Offhand: 2.1.5 beta.42 (schemas [1, 2, 3], workspaces 3)
+Offhand: 2.1.5 beta.56 (schemas [1, 2, 3], workspaces 3)
 ```
 
 **If it says WoW's folder wasn't found**, tell it where WoW is (the `_forever_` folder, in quotes):
@@ -147,6 +147,10 @@ offhand-companion folder "/mnt/backup/Games/battlenet/drive_c/Program Files (x86
 ---
 
 ## Step 5: Choose your layout
+
+In WoW, enter the world and type `/offhand guide`. Choose **Use Companion** and follow the prompts for Windowed mode. In Setup, check the display preview. **Swap screens** exchanges the game and workspace for a standard pair or swaps sides on a split display. Named plans are edited separately in Advanced.
+
+Try **Test WoW Span** for 20 seconds. Choose **Keep Layout** to keep it, or **Undo** to go back. Reload when prompted, check Mainhand and use **Confirm & open map** if the Forever guide offers it.
 
 Pick the one that matches your screens.
 
