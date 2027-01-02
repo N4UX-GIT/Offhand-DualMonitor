@@ -8,7 +8,7 @@ This walkthrough started from local desk revision 2a3bf9a5. I followed a first i
 
 ## What I would protect
 
-**Keep the hero and the player setups together.** At 1440 × 900 the four photos fit between pixels 790 and 879. They give the stylized desk credibility. Keep “Equip your Offhand. Dual wield your monitors.”, the single-slot header mark, the community links and the real in-game video. Keep the latter available without autoplay.
+**Keep the hero and the player setups together.** At 1440 × 900 the four photos fit between pixels 790 and 879. They give the stylized desk credibility. Keep “Equip your Offhand. Dual-Wield Your Monitors.”, the single-slot header mark, the community links and the real in-game video. Keep the latter available without autoplay.
 
 **Keep the tour optional.** The real footage answers “Does this actually work?” The illustrated tour answers “Will it fit my desk?” Label them “Watch in game · 30s” and “Explore layouts” and keep the latter’s Get Started action on the same desk. A visitor who knows what they want can use Start setup immediately.
 

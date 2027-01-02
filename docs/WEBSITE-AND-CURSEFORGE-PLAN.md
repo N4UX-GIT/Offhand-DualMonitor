@@ -2,7 +2,7 @@
 
 31 December 2026 · **Implemented locally, pending attended review** · [Open the homepage](../Website/index.html) · [Read the listing](CURSEFORGE_DESCRIPTION.md) · [Review tests and release checks](audits/first-map-website.md)
 
-The [original prototype](preview-first-map.html) and proposal below explain the design. The implemented homepage leads with **Equip your Offhand. Dual wield your monitors.**, the real desk, its game capture and credited player photos. The interactive example follows those images. Both public surfaces remain unchanged.
+The [original prototype](preview-first-map.html) and proposal below explain the design. The implemented homepage leads with **Equip your Offhand. Dual-Wield Your Monitors.**, the real desk, its game capture and credited player photos. The interactive example follows those images. Both public surfaces remain unchanged.
 
 **Lead with the outcome.** A player should see a centered game on one display and the open map on the other before reading a setup instruction. Offer **Get the add-on** and **Show me how** immediately. Keep a separate **Already installed** link. Anyone who already wants Offhand should be able to start without watching a presentation.
 

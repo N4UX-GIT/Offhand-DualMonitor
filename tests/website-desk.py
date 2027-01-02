@@ -288,7 +288,7 @@ def desk_sizes():
     for w, h in [(1024, 680), (1280, 720), (1366, 768), (1440, 900), (1920, 1080)]:
         p = open_page(w, h)
         assert p.locator('html.immersive').count(), (w, h)
-        assert p.locator('h1').text_content() == 'Equip Your Offhand. Dual Wield Your Monitors.'
+        assert p.locator('h1').text_content() == 'Equip Your Offhand. Dual-Wield Your Monitors.'
         assert p.locator('.shelf').bounding_box()['y'] > p.locator('.hardware').bounding_box()['y']
         for key in CHAPTERS:
             p.locator('#'+key).evaluate('e => e.scrollIntoView()')
