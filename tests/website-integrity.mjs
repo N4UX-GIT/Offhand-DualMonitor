@@ -177,7 +177,12 @@ for (const version of ['companion-b11', 'guide-b56', 'wizard-b56', 'settings-b56
 }
 assert.deepEqual(captureRefs, captures);
 console.log('Companion and addon captures verified', captures.size);
-const identity = 'Equip Your Offhand. Dual Wield Your Monitors.';
+const identity = 'Equip Your Offhand. Dual-Wield Your Monitors.';
+for (const file of ['index.html', 'demonstration.js', '../docs/CURSEFORGE_DESCRIPTION.html', '../README.md']) {
+    const text = readFileSync(resolve(root, file), 'utf8');
+    assert.ok(text.includes('Dual-Wield Your Monitors'), file);
+    assert.doesNotMatch(text, /dual\s+wield your monitors/i, file);
+}
 assert.ok(home.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '') === identity);
 assert.ok(listing.startsWith('## ' + identity + '\n\n' + heroCopy));
 const lead = listing.split('**Public beta.**')[0];

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'Website'
 HOME = (SITE / 'index.html').as_uri()
 MOCK = 'http://offhand.test/index.html'
-PHRASE = 'Equip Your Offhand. Dual Wield Your Monitors.'
+PHRASE = 'Equip Your Offhand. Dual-Wield Your Monitors.'
 
 
 def serve_file(route):
