@@ -289,7 +289,10 @@ def desk_sizes():
         p = open_page(w, h)
         assert p.locator('html.immersive').count(), (w, h)
         assert p.locator('h1').text_content() == 'Equip Your Offhand. Dual-Wield Your Monitors.'
-        assert p.locator('.shelf').bounding_box()['y'] > p.locator('.hardware').bounding_box()['y']
+        controls = p.locator('.hardware').bounding_box()
+        assert p.locator('.shelf').bounding_box()['y'] >= controls['y'] + controls['height'], (w, h)
+        notice = p.locator('#player-setups .beta-notice').bounding_box()
+        assert notice['y'] + notice['height'] <= h, (w, h)
         for key in CHAPTERS:
             p.locator('#'+key).evaluate('e => e.scrollIntoView()')
             at(p, key)

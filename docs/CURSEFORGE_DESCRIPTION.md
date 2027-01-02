@@ -30,7 +30,7 @@ Supported panels and HUD choices vary by WoW client. You can use the addon's man
 
 [![Spada plays above a second screen, Lodenk uses an ultrawide below a workspace, and Kaylani keeps a third screen for video and Discord. Open the full-size player gallery.](https://www.offhandwow.com/assets/offhand-player-setups.jpg)](https://www.offhandwow.com/#player-setups)
 
-**Public beta.** Use [**Offhand 2.1.5 Beta 56**](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.56), **Windows Companion 2.1.9 Beta 11** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
+**Public beta.** Use [**Offhand 2.1.5 Beta 56**](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.56), **Windows Companion 2.1.9 Beta 11** and [**Linux Companion 0.10.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
 
 ---
 
@@ -249,6 +249,8 @@ To resume your usual setup, follow the [single-monitor and uninstall guide](http
 ---
 
 ## Support and Feedback
+
+**Offhand is in public beta.** You may run into bugs or conflicts with other addons. If another addon is involved, include its name and version in your report.
 
 Start with the [Help center](https://www.offhandwow.com/support.html) or the [illustrated setup and settings guide](https://www.offhandwow.com/in-game-setup.html). For further help, use the CurseForge comments or [join the Offhand Discord](https://discord.gg/J2P3SM6pAY). Select **Offhand** in the **Start Here** channel to access its channels.
 

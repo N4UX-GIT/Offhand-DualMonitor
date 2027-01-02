@@ -220,6 +220,10 @@ console.log(`CurseForge: ${handoffs} local destinations, hero, player credits an
 // The formatted CurseForge listing is pasted as a fragment. It must also work
 // without any preview scripts, unpublished art or version-specific entry points.
 const formatted = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.html'), 'utf8');
+const betaNotice = 'Offhand is in public beta. You may run into bugs or conflicts with other addons.';
+for (const copy of [home, formatted, listing])
+    assert.ok(copy.replace(/<[^>]+>|\*\*/g, '').includes(betaNotice), 'Public beta notice missing');
+assert.match(formatted, /Get help or report a problem<\/h2><\/div>\s*<div><strong[^>]*>Offhand is in public beta\./);
 assert.doesNotMatch(formatted, /<script|<iframe|data:image|\/desk\/|\/classic\/|#setup"|localhost/i);
 const comparison = 'One Game. Up to Four Monitors.';
 assert.ok(home.includes('<p id="pitch">' + heroCopy + '</p>'));

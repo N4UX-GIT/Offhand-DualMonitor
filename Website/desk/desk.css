@@ -135,7 +135,11 @@ select { width:100%; border-radius:5px; background:#131b22; color:white; padding
 /* Small screens and unenhanced pages read as a continuous guide. */
 .chapter { position:relative; scroll-margin-top:4rem }
 .shelf,.photos,.photos a,.hardware,.pager { display:flex; align-items:center; justify-content:center }
-.shelf { width:100%; gap:2rem; color:#fff9ec }
+.shelf { width:100%; flex-wrap:wrap; gap:.45rem 2rem; color:#fff9ec }
+.beta-notice { flex-basis:100%; grid-column:1/-1; text-align:center; text-wrap:balance; color:var(--soft); font-size:.875rem; line-height:1.45 }
+.beta-notice strong { color:var(--gold) }
+.beta-notice a { color:var(--ice); text-decoration:underline; text-underline-offset:.18em; white-space:nowrap }
+.beta-notice a:hover { color:var(--gold) }
 .shelf-title span,.shelf-title small { display:block }
 .shelf-title small { color:var(--soft); margin-top:.25em }
 .photos { gap:1rem }
@@ -855,6 +859,7 @@ html.ready .phone-check .proof img { width:clamp(3.7rem,18vw,5.5rem); height:aut
     .shelf .photos { grid-area:2/1/3/-1 }
     .shelf .more { display:flex; grid-area:1/2; align-items:center; min-height:44px; text-decoration:underline; text-underline-offset:.24em }
     .shelf .photos img { height:15.2vw }
+    .beta-notice { margin:.6rem 0 .2rem }
     html.ready #mobile-layout { padding:.7rem .6rem .3rem }
     .hardware .preview-only { display:none }
     html:not(.immersive) #mobile-layout .hardware { margin:.4rem 0 0; font-size:.8rem; gap:.25em .9em; justify-content:space-around }

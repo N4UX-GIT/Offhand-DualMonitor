@@ -42,6 +42,11 @@ def check_gallery(browser):
         assert page.locator('h1').text_content() == PHRASE
         assert page.locator('#demo .slot-icon').is_visible()
         assert page.locator('#demo.active #player-setups').is_visible()
+        notice = page.locator('#player-setups .beta-notice')
+        assert notice.is_visible() and notice.locator('a').get_attribute('href') == 'support.html#community'
+        photos_box = page.locator('#player-setups .photos').bounding_box()
+        assert notice.bounding_box()['y'] >= photos_box['y'] + photos_box['height']
+        assert notice.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
         # Pinned chapters share a viewport. In flowing layouts the photos follow the preview.
         if page.locator('html.immersive').count():
             assert page.locator('#player-setups').bounding_box()['y'] < page.viewport_size['height']
