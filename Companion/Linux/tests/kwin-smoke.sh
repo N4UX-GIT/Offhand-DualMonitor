@@ -47,7 +47,7 @@ $P method auto >/dev/null
 echo "failed ways: $fails"
 INNER
 chmod +x "$WORK/inner.sh"
-kwin_wayland --virtual --xwayland --output-count 2 --width 1920 --height 1080 --no-lockscreen \
+timeout -k 5 90 kwin_wayland --virtual --xwayland --output-count 2 --width 1920 --height 1080 --no-lockscreen \
   --exit-with-session "$WORK/inner.sh" 2>"$WORK/kwin.log" | tee "$WORK/out.txt" || true
 grep -q "^ok: kde-wayland auto" "$WORK/out.txt" || { echo "--- kwin log:"; tail -30 "$WORK/kwin.log"; rm -rf "$WORK"; exit 1; }
 
@@ -81,7 +81,7 @@ $P restore >/dev/null
 kill $FAKE 2>/dev/null || true
 INNER
 chmod +x "$WORK/wide.sh"
-kwin_wayland --virtual --xwayland --output-count 1 --width 3840 --height 1080 --no-lockscreen \
+timeout -k 5 90 kwin_wayland --virtual --xwayland --output-count 1 --width 3840 --height 1080 --no-lockscreen \
   --exit-with-session "$WORK/wide.sh" 2>"$WORK/kwin2.log" | tee "$WORK/out2.txt" || true
 for want in split custom "frame hidden"; do
   grep -q "^ok: kde-wayland $want" "$WORK/out2.txt" || { echo "FAILED: kde-wayland $want"; tail -30 "$WORK/kwin2.log"; rm -rf "$WORK"; exit 1; }

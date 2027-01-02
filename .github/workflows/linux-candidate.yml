@@ -80,7 +80,7 @@ jobs:
               sudo env PATH=/usr/bin:/bin sh tests/x-smoke.sh openbox ;;
             xwayland)
               sudo apt-get install -y --no-install-recommends kwin-wayland xwayland libgl1-mesa-dri
-              dbus-run-session -- sh tests/kwin-smoke.sh ;;
+              LIBGL_ALWAYS_SOFTWARE=1 dbus-run-session -- sh tests/kwin-smoke.sh ;;
           esac
 
   packages:
@@ -118,6 +118,43 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  upgrade:
+    needs: [plan, packages]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-debian
+          path: ${{ runner.temp }}/candidate
+      - name: Exercise the packaged per-user upgrade with isolated preferences
+        working-directory: Companion/Linux
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends gir1.2-gtk-4.0 python3-gi-cairo python3-xlib x11-xserver-utils xdotool xvfb xauth dbus-daemon
+          export PATH="/usr/bin:$PATH"
+          export HOME="$RUNNER_TEMP/profile"
+          mkdir -p "$HOME"
+          install_archive() {
+            local dest="$RUNNER_TEMP/$2"
+            mkdir -p "$dest"
+            tar -xzf "$1/offhand-companion-per-user.tar.gz" -C "$dest" --strip-components=1
+            sh "$dest/install.sh"
+          }
+          install_archive Build previous
+          app="$HOME/.local/bin/offhand-companion"
+          "$app" side left
+          "$app" auto off
+          cp "$HOME/.config/offhand-companion/settings.json" "$RUNNER_TEMP/before.json"
+          install_archive "$RUNNER_TEMP/candidate" next
+          "$app" --version | grep -F "$VERSION"
+          cmp "$HOME/.config/offhand-companion/settings.json" "$RUNNER_TEMP/before.json"
+          dbus-run-session -- xvfb-run -a python3 tests/gui-smoke.py "$HOME/.local/share/offhand-companion"
+
   rehearsal:
     if: github.event_name == 'pull_request'
     needs: [plan, packages]
@@ -139,7 +176,7 @@ jobs:
 
   handoff:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/linux/develop' && github.repository == 'N4UX-GIT/Offhand-DualMonitor'
-    needs: [plan, packages]
+    needs: [plan, packages, desktop, upgrade]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

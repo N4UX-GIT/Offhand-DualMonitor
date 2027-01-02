@@ -4,6 +4,7 @@ the footer, in obsidian black, forged-iron cards, burnished gold borders and War
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 import subprocess
 import threading
 
@@ -754,7 +755,7 @@ class Companion(Gtk.ApplicationWindow):
         self.aim_note.set_visible(eligible)
         if eligible:
             try:
-                normal = core.preview(core.replace(self.settings, controller_aim=False), self.displays)
+                normal = core.preview(replace(self.settings, controller_aim=False), self.displays)
                 self.aim_note.set_text(core.aim_cost(normal, core.aim_bounds(normal)) +
                                        " Try Test WoW Span before keeping this layout.")
                 self.aim_check.set_sensitive(not self.busy)
