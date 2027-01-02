@@ -79,7 +79,7 @@ jobs:
               sudo apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy openbox
               sudo env PATH=/usr/bin:/bin sh tests/x-smoke.sh openbox ;;
             xwayland)
-              sudo apt-get install -y --no-install-recommends kwin-wayland xwayland libgl1-mesa-dri
+              sudo apt-get install -y --no-install-recommends kwin-wayland kwin-style-breeze xwayland libgl1-mesa-dri libglib2.0-bin
               KWIN_COMPOSE=Q XWAYLAND_NO_GLAMOR=1 LIBGL_ALWAYS_SOFTWARE=1 dbus-run-session -- sh tests/kwin-smoke.sh ;;
           esac
 

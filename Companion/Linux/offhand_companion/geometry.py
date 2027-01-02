@@ -135,7 +135,7 @@ class SpanPlan:
     primary_region: str = ""
     profile_id: str = ""
     profile_name: str = ""
-    controller_aim: bool = False
+    controller_aim: Optional[bool] = None  # absent when the addon should not offer alignment
 
     @property
     def split(self) -> bool:

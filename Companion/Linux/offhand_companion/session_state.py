@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from . import topology, window
@@ -27,6 +28,8 @@ def store(directory, folder, record):
 def signature(plan):
     # A package update is not a layout change. Preserve the exact confirmation
     # key written by 0.9.0 without using those versions in the live bridge.
+    if plan.controller_aim is False:
+        plan = replace(plan, controller_aim=None)
     return topology.lua(plan, "", version="2.1.9-beta.4", platform_version="0.9.0") + str(plan.frame)
 
 

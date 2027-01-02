@@ -306,7 +306,16 @@ def make_plan(s: Settings, ds: List[Display], frame: Optional[Rect] = None) -> S
         aligned.controller_aim = True
         aligned.notes.append(aim_cost(ordinary, bounds))
         return aligned
-    return plan(ds, main, work, frame=frame)
+    regular = plan(ds, main, work, frame=frame)
+    if aim_supported(s) and regular.frame == Rect.union([regular.mainhand.frame, regular.workspace.frame]):
+        # Forever only offers its mode-switch hint for an explicit boolean.
+        # Leave unavailable and already centered configurations alone.
+        try:
+            if aim_bounds(regular) != regular.frame:
+                regular.controller_aim = False
+        except PlanError:
+            pass
+    return regular
 
 
 def aim_supported(s):

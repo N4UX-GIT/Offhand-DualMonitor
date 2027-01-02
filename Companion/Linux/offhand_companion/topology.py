@@ -56,8 +56,8 @@ def lua(p: SpanPlan, generated_at: str, version: str = APP_VERSION, *, platform_
         "workspace = " + p.workspace_rect.lua(),
         "workspaceProfileID = nil, workspaceProfileName = nil",
     ])
-    if p.controller_aim:
-        fields += ",\r\n  controllerAimActive = true"
+    if p.controller_aim is not None:
+        fields += ",\r\n  controllerAimActive = " + ("true" if p.controller_aim else "false")
     panel = ("panelScaleMetadata = { version = 1, game = " + _scale_record(p.mainhand)
              + ", workspaces = { [\"workspace\"] = " + _scale_record(p.workspace) + ", } }")
     if p.regions:

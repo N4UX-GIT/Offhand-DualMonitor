@@ -85,6 +85,22 @@ class Setup(unittest.TestCase):
             if layout == "partial":
                 self.assertEqual(core.workspace_draft(other, self.screens)["game"], ["main", 440, 0, 2000, 1440])
 
+    @patch.object(core, "remote_session", return_value=False)
+    def test_aim_hint_only_on_supported_forever_spans(self, remote):
+        s = core.Settings(mainhand="main", workspace="side", wow_folder="/games/_forever_")
+        ordinary = core.preview(s, self.screens)
+        self.assertIn("controllerAimActive = false", topology.lua(ordinary, ""))
+        s.controller_aim = True
+        aligned = core.preview(s, self.screens)
+        self.assertNotEqual(session_state.signature(ordinary), session_state.signature(aligned))
+        remote.return_value = True
+        disabled = core.preview(s, self.screens)
+        self.assertNotIn("controllerAimActive", topology.lua(disabled, ""))
+        self.assertEqual(session_state.signature(ordinary), session_state.signature(disabled))
+        remote.return_value = False
+        s.wow_folder = "/games/_retail_"
+        self.assertNotIn("controllerAimActive", topology.lua(core.preview(s, self.screens), ""))
+
     def test_existing_confirmations_only_match_the_same_layout(self):
         s = core.Settings(mainhand="main", workspace="side")
         p = core.preview(s, self.screens)
